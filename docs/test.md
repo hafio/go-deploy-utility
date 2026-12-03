@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-43 test files, 407 test functions. Two are not tests, and both are os/exec
+47 test files, 431 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -47,7 +47,7 @@ helper-process shims that the tests re-execute as a child:
 | containerart/compose | 1 | 8 |
 | containerart/quadlet | 1 | 7 |
 | containerart/artifacttest | 1 | 12 |
-| containerart/workload | 8 | 40 |
+| containerart/workload | 12 | 64 |
 | containerart/writer | 6 | 31 |
 | podman | 1 | 14 |
 | systemd | 1 | 6 |
@@ -60,7 +60,7 @@ helper-process shims that the tests re-execute as a child:
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
 | internal/posture | 1 | 9 |
-| **Total** | **43** | **407** |
+| **Total** | **47** | **431** |
 
 The confirm tests always inject `Options.IsTerminal`. Under `go test` the real
 stdin is `/dev/null`, which counts as a character device, so the default
@@ -393,6 +393,7 @@ number is echoed on purpose and the tests pin that.
 | --- | --- | --- |
 | `TestParseImage` | Every accepted form splits into registry, repository, tag and digest and writes back as it came, a 128-character tag included | new |
 | `TestParseImageRefuses` | No tag or digest, a host in the repository, bad grammar in each part, a 129-character tag; the reference is never echoed | new |
+| `TestImageCheck` | The `TestParseImage` forms built by hand are accepted; a missing tag and digest, an empty repository and a bad part in each of the four are refused with the field `image`, and a part holding the marker is not shown | new (R3a) |
 
 #### runas_test.go
 
@@ -410,6 +411,7 @@ number is echoed on purpose and the tests pin that.
 | `TestParsePort` | Bare port and range mean `N:N`, protocols, IPv4 and bracketed IPv6 bind addresses, ports 1 and 65535, a host range with one container port; `String` writes both sides | new |
 | `TestParsePortRefuses` | Port 0, 65536, an unequal range size, a container range with one host port, backwards ranges, unbracketed IPv6, bad protocols, signs and leading zeros | new |
 | `TestParsePortEchoesOnlyNumbers` | 65536 and 0 are echoed as numbers; text is not | new |
+| `TestPortCheck` | Every `TestParsePort` row as a struct is accepted; an empty side, an unequal or backwards range, a bracketed or zoned address, a bad protocol and the marker in each part are refused; a struct that does not read back as itself is refused with its own sentence; only an out-of-range number is echoed | new (R3a) |
 
 #### words_test.go
 
@@ -455,6 +457,47 @@ number is echoed on purpose and the tests pin that.
 | `TestValidMemory` | E12: the Kubernetes quantity grammar. `512Mi`, `2G`, `1.5Gi`, `129e6` and `4096` pass; `512m`, `1m`, `5u`, `5n`, `Mi`, `1Ti5`, an empty value and the marker are refused | new (R2) |
 | `TestValidMemoryKubernetesRefusesBareM` | A bare `m`, `u` or `n` is refused with the message that says to write Mi or M, not m | new (R2) |
 | `TestValidCPUSet` | Lists and ranges; backwards ranges, empty items and spaces refused | new |
+
+#### fixtures_test.go
+
+No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a description that passes on all three sinks, which each row of `spec_test.go` changes one field of), `allSinks`, `wantField` (a refusal names the expected field and never holds the marker) and `fieldsOf` (the `Field` of every `*FieldError` inside an `errors.Join`).
+
+#### labels_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestIdentityCheck` | `Tool` and `Instance` required, `Solution` and `DevelopedBy` optional, 63 and 64 characters, bad edge characters, the marker, `Version` checked on Kubernetes only (D2) and a zero sink | new (R3a) |
+| `TestIdentityLabelsOrder` | The five ownership labels in the decided order with their values; an empty solution, developed-by or both left out; a fresh slice | new (R3a) |
+| `TestCheckLabelKey` | D3 per sink: A's and B's real keys pass everywhere; two slashes, a 64-character name, an upper-case prefix, a 254-character prefix and a name ending in a dash pass compose and quadlet and are refused on Kubernetes; a space, tab, no-break space, `=`, `$`, control, invisible character, invalid UTF-8 and the empty key are refused; an invalid sink; the key is not echoed | new (R3a) |
+| `TestCheckLabelKeyReservedPrefixes` | Each of the ten prefixes, alone, with a suffix and with the marker, is refused on every sink and shown as the prefix only; look-alikes pass; the match is case-sensitive | new (R3a) |
+| `TestCheckLabelValue` | Compose and quadlet take any `CheckText` text; Kubernetes takes the 63-character grammar, empty included; the value is not echoed; an invalid sink | new (R3a) |
+| `TestReservedLabelPrefixesAreFresh` | The prefix list is built per call | new (R3a) |
+| `TestLabelCheck` | Key and value per sink; `Var` with `Value`, `Var` on quadlet and Kubernetes, `PATH`, `DOCKER_X` and a bad name refused; a zero sink | new (R3a) |
+| `TestDigestLabelCheck` | The zero value is no digest; compose needs a vetted variable; quadlet ignores it; Kubernetes refuses a set digest; a bad or reserved key; a zero sink | new (R3a) |
+
+#### files_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestMountCheck` | Source per sink, a drive root on compose only, a target that is relative, unclean, has a trailing or doubled slash or a `:`, a relabel outside the three, Kubernetes refusing every mount, no path echoed | new (R3a) |
+| `TestSecretCheck` | The name grammar at 253 and 254 characters, the Kubernetes DNS parts, the target, the compose `EnvVar` required and vetted, the Kubernetes `Key` and `Volume`, and the fields each other sink ignores (D2) | new (R3a) |
+| `TestConfigCheck` | Name and target as for a secret, empty content refused, each `CheckInlineText` character refused with the offset only, `Key` on Kubernetes alone | new (R3a) |
+| `TestCheckTargets` | Equal targets across the three lists, a secret or config under a mount, a mount under a secret or config, the root mount, a mount inside a mount allowed, `/data` against `/database`, every problem collected and each error naming both fields by index | new (R3a) |
+| `TestCheckTargetsNoPathEchoed` | No error holds a path | new (R3a) |
+
+#### spec_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestSpecCheckValid` | The fixture passes on compose, quadlet and Kubernetes | new (R3a) |
+| `TestSpecCheckRequired` | An empty identity, name, image, an unset or out-of-range root, each refused on every sink; both root values pass | new (R3a) |
+| `TestSpecCheckField` | One row per field and sink, each changing one field of the fixture and naming the one field refused: the Kubernetes refusals of host name, CPU list, shared memory, ulimits, mounts, network, `Var` and digest, the sink-specific words, and a label key that passes compose and quadlet and is refused on Kubernetes | new (R3a) |
+| `TestSpecCheckDuplicates` | Environment names, `TZ` against `Timezone`, ulimit names, label keys against the digest key and the reserved identity keys, secret and config names (on Kubernetes one Secret with two keys passes and one key twice is refused), and the compose variable namespace | new (R3a) |
+| `TestSpecCheckCollectsEveryProblem` | Several bad fields give one `errors.Join` in order, `errors.As` reaches a `*FieldError`, and no message holds the marker | new (R3a) |
+| `TestSpecCheckNoTypedNil` | A good spec returns a nil error interface on every sink | new (R3a) |
+| `TestSpecCheckInvalidSink` | A zero, unknown or negative sink is one error and nothing else is checked | new (R3a) |
+| `TestSpecCheckNeverEchoesFreeText` | The marker in an environment name or value, an image part, config content, a label key or value, a host name, an identity value, a secret or mount path, a health token, a time zone, a memory value or a port is in no message | new (R3a) |
+| `TestSpecCheckFieldPaths` | `identity.tool`, `pullPolicy`, `env["NAME"]`, `secrets[1].target` and `health.startPeriod`, while a direct call keeps `pull-policy`, `shm-size` and `env` | new (R3a) |
 
 ### containerart/writer
 

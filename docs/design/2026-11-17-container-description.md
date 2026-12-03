@@ -9,8 +9,10 @@ K6, K10, K16, K18 and every N entry, and P9 and P11 (owner, 2026-11-27, section 
 shipped `containerart/workload` (checks only): names in section 3 that exist in that package
 are marked R1. R2 shipped `containerart/writer`, `internal/posture` and the follow-ups to
 the checks (`ValidMemory` and `ValidRestart` for Kubernetes, `ValidKubeRestart`,
-`ValidPullPolicy`, `ValidServiceType`), marked R2; the rest is the plan for R3 onward.
-Plan: 2026-11-27-plan-r2-writer.md.
+`ValidPullPolicy`, `ValidServiceType`), marked R2. R3a (2026-12-01) shipped `Spec`, its value
+types and `Spec.Check(Sink)` with the cross-field checks, in `containerart/workload`, marked R3a;
+the rest is the plan for R3b onward. Plans: 2026-11-27-plan-r2-writer.md,
+2026-11-28-plan-r3-spec-compose.md.
 
 Draft for item 3 of section 6 of docs/review/2026-11-15-surface-review.md. Read-only inputs:
 docs/design/2026-11-15-shared-deploy-api.md sections 8-11 (10 wins over 3-8; 11 wins over
@@ -281,13 +283,13 @@ field path for its error and never echoes free text (S8):
 
 | Name | Kind | What it checks |
 | --- | --- | --- |
-| `Spec.Check(Sink)` | method | every field below for that sink, then the cross checks of 6 |
-| `Image.Check`, `ParseImage`, `Image.String` | parser | grammar above; tag or digest required (R1: `ParseImage`, `String`) |
+| `Spec.Check(Sink)` | method | every field below for that sink, then the cross checks of 6 (R3a) |
+| `Image.Check`, `ParseImage`, `Image.String` | parser | grammar above; tag or digest required (R1: `ParseImage`, `String`; R3a: `Image.Check`) |
 | `ParseRunAs`, `RunAsIDs`, `RunAs.Stated/UID/GID/String` | parser | numeric uid:gid, both halves |
-| `ParsePort`, `Port.Check`, `Port.String` | parser | port grammar; range lo <= hi; 1..65535 |
-| `Mount.Check(Sink)`, `CheckMountSource(Sink, s)` | check | absolute; one drive-letter root; no ':' else (R1: the second) |
-| `Secret.Check(Sink)` | check | target absolute; per-sink required fields; names |
-| `Config.Check(Sink)` | check | target absolute; `CheckInlineText` on Content |
+| `ParsePort`, `Port.Check`, `Port.String` | parser | port grammar; range lo <= hi; 1..65535 (R1: `ParsePort`, `String`; R3a: `Port.Check`) |
+| `Mount.Check(Sink)`, `CheckMountSource(Sink, s)` | check | absolute; one drive-letter root; no ':' else (R1: the second; R3a: `Mount.Check`, which also checks the target and `Relabel`) |
+| `Secret.Check(Sink)` | check | target absolute; per-sink required fields; names (R3a) |
+| `Config.Check(Sink)` | check | target absolute; `CheckInlineText` on Content (R3a) |
 | `CheckInlineText` | check | C7: no CR, NEL, LS, PS, control (tab, LF ok), DEL, C1, BOM; UTF-8 (R1) |
 | `Health.Check(Sink)` | check | S6 rules; on quadlet Q6 shell-character refusal (R1) |
 | `ParseSeconds` | parser | a Go duration string that is a whole number of seconds (R1) |
@@ -295,8 +297,8 @@ field path for its error and never echoes free text (S8):
 | `ValidHostName` | check | RFC 1123 (S12) (R1) |
 | `ValidTimezone` | check | IANA name grammar (S13) (R1) |
 | `CheckComposeVar` | check | C6: `envref.ValidName`, then `PATH`, `HOME`, `IFS`, `SHELL`, `BASH_ENV`, `LD_`, `DOCKER_`, `COMPOSE_` refused (R1; replaces the planned `CheckEnvName`) |
-| `CheckLabelKey`, `CheckLabelValue` | check | qualified name; reserved prefixes (S1 answer) |
-| `ReservedLabelPrefixes` | list | M's own prefixes and the engine prefixes of S1 |
+| `CheckLabelKey(Sink, key)`, `CheckLabelValue(Sink, v)` | check | key per sink (D3): qualified name on Kubernetes; `CheckText` with no whitespace, `=` or `$` on compose and quadlet; reserved prefixes on every sink (S1 answer). Value: 63-character grammar on Kubernetes, `CheckText` elsewhere (R3a) |
+| `ReservedLabelPrefixes` | list | M's own prefixes and the engine prefixes of S1 (R3a) |
 | `ValidRestart(Sink, word)` | check | compose/quadlet words; Kubernetes `Always`, `OnFailure`, `Never` as a union, `always` refused (P9; R2 changes R1) |
 | `ValidKubeRestart(kind, word)` | check | R2. The per-kind rule of P9: Deployment, StatefulSet, ReplicaSet, DaemonSet `Always` only; Job, CronJob `OnFailure`, `Never`; Pod all three; empty allowed; an unknown kind refused naming the seven kinds. The kind is a plain word the renderer passes; `Spec.Check` runs the kind-free `ValidRestart` |
 | `ValidNetwork(Sink, word)` | check | docker and podman word lists of gdu 6; Kubernetes: empty (R1) |
@@ -306,7 +308,7 @@ field path for its error and never echoes free text (S8):
 | `CheckName` | check | container name: DNS label <= 63 (rulings 11, 13; N30) (R1) |
 | `ValidDNSLabel` | check | the DNS-1123 label rule `kube.ValidLabel` delegates to (R1; N59) |
 | `CheckText` | check | UTF-8, controls, invisibles (R1) |
-| `CheckTargets` | check | duplicates and nesting (C5); section 6 |
+| `CheckTargets` | check | duplicates and nesting (C5); section 6 (R3a) |
 | `FieldError` | type | R1: `Field`, `Rule`, `Value`; `At(field)` renames; `Error()` never holds free text. Sink and object context: P11 |
 
 `FieldError` carries a `Rule` sentence and a `Field` path such as
@@ -323,6 +325,16 @@ Exported names in package workload, flat:
 `ValidPullPolicy`, `ValidServiceType`, `CheckLabelKey`,
 `CheckLabelValue`, `ReservedLabelPrefixes`, `ValidRestart`, `ValidNetwork`, `ValidMemory`,
 `ValidCPUSet`, `ValidShmSize`, `CheckName`, `CheckText`, `CheckTargets`, `FieldError`.
+
+R3a (2026-12-01) shipped these names, all in `containerart/workload`: `Spec`, `Spec.Check`,
+`RootFS` with `RootUnset`, `RootReadOnly` and `RootWritable`, `EnvVar` and `EnvVar.Check`,
+`Identity`, `Identity.Check` and `Identity.Labels`, `Label` and `Label.Check`, `DigestLabel` and
+`DigestLabel.Check`, `CheckLabelKey`, `CheckLabelValue`, `ReservedLabelPrefixes`, `Mount`,
+`Mount.Check`, `Relabel` with `RelabelNone`, `RelabelShared` and `RelabelPrivate`, `Secret`,
+`Secret.Check`, `Config`, `Config.Check`, `CheckTargets`, `Image.Check` and `Port.Check`. The
+`Check` methods that take a `Sink` return a `*FieldError` and name their fields `type.member`;
+`Spec.Check` joins them and renames each to the path of the value in the Spec. `Port.Name` and
+the Kubernetes-only names (`Pod`, `Resources`, `Probe`) stay marked "Kubernetes step".
 
 ### 3.1 Sink-owned inputs (not in workload)
 
@@ -784,7 +796,8 @@ All in `workload.CheckTargets` and `Spec.Check(Sink)`, run at load and again at 
    and the reverse. Compose, quadlet and Kubernetes (volume mounts) all run it. A's stores
    tmpfs is an extra (P4), so A keeps its own check for the existing stores it binds inside.
 2. Duplicates. Targets across secrets, configs and mounts; environment names (and TZ
-   against `Timezone`); label keys (including M's five and the digest key); secret names;
+   against `Timezone`); label keys (including M's five and the digest key); secret names (on
+   Kubernetes the Secret name and key together, since one Secret supplies several keys, P2);
    compose `Secret.EnvVar` values and the digest variable and every `Label.Var` (one
    namespace, C6); Kubernetes volume names and container names; ulimit names.
 3. Variable names (C6). `Secret.EnvVar`, `DigestLabel.EnvVar` and `Label.Var` refuse `PATH`,
@@ -1075,6 +1088,21 @@ then the points the sources leave undecided, marked "open".
 - P10 stays a working-name note: package names `containerart/writer`, `containerart/workload`,
   `containerart/kubernetes` and `containerart/outfile` are working names (R1 shipped
   `containerart/workload`).
+- D1 (owner, 2026-12-01, R3 plan open 1): `shm_size` and `ulimits` are typed fields M writes
+  (S2 over S1). R3b moves both into the compose deny list's "keys M writes" group and changes
+  the two R2 test rows; quadlet `ShmSize` and `Ulimit` follow in the quadlet step.
+- D2 (owner, 2026-12-01, open 2): an input one sink reads (`Secret.EnvVar`, `Secret.Key`,
+  `Secret.Volume`, `Config.Key`, `Identity.Version`, `DigestLabel.EnvVar`) is ignored on the
+  other sinks, and its doc names the sink that reads it. A feature a sink cannot express stays
+  refused (6.6). A tool fills one `Spec` for every sink.
+- D3 (owner, 2026-12-01, open 3): label keys per sink. Kubernetes: the qualified name.
+  Compose and quadlet: `CheckText` with no whitespace, `=` or `$`, no length limit. Reserved
+  prefixes on every sink. A description valid on compose may be refused on Kubernetes.
+  Identity values keep the 63-character label-value grammar on every sink.
+- D4 (owner, 2026-12-01, opens 4 to 7): accepted as the R3 plan states: `writer.Interpolates`
+  so an extra cannot carry `${...}`; the compose helpers stay exported until the last adoption
+  step; a top-level secret's variable is quoted; an empty config is refused, targets are clean
+  absolute paths with no `:`, and a network word is written bare.
 
 ### 8.2 Still open
 

@@ -67,6 +67,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | B7 | `kube`, `kube/rbac`, `kube/nsgate` | A `internal/runner/runner.go` `Kubernetes`, `KubernetesLifecycle`, `Preflight`'s can-i branch and `canIDenied`, the get and list builders and the kubernetes branches of `ExecArgv` and `LogsArgv`, plus `cmd/solmq-conn-util/namespace.go` and `NamespaceManifest`; B `internal/k8s` `cluster.go` apply and delete, `prep.go` namespace read, create and delete, `ops.go` scale, rollout and logs, `transport.go` exec and upload, `preflight.go` and `namespace.go`. A's status parsers, `top` and secret probes and B's operator, CR, `cp` and delete-pod restart code stay in the tools |
 | R1 | `containerart/workload` | new; rules from the 2026-11-15 surface review answers. Value types and checks only: image, run-as, port, restart and network words, container name, host name, time zone, health, ulimit, memory, CPU list, compose variable name, inline text and mount source, each returning a `*FieldError` that never echoes free text. It imports only the standard library, `execguard` and `envref`, so `kube.ValidLabel` can delegate to `ValidDNSLabel` later. No renderer, `Spec` or tool change |
 | R2 | `containerart/writer`, `internal/posture` | new; plan 2026-11-27 (docs/design/2026-11-27-plan-r2-writer.md). `writer`: the two quotes (`Quote`, `QuoteDollar`), a YAML node tree for compose and Kubernetes (`Marshal`, `Join`) and the quadlet unit-line writer (`NewUnit`), standard library only. `internal/posture`: the two posture texts and the S1 deny lists for compose and quadlet extras. `compose.Posture` and `quadlet.Posture` now alias `posture`. R1 follow-ups in `workload`: Kubernetes memory quantities, Kubernetes restart words with `ValidKubeRestart`, `ValidPullPolicy` and `ValidServiceType`. No renderer, `Spec` or tool change |
+| R3a | `containerart/workload` | new; plan 2026-11-28 (docs/design/2026-11-28-plan-r3-spec-compose.md), part R3a. `Spec` and its value types (`Identity`, `Label`, `DigestLabel`, `Mount`, `Secret`, `Config`, `EnvVar`, `RootFS`, `Relabel`), `Spec.Check(Sink)` with the cross-field checks, `CheckTargets`, `CheckLabelKey`, `CheckLabelValue`, `ReservedLabelPrefixes`, `Identity.Labels`, and `Image.Check` and `Port.Check`. Data and checks only: no writer, no renderer, no tool imports it yet. Imports stay `execguard`, `envref` and the standard library |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -97,6 +98,33 @@ stream, and `NewUnit` for a quadlet unit. A writer value keeps its state in
 itself, and an `*Error` carries a path built from keys and a fixed rule, never a
 value. To add a node kind, add a constructor and one case in `emitter.inline`,
 `mapping` or `sequence`, and a row in `node_test.go`.
+
+`workload.Spec` (R3a) is the one container description a tool fills for any sink.
+Its checks live beside it: each value type has a `Check` method that returns a
+`*FieldError` and names its fields as `type.member` (`secret.target`), and
+`Spec.Check(Sink)` runs every one, then the cross-field checks, and returns the
+`errors.Join` of every `*FieldError` found, renamed to the lower-camel path of
+the value in the Spec (`identity.tool`, `pullPolicy`, `env["NAME"]`,
+`secrets[1].target`). A direct call to a check keeps the check's own name
+(`pull-policy`). The rule for a sink (D2): an input that only one sink reads
+(`Identity.Version`, `Secret.EnvVar`, `Secret.Key`, `Secret.Volume`,
+`Config.Key`, `DigestLabel.EnvVar`) is ignored on the other sinks, so a tool
+fills one `Spec` for any sink; a feature a sink cannot express (host name, CPU
+list, shared memory, ulimits, mounts, network, `Label.Var` and the digest on
+Kubernetes, `Label.Var` on quadlet) is refused with the field named, never
+dropped. To add a field to `Spec`:
+
+1. Add the type, if it is not a plain word, with a doc comment per exported name.
+2. Add its check, returning a `*FieldError` that never echoes free text, in the
+   file of the nearest sibling (`labels.go`, `files.go`) or its own.
+3. Add one line to `Spec.Check` in `spec.go`, in the position of its group,
+   renaming the check's field with `At` or `pathed`. A field read by one sink
+   only is skipped on the others; a feature a sink lacks is refused there.
+4. Add a row to `TestSpecCheckField` in `spec_test.go` (one per sink, each
+   changing one field of `validSpec`) and rows in the test of the check itself.
+5. Add the renderer line in each of compose, quadlet and Kubernetes when those
+   renderers exist, and the row of the field table in the container
+   description (docs/design/2026-11-17-container-description.md).
 
 Notes on the available packages:
 

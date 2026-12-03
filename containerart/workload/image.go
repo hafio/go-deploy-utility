@@ -66,6 +66,11 @@ func (i Image) String() string {
 	return s
 }
 
+// Check applies the grammar ParseImage applies, to an Image built by hand: the
+// registry, the repository, a tag or a digest, and each part's own rules. No
+// message carries a part.
+func (i Image) Check() *FieldError { return i.check("image") }
+
 // check applies the grammar to each part. No message carries a part.
 func (i Image) check(field string) *FieldError {
 	if i.Registry != "" && !validRegistry(i.Registry) {

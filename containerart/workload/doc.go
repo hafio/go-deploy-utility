@@ -13,6 +13,11 @@
 // nil *FieldError to an error interface makes a non-nil error. A caller that
 // returns the result as an error tests it against nil first.
 //
+// The two exceptions are Spec.Check and CheckTargets, which return the errors.Join
+// of every *FieldError they found, or a nil error. Spec.Check runs every check for a
+// sink and renames each Field to the lower-camel path of the value in the Spec, such
+// as secrets[1].target.
+//
 // A FieldError never carries free text (S8). The checked value is echoed only
 // when it is a name, a word from a fixed list or a number. Everything else is
 // described by the field, the rule and, for text, a byte offset: operator text may

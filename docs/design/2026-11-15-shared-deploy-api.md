@@ -577,6 +577,10 @@ over both.
   approved 2026-11-17.
 - **Second build step**: [2026-11-27-plan-r2-writer.md](2026-11-27-plan-r2-writer.md), approved
   2026-11-27: the writer, `internal/posture` and the R1 follow-ups.
+- **Third build step**: [2026-11-28-plan-r3-spec-compose.md](2026-11-28-plan-r3-spec-compose.md),
+  approved 2026-12-01 with the owner's answers D1 to D4 (label keys per sink: the qualified
+  name on Kubernetes, clean text on compose and quadlet): `Spec` and its checks (R3a), then
+  the compose renderer (R3b).
 - **E4 and the flatten of ruling 11** are reopened: the owner reviews the flattened layout,
   [../review/2026-11-17-env-layout.md](../review/2026-11-17-env-layout.md), before key
   placement is decided.

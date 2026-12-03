@@ -112,6 +112,23 @@ func portNumber(field, s string) (int, *FieldError) {
 	return int(n), nil
 }
 
+// Check applies the grammar ParsePort applies, to a Port built by hand. It writes
+// the port with String and reads it back with ParsePort, and a Port that does not
+// read back as itself is refused: a host range with a container range of another
+// size, an address in brackets, a part that holds a ':' and the like. Only an
+// out-of-range number is echoed.
+func (p Port) Check() *FieldError {
+	got, f := ParsePort(p.String())
+	if f != nil {
+		return f
+	}
+	if got != p {
+		return fail("port", "does not read back as the same port from its written form (the value is not shown): "+
+			"write the bind address without brackets, and keep each of host and container to one port or one lo-hi range")
+	}
+	return nil
+}
+
 // String writes both sides, `[ip:]host:container[/protocol]`, with an IPv6
 // address in brackets. A bare port never comes out bare.
 func (p Port) String() string {

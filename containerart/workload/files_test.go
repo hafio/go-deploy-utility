@@ -1,0 +1,247 @@
+package workload
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// secretsAt, configsAt and mountsAt build lists that differ only in their targets.
+func secretsAt(targets ...string) []Secret {
+	var out []Secret
+	for _, p := range targets {
+		out = append(out, Secret{Target: p})
+	}
+	return out
+}
+
+func configsAt(targets ...string) []Config {
+	var out []Config
+	for _, p := range targets {
+		out = append(out, Config{Target: p})
+	}
+	return out
+}
+
+func mountsAt(targets ...string) []Mount {
+	var out []Mount
+	for _, p := range targets {
+		out = append(out, Mount{Target: p})
+	}
+	return out
+}
+
+// TestMountCheck: the source per sink, a clean absolute target with no ':', the
+// relabel option, and Kubernetes refusing every mount.
+func TestMountCheck(t *testing.T) {
+	base := Mount{Source: "/opt/libs", Target: "/app/libs"}
+	tests := []struct {
+		name   string
+		sink   Sink
+		mutate func(*Mount)
+		field  string
+	}{
+		{"compose", SinkCompose, func(*Mount) {}, ""},
+		{"quadlet", SinkQuadlet, func(*Mount) {}, ""},
+		{"writable", SinkCompose, func(m *Mount) { m.Writable = true }, ""},
+		{"shared relabel", SinkQuadlet, func(m *Mount) { m.Relabel = RelabelShared }, ""},
+		{"private relabel", SinkCompose, func(m *Mount) { m.Relabel = RelabelPrivate }, ""},
+		{"drive root on compose", SinkCompose, func(m *Mount) { m.Source = `C:\x` }, ""},
+		{"drive root on quadlet", SinkQuadlet, func(m *Mount) { m.Source = `C:\x` }, "mount.source"},
+		{"kubernetes", SinkKubernetes, func(*Mount) {}, "mount.source"},
+		{"relative source", SinkCompose, func(m *Mount) { m.Source = "libs " + marker }, "mount.source"},
+		{"source with a dollar on quadlet", SinkQuadlet, func(m *Mount) { m.Source = "/opt/$" + marker }, "mount.source"},
+		{"source with a quote on quadlet", SinkQuadlet, func(m *Mount) { m.Source = `/opt/"` + marker }, "mount.source"},
+		{"source with a newline", SinkCompose, func(m *Mount) { m.Source = "/opt/\n" + marker }, "mount.source"},
+		{"empty target", SinkCompose, func(m *Mount) { m.Target = "" }, "mount.target"},
+		{"relative target", SinkCompose, func(m *Mount) { m.Target = "app/" + marker }, "mount.target"},
+		{"target with a colon", SinkQuadlet, func(m *Mount) { m.Target = "/app:ro/" + marker }, "mount.target"},
+		{"unclean target", SinkCompose, func(m *Mount) { m.Target = "/app/../" + marker }, "mount.target"},
+		{"trailing slash", SinkCompose, func(m *Mount) { m.Target = "/app/" + marker + "/" }, "mount.target"},
+		{"doubled slash", SinkQuadlet, func(m *Mount) { m.Target = "//app/" + marker }, "mount.target"},
+		{"target with a control character", SinkCompose, func(m *Mount) { m.Target = "/app\x00" + marker }, "mount.target"},
+		{"relabel above the range", SinkCompose, func(m *Mount) { m.Relabel = 3 }, "mount.relabel"},
+		{"relabel below the range", SinkQuadlet, func(m *Mount) { m.Relabel = -1 }, "mount.relabel"},
+		{"zero sink", Sink(0), func(*Mount) {}, "mount.source"},
+	}
+	for _, tc := range tests {
+		m := base
+		tc.mutate(&m)
+		f := m.Check(tc.sink)
+		wantField(t, tc.name, f, tc.field)
+		if f != nil && (strings.Contains(f.Error(), m.Source) && len(m.Source) >= 6 || strings.Contains(f.Error(), m.Target) && len(m.Target) >= 6) {
+			t.Errorf("%s: the error repeats a path: %q", tc.name, f.Error())
+		}
+	}
+	if (Mount{}).Relabel != RelabelNone {
+		t.Error("the zero Mount is not RelabelNone")
+	}
+}
+
+// TestSecretCheck: the name grammar and its Kubernetes DNS form, the target, the
+// compose variable, the Kubernetes key and volume, and the fields a sink ignores (D2).
+func TestSecretCheck(t *testing.T) {
+	label63 := strings.Repeat("a", 63)
+	name253 := strings.Join([]string{label63, label63, label63, strings.Repeat("a", 61)}, ".")
+	base := Secret{Name: "mq-password", Target: "/run/secrets/mq-password", EnvVar: "MQ_PASSWORD", Key: "password", Volume: "secrets"}
+	tests := []struct {
+		name   string
+		sink   Sink
+		mutate func(*Secret)
+		field  string
+	}{
+		{"compose", SinkCompose, func(*Secret) {}, ""},
+		{"quadlet", SinkQuadlet, func(*Secret) {}, ""},
+		{"kubernetes", SinkKubernetes, func(*Secret) {}, ""},
+		{"name empty", SinkCompose, func(s *Secret) { s.Name = "" }, "secret.name"},
+		{"name starts with a dash", SinkQuadlet, func(s *Secret) { s.Name = "-a" }, "secret.name"},
+		{"name with a space", SinkCompose, func(s *Secret) { s.Name = "a b " + marker }, "secret.name"},
+		{"name with a slash", SinkQuadlet, func(s *Secret) { s.Name = "a/" + marker }, "secret.name"},
+		{"name of 253 characters on compose", SinkCompose, func(s *Secret) { s.Name = strings.Repeat("a", 253) }, ""},
+		{"name of 254 characters on compose", SinkCompose, func(s *Secret) { s.Name = strings.Repeat("a", 254) }, "secret.name"},
+		{"name of 253 characters on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = name253 }, ""},
+		{"name of 254 characters on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = name253 + "a" }, "secret.name"},
+		{"underscore on compose", SinkCompose, func(s *Secret) { s.Name = "a_b" }, ""},
+		{"underscore on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = "a_b" }, "secret.name"},
+		{"upper case on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = "Abc" }, "secret.name"},
+		{"empty dot part on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = "a..b" }, "secret.name"},
+		{"empty dot part on compose", SinkCompose, func(s *Secret) { s.Name = "a..b" }, ""},
+		{"long dot part on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = "a." + strings.Repeat("b", 64) }, "secret.name"},
+		{"relative target", SinkCompose, func(s *Secret) { s.Target = "run/" + marker }, "secret.target"},
+		{"target with a colon", SinkQuadlet, func(s *Secret) { s.Target = "/run:" + marker }, "secret.target"},
+		{"compose without a variable", SinkCompose, func(s *Secret) { s.EnvVar = "" }, "secret.envVar"},
+		{"compose variable PATH", SinkCompose, func(s *Secret) { s.EnvVar = "PATH" }, "secret.envVar"},
+		{"compose variable not a name", SinkCompose, func(s *Secret) { s.EnvVar = "a b " + marker }, "secret.envVar"},
+		{"quadlet ignores the variable", SinkQuadlet, func(s *Secret) { s.EnvVar = "PATH" }, ""},
+		{"kubernetes ignores the variable", SinkKubernetes, func(s *Secret) { s.EnvVar = "a b" }, ""},
+		{"kubernetes without a key", SinkKubernetes, func(s *Secret) { s.Key = "" }, "secret.key"},
+		{"kubernetes key with a dot", SinkKubernetes, func(s *Secret) { s.Key = "tls.crt" }, ""},
+		{"kubernetes key with a space", SinkKubernetes, func(s *Secret) { s.Key = "a b " + marker }, "secret.key"},
+		{"kubernetes key of dots", SinkKubernetes, func(s *Secret) { s.Key = ".." }, "secret.key"},
+		{"kubernetes key of 254 characters", SinkKubernetes, func(s *Secret) { s.Key = strings.Repeat("k", 254) }, "secret.key"},
+		{"kubernetes without a volume", SinkKubernetes, func(s *Secret) { s.Volume = "" }, "secret.volume"},
+		{"kubernetes volume upper case", SinkKubernetes, func(s *Secret) { s.Volume = "Secrets" }, "secret.volume"},
+		{"kubernetes volume underscore", SinkKubernetes, func(s *Secret) { s.Volume = "a_b" }, "secret.volume"},
+		{"compose ignores key and volume", SinkCompose, func(s *Secret) { s.Key, s.Volume = "a b", "A_B" }, ""},
+		{"quadlet ignores key and volume", SinkQuadlet, func(s *Secret) { s.Key, s.Volume = "", "" }, ""},
+		{"zero sink", Sink(0), func(*Secret) {}, "secret"},
+	}
+	for _, tc := range tests {
+		s := base
+		tc.mutate(&s)
+		wantField(t, tc.name, s.Check(tc.sink), tc.field)
+	}
+}
+
+// TestConfigCheck: name and target as for a secret, a content that is not empty and
+// passes CheckInlineText with an offset only, and Key on Kubernetes alone.
+func TestConfigCheck(t *testing.T) {
+	base := Config{Name: "app-config", Target: "/etc/app/app.yml", Key: "app.yml", Content: "port: 8080\n"}
+	tests := []struct {
+		name   string
+		sink   Sink
+		mutate func(*Config)
+		field  string
+	}{
+		{"compose", SinkCompose, func(*Config) {}, ""},
+		{"quadlet", SinkQuadlet, func(*Config) {}, ""},
+		{"kubernetes", SinkKubernetes, func(*Config) {}, ""},
+		{"content with tab and newlines", SinkCompose, func(c *Config) { c.Content = "a:\n\tb\n" }, ""},
+		{"name empty", SinkCompose, func(c *Config) { c.Name = "" }, "config.name"},
+		{"name with a space", SinkQuadlet, func(c *Config) { c.Name = "a b " + marker }, "config.name"},
+		{"name underscore on kubernetes", SinkKubernetes, func(c *Config) { c.Name = "a_b" }, "config.name"},
+		{"relative target", SinkCompose, func(c *Config) { c.Target = "etc/" + marker }, "config.target"},
+		{"empty content", SinkCompose, func(c *Config) { c.Content = "" }, "config.content"},
+		{"empty content on kubernetes", SinkKubernetes, func(c *Config) { c.Content = "" }, "config.content"},
+		{"carriage return", SinkCompose, func(c *Config) { c.Content = "ab\rcd " + marker }, "config.content"},
+		{"key on compose is ignored", SinkCompose, func(c *Config) { c.Key = "a b" }, ""},
+		{"key on quadlet is ignored", SinkQuadlet, func(c *Config) { c.Key = "a b" }, ""},
+		{"empty key on kubernetes", SinkKubernetes, func(c *Config) { c.Key = "" }, ""},
+		{"key with a space on kubernetes", SinkKubernetes, func(c *Config) { c.Key = "a b " + marker }, "config.key"},
+		{"key of one dot on kubernetes", SinkKubernetes, func(c *Config) { c.Key = "." }, "config.key"},
+		{"key of 253 characters on kubernetes", SinkKubernetes, func(c *Config) { c.Key = strings.Repeat("k", 253) }, ""},
+		{"key of 254 characters on kubernetes", SinkKubernetes, func(c *Config) { c.Key = strings.Repeat("k", 254) }, "config.key"},
+		{"zero sink", Sink(0), func(*Config) {}, "config"},
+	}
+	for _, tc := range tests {
+		c := base
+		tc.mutate(&c)
+		wantField(t, tc.name, c.Check(tc.sink), tc.field)
+	}
+	for _, sink := range allSinks() {
+		for _, ch := range []string{"\r", "\u0085", "\u2028", "\u2029", "\x00", "\x1b", "\x7f", "\u009b", "\ufeff", "\xff"} {
+			c := base
+			c.Content = "ab" + ch + "cd " + marker
+			f := c.Check(sink)
+			wantField(t, "content with a refused character", f, "config.content")
+			if f != nil && !strings.Contains(f.Rule, "byte offset 2") {
+				t.Errorf("Config.Check(%v) with %q = %q, want the offset 2 and no text", sink, ch, f.Rule)
+			}
+		}
+	}
+}
+
+// TestCheckTargets: C5 and the duplicate rule across the three lists. Each error is
+// a *FieldError at the later field, naming the earlier one by index.
+func TestCheckTargets(t *testing.T) {
+	tests := []struct {
+		name    string
+		secrets []Secret
+		configs []Config
+		mounts  []Mount
+		want    []string
+	}{
+		{"no overlap", secretsAt("/run/secrets/a"), configsAt("/etc/app.yml"), mountsAt("/data"), nil},
+		{"nothing at all", nil, nil, nil, nil},
+		{"two secrets alike", secretsAt("/run/a", "/run/a"), nil, nil, []string{"secrets[1].target"}},
+		{"secret and config alike", secretsAt("/etc/a"), configsAt("/etc/a"), nil, []string{"configs[0].target"}},
+		{"config and mount alike", nil, configsAt("/etc/a"), mountsAt("/etc/a"), []string{"mounts[0].target"}},
+		{"secret and mount alike", secretsAt("/data"), nil, mountsAt("/data"), []string{"mounts[0].target"}},
+		{"two mounts alike", nil, nil, mountsAt("/data", "/data"), []string{"mounts[1].target"}},
+		{"secret under a mount", secretsAt("/data/key"), nil, mountsAt("/data"), []string{"mounts[0].target"}},
+		{"config under a mount", nil, configsAt("/data/app.yml"), mountsAt("/data"), []string{"mounts[0].target"}},
+		{"mount under a secret", secretsAt("/run/secrets"), nil, mountsAt("/run/secrets/x"), []string{"mounts[0].target"}},
+		{"mount under a config", nil, configsAt("/etc/app"), mountsAt("/etc/app/x"), []string{"mounts[0].target"}},
+		{"under a mount at the root", secretsAt("/run/s"), nil, mountsAt("/"), []string{"mounts[0].target"}},
+		{"mount inside a mount", nil, nil, mountsAt("/data", "/data/sub"), nil},
+		{"secret inside a secret", secretsAt("/run/a", "/run/a/b"), nil, nil, nil},
+		{"data against database", secretsAt("/database"), nil, mountsAt("/data"), nil},
+		{"database against data", nil, configsAt("/data"), mountsAt("/database"), nil},
+		{"every problem is collected", secretsAt("/run/a", "/run/a"), nil, mountsAt("/run"),
+			[]string{"secrets[1].target", "mounts[0].target", "mounts[0].target"}},
+	}
+	for _, tc := range tests {
+		err := CheckTargets(tc.secrets, tc.configs, tc.mounts)
+		if got := fieldsOf(err); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: CheckTargets fields = %v, want %v (%v)", tc.name, got, tc.want, err)
+		}
+		if len(tc.want) == 0 && err != nil {
+			t.Errorf("%s: CheckTargets returned a non-nil error for no problem: %v", tc.name, err)
+		}
+	}
+	err := CheckTargets(nil, configsAt("/etc/a"), mountsAt("/etc/a"))
+	var f *FieldError
+	if !errors.As(err, &f) || f.Field != "mounts[0].target" || !strings.Contains(f.Rule, "configs[0].target") {
+		t.Errorf("CheckTargets = %v, want a *FieldError at mounts[0].target that names configs[0].target", err)
+	}
+}
+
+// TestCheckTargetsNoPathEchoed: a path is a name here and is shown only as a list
+// index, so no error holds it.
+func TestCheckTargetsNoPathEchoed(t *testing.T) {
+	path := "/run/" + marker
+	for name, err := range map[string]error{
+		"equal":  CheckTargets(secretsAt(path), configsAt(path), nil),
+		"nested": CheckTargets(secretsAt(path+"/key"), nil, mountsAt(path)),
+		"holds":  CheckTargets(nil, configsAt(path), mountsAt(path+"/sub")),
+	} {
+		if err == nil {
+			t.Errorf("%s: CheckTargets accepted", name)
+			continue
+		}
+		if strings.Contains(err.Error(), marker) || strings.Contains(err.Error(), "/run/") {
+			t.Errorf("%s: CheckTargets echoed a path: %q", name, err.Error())
+		}
+	}
+}

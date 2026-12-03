@@ -1,6 +1,9 @@
 package workload
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestParsePort: E7. A bare port or range means N:N, a bind address needs both
 // sides, IPv6 is bracketed, and String always writes both sides.
@@ -68,5 +71,59 @@ func TestParsePortEchoesOnlyNumbers(t *testing.T) {
 	_, f = ParsePort("80:" + marker)
 	if f == nil || f.Value != "" {
 		t.Errorf("ParsePort with text = %v, want no value", f)
+	}
+}
+
+// TestPortCheck: every TestParsePort row, as a struct built by hand, is accepted. A
+// struct that does not read back as itself, or that ParsePort refuses, is not, and
+// only an out-of-range number is echoed.
+func TestPortCheck(t *testing.T) {
+	for _, p := range []Port{
+		{"", "8080", "8080", ""},
+		{"", "1", "1", ""},
+		{"", "65535", "65535", ""},
+		{"", "8000-8010", "8000-8010", ""},
+		{"", "8080", "8080", "udp"},
+		{"", "8080", "8080", "tcp"},
+		{"", "80", "8080", ""},
+		{"127.0.0.1", "80", "8080", "tcp"},
+		{"0.0.0.0", "80", "80", ""},
+		{"::1", "80", "8080", ""},
+		{"2001:db8::1", "8000-8010", "9000-9010", "udp"},
+		{"", "8000-8010", "9000-9010", ""},
+		{"", "8000-8010", "9000", ""},
+		{"", "8000-8000", "9000-9000", ""},
+	} {
+		if f := p.Check(); f != nil {
+			t.Errorf("Port{%+v}.Check() refused: %v", p, f)
+		}
+	}
+	for _, p := range []Port{
+		{},
+		{"", "80", "", ""},
+		{"", "", "80", ""},
+		{"", "8000-8010", "9000-9005", ""},
+		{"", "8010-8000", "8010-8000", ""},
+		{"[::1]", "80", "80", ""},
+		{"::1%eth0", "80", "80", ""},
+		{"1.2.3.4", "80", "80", "sctp"},
+		{"1.2.3.4", "80", "80", "TCP"},
+		{marker, "80", "80", ""},
+		{"", marker, "80", ""},
+		{"", "80", marker, ""},
+		{"", "80", "80", "tcp " + marker},
+		{"", "80:" + marker, "80", ""},
+		{"", "1.2.3.4:80", "80", ""},
+	} {
+		expectRefusal(t, "Port.Check", p.String(), p.Check(), false)
+	}
+	for _, p := range []Port{{"", "0", "80", ""}, {"", "80", "65536", ""}} {
+		f := p.Check()
+		if f == nil || f.Value == "" || f.Field != "port" {
+			t.Errorf("Port{%+v}.Check() = %v, want the out-of-range number echoed", p, f)
+		}
+	}
+	if f := (Port{"", "1.2.3.4:80", "80", ""}).Check(); f == nil || !strings.Contains(f.Rule, "read back") {
+		t.Errorf("a port that does not round-trip = %v, want the read-back refusal", f)
 	}
 }

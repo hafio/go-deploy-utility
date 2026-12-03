@@ -57,3 +57,44 @@ func TestParseImageRefuses(t *testing.T) {
 		expectRefusal(t, "ParseImage", in, f, true)
 	}
 }
+
+// TestImageCheck: the grammar ParseImage applies, for an Image built by hand. A part
+// that holds the marker is refused and never shown.
+func TestImageCheck(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("ab12", 16)
+	for _, img := range []Image{
+		{"", "ubuntu", "22.04", ""},
+		{"ghcr.io", "solace/pubsubplus-standard", "10.26.0", ""},
+		{"localhost:5000", "team/app", "1", ""},
+		{"ghcr.io", "solace/app", "", digest},
+		{"ghcr.io", "solace/app", "1", digest},
+		{"", "a", strings.Repeat("a", 128), ""},
+		{"", "my_org/a.b-c/d", "_x", ""},
+	} {
+		if f := img.Check(); f != nil {
+			t.Errorf("Image{%+v}.Check() refused: %v", img, f)
+		}
+	}
+	for _, img := range []Image{
+		{},
+		{"", "ubuntu", "", ""},
+		{"", "", "1", ""},
+		{"ghcr.io", "solace/app", "", ""},
+		{marker + " x", "app", "1", ""},
+		{"ghcr.io:0", "app", "1", ""},
+		{"ghcr.io", "team/" + marker + " x", "1", ""},
+		{"ghcr.io", "Team/App", "1", ""},
+		{"ghcr.io.example", "x.y/app", "1", ""},
+		{"", "app", "-" + marker, ""},
+		{"", "app", strings.Repeat("a", 129), ""},
+		{"", "app", "", "sha256:" + marker},
+		{"", "app", "", "md5:" + strings.Repeat("a", 32)},
+		{"", "app", "1", strings.Repeat("A", 64)},
+	} {
+		f := img.Check()
+		expectRefusal(t, "Image.Check", img.String(), f, true)
+		if f != nil && f.Field != "image" {
+			t.Errorf("Image{%+v}.Check() Field = %q, want image", img, f.Field)
+		}
+	}
+}
