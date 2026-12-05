@@ -1,0 +1,21 @@
+name: "bridge-lean"
+services:
+  "solace-lean":
+    image: "ghcr.io/solace/pubsubplus-standard:10.9.1"
+    pull_policy: "if_not_present"
+    container_name: "solace-lean"
+    restart: "always"
+    privileged: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges=true
+    network_mode: bridge
+    ports:
+      - "8080:8080"
+    volumes:
+      - "/opt/solace/data:/usr/sw/data:z"
+    labels:
+      "app.kubernetes.io/managed-by": "solace-util"
+      "services.solace.com/product": "solace-util"
+      "deploy.solace.com/instance": "lean"

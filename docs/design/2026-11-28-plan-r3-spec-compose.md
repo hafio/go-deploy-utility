@@ -1,6 +1,8 @@
 # Plan R3: the container description and the compose renderer
 
-Approved by the owner 2026-12-01 with the answers below (drafted 2026-11-28); R3a first. R3 is
+Approved by the owner 2026-12-01 with the answers below (drafted 2026-11-28); R3a first. R3a
+shipped in `c4cb7ee` (2026-12-03, coverage 99.8%). R3b approved 2026-12-04 with the points in
+"R3b settled at its go-ahead" below. R3 is
 the third build step of the rendering work (design note
 2026-11-15, sections 8 to 11; consolidation draft
 [2026-11-17-container-description.md](2026-11-17-container-description.md), sections 3, 4, 5.1,
@@ -277,6 +279,45 @@ writer.Compose)`; it writes no file and runs nothing. It imports `workload`, `wr
 `ServiceSecrets`, `TopSecrets`, `Posture`) stay as they are, with a doc line each saying
 `File.Render` replaces them (open 5).
 
+## R3b settled at its go-ahead (2026-12-04)
+
+The R3b text was checked against the shipped code after R3a (`workload`, `writer`,
+`internal/posture`, `compose`, `artifacttest`). Names, signatures and layout match: the writer
+puts the service `secrets:` at indent 4 with its items at indent 6, which is what
+`CheckSecretTargets` reads, and the posture entries marshal to exactly `posture.ComposeLines`.
+Two test rows were wrong and are corrected in place (`edges.golden`, below):
+
+- The environment key `123` cannot occur: `EnvVar.Check` refuses it (`envref.ValidName`). The
+  edges fixture uses environment names that are YAML 1.1 words and valid variable names
+  (`true`, `NO`, `null`, `y`), and `123` is a label key there, which compose allows (D3).
+- No name can hold `$` (`CheckName`, the secret and config name rule, the writer's compose data
+  key), so `$` is doubled in environment values, label values, config block text and extra `Str`
+  values, not in names.
+
+Points the text left open, settled here:
+
+1. `Render` sequence. Project, `Spec.Check(SinkCompose)` and the extras are each checked and
+   every problem is collected. Each extra that passed the empty, deny, duplicate and
+   `Interpolates` checks gets the writer's verdict by being marshalled alone,
+   `writer.Marshal(writer.Map(writer.KV(key, value)), writer.Compose)`, so a bad extra key or
+   value is a `*writer.Error` in the same joined error. The full tree is built and marshalled
+   only when nothing was found, so a spec value is never reported twice. The last `Marshal`
+   error goes through the same prefixing helper as the others, so no branch is left that a test
+   cannot reach.
+2. Message prefix. Every problem reads `compose: service "NAME": ...`, or `compose: service: ...`
+   when the name failed `CheckName`. An extra reads `compose: service "NAME": extra key
+   "cap_add" reaches the host or another container`. The project reads `compose: project: ...`.
+3. `name:` is written with `Str` (quoted): ruling 9 quotes every value a tool supplies.
+4. `healthcheck`: `interval`, `timeout` and `retries` are written whenever `Health` is set
+   (`Health.Check` requires each above 0); `start_period` only when above 0, since compose's
+   default is 0s and a zero value writes nothing.
+5. Networks: the service's `networks:` is `- default` through `Word`; the top-level block is
+   `default:` (`KV`) holding `driver: bridge` through `Word`.
+6. The `compose.go` package doc paragraph "Each tool keeps its own renderer, its field order and
+   its product settings" becomes one saying `File.Render` is the renderer and the pieces stay
+   exported until the last adoption step (open 5).
+7. Coverage floor: 99.8%, the R3a total.
+
 ## R3b files and names
 
 | File | Contents |
@@ -397,7 +438,7 @@ package flag, if one is wanted later). Every golden is held to `artifacttest`:
 | `a_minimal.golden`, `fixtureAMinimal` | A with no credentials, no stores, `run-as: default` (the zero `RunAs`), no ports | zero values write nothing: no `user`, `ports`, `environment`, `secrets`, `volumes`; no dangling null key; `restart: "always"`; the deploy digest label alone |
 | `b_primary.golden`, `fixtureBPrimary` | B `docker_compose_primary.golden` (B render.go:1043-1190) | `hostname`; `cpuset`, `mem_limit`, `shm_size` quoted; `ulimits` with a map for `nofile` and single integers for `memlock` and `core`; health; `volumes` with `:Z` (`Writable`, `RelabelPrivate`); a long environment; three secrets; no `read_only` line (`RootWritable`); B's `solace-util.deploy-sha256` digest; `networks` default |
 | `b_host.golden`, `fixtureBHost` | B `network.mode: host` with ports in the spec | `network_mode: host` bare; no `ports:` and no `networks:`; the only `HostNetwork()` hit is that one line |
-| `edges.golden`, `fixtureEdges` | built for the writer rules (draft 5.1, C10) | config block markers `|-`, `|`, `|+` and the indent indicator; blank lines carry no indent; `$` doubled in values, names and block text; environment key `123` and `true` quoted; empty value `"KEY": ""`; restart `"no"` quoted; a name such as `yes` quoted |
+| `edges.golden`, `fixtureEdges` | built for the writer rules (draft 5.1, C10) | config block markers `|-`, `|`, `|+` and the indent indicator; blank lines carry no indent; `$` doubled in environment values, label values and block text (no name can hold `$`); environment names `true`, `NO`, `null`, `y` quoted; label key `123` quoted; empty value `"KEY": ""`; restart `"no"` quoted; a name such as `yes` quoted |
 | `bridge_lean.golden`, `fixtureBridgeLean` | the S4 and C2 cases | `Solution` and `DevelopedBy` empty leave three ownership labels; `Network` `bridge` writes `network_mode: bridge` and no `networks` block; `pull_policy: "if_not_present"`; `Writable` mount with `RelabelShared` gives `:z`; no `Digest` and no `Labels` |
 
 ## R3b tests
@@ -463,7 +504,7 @@ compose tests, which import it.
 
 ## R3b coverage
 
-Floor 99.8% (the total after R3a if the owner reports a higher one). Each new statement is
+Floor 99.8%, the R3a total (2026-12-03). Each new statement is
 reached by the tests above, including each refusal, each position of the key order and each
 sink-owned branch (`Network` empty, word, host and none). The expected total stays at 99.8% or
 rises. A branch no test reaches is not written; a drop is reported with the number and cause.

@@ -58,8 +58,8 @@ func composeGroups() []group {
 	return []group{
 		{own, []string{
 			"image", "pull_policy", "container_name", "hostname", "user", "restart", "privileged", "cap_drop",
-			"security_opt", "read_only", "mem_limit", "cpuset", "networks", "network_mode", "ports", "environment",
-			"secrets", "configs", "volumes", "healthcheck", "labels",
+			"security_opt", "read_only", "mem_limit", "cpuset", "shm_size", "ulimits", "networks", "network_mode",
+			"ports", "environment", "secrets", "configs", "volumes", "healthcheck", "labels",
 		}},
 		{host, []string{
 			"cap_add", "devices", "device_cgroup_rules", "sysctls", "pid", "ipc", "uts", "userns_mode", "cgroup",
@@ -95,12 +95,13 @@ func TestComposeExtraDenied(t *testing.T) {
 	}
 }
 
-// TestComposeExtraAllowed: keys that are not on the list pass, among them B's
-// shm_size and ulimits, and A's entrypoint, command and tmpfs (P4). The
-// match is exact and lower case, so a case variant of a denied key passes.
+// TestComposeExtraAllowed: keys that are not on the list pass, among them A's
+// entrypoint, command and tmpfs (P4). shm_size and ulimits are denied since R3b
+// (TestComposeExtraDenied). The match is exact and lower case, so a case variant of
+// a denied key passes.
 func TestComposeExtraAllowed(t *testing.T) {
 	for _, k := range []string{
-		"shm_size", "ulimits", "entrypoint", "command", "tmpfs", "working_dir", "stop_grace_period",
+		"entrypoint", "command", "tmpfs", "working_dir", "stop_grace_period",
 		"Privileged", "CAP_ADD", "", marker,
 	} {
 		if reason, denied := posture.ComposeExtra(k); denied {

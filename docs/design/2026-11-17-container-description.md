@@ -1,6 +1,9 @@
 # One container description and one writer (consolidation draft)
 
-Status 2026-11-27: this draft matches section 11 of the 2026-11-15 design note as of that
+Status 2026-12-05: R3b shipped `compose.File`, `compose.Setting`, `File.Render` and
+`ValidProject` (package `containerart/compose`), `writer.Interpolates`, the compose deny list
+edit for `shm_size` and `ulimits`, and six goldens; marked R3b below. Earlier status
+2026-11-27: this draft matches section 11 of the 2026-11-15 design note as of that
 date; the design note wins on any conflict. Settled since the first draft: the Secrets rule (no
 `create: true` switch, derived names, a key check before deploy), Service types (M requires a
 word and writes no default), `imagePullPolicy` on all three sinks, the read-only root key in
@@ -11,7 +14,7 @@ are marked R1. R2 shipped `containerart/writer`, `internal/posture` and the foll
 the checks (`ValidMemory` and `ValidRestart` for Kubernetes, `ValidKubeRestart`,
 `ValidPullPolicy`, `ValidServiceType`), marked R2. R3a (2026-12-01) shipped `Spec`, its value
 types and `Spec.Check(Sink)` with the cross-field checks, in `containerart/workload`, marked R3a;
-the rest is the plan for R3b onward. Plans: 2026-11-27-plan-r2-writer.md,
+the rest is the plan for the quadlet and Kubernetes steps. Plans: 2026-11-27-plan-r2-writer.md,
 2026-11-28-plan-r3-spec-compose.md.
 
 Draft for item 3 of section 6 of docs/review/2026-11-15-surface-review.md. Read-only inputs:
@@ -379,6 +382,13 @@ type Deployment struct {
 	ContainerExtra writer.Map   // container extras; deny list S1 (container)
 }
 ```
+
+R3b shipped the compose block as written: `compose.File{Project, Service, Extra}`,
+`compose.Setting{Key, Value}`, `File.Render() ([]byte, error)` and `ValidProject(s) bool`, in
+`containerart/compose/file.go`. `Render` returns every problem joined, each prefixed
+`compose: service "NAME": ` (or `compose: service: ` for a bad name, `compose: project: ` for the
+project) and wrapping its cause, so `errors.As` reaches the `*workload.FieldError` and the
+`*writer.Error`. An extra problem that comes from the writer reads `extra[N]: ...`.
 
 The other Kubernetes documents (`Namespace`, `Secret`, `ConfigMap`, `Service`,
 `PersistentVolume`, `PersistentVolumeClaim`, `Custom`, `Raw`, `Manifest`) keep the model of
@@ -769,6 +779,14 @@ shm_size, ulimits, extras, networks or network_mode, ports, environment, secrets
 volumes, healthcheck, labels. A's `entrypoint:`, `command:` and `tmpfs:` come in the extras (P4). The labels end the block, so the digest label closes the
 service. The network block has no labels (C4). `name:` is always written (C9).
 
+Shipped in R3b: a mount is written `"<src>:<dst>"` followed, after one colon, by its options
+joined with a comma: `ro` unless `Writable`, then the relabel letter (`z` shared, `Z` private),
+so `:ro`, `:ro,Z`, `:Z`, `:z` and no suffix for a writable mount with no relabel. The network
+word is a bare `network_mode: bridge|host|none` through `writer.Word`; an empty `Network` writes
+`networks:` with `- default` and the top-level `default:` with `driver: bridge`. Ports are left
+out under `host` and `none`. Health writes `interval`, `timeout` and `retries` always and
+`start_period` only above 0.
+
 ### 5.4 Kubernetes order
 
 Document: apiVersion, kind, metadata, body. Pod spec: serviceAccount (not written: the key is
@@ -812,7 +830,8 @@ All in `workload.CheckTargets` and `Spec.Check(Sink)`, run at load and again at 
 7. Run-as against root: a stated `0:0` is written, never refused (both tools accept it).
 8. Health: Kubernetes `Readiness` set together with `Health` is an error (one source).
 9. Extras deny lists (S1, with its 2026-11-17 additions), each naming the version it was
-   checked against in a test:
+   checked against in a test (S1's line that B passes `shm_size` and `ulimits` as extras is
+   superseded by S2: D1 moved both into the keys M writes, shipped in R3b):
    - compose service: the keys M writes, keys that reach the host or another container
      (cap_add, devices, sysctls, pid, ipc, uts, userns_mode, cgroup, runtime, volumes_from,
      group_add, links ...), keys that pull in files or services (build, extends, env_file,
@@ -1102,7 +1121,12 @@ then the points the sources leave undecided, marked "open".
 - D4 (owner, 2026-12-01, opens 4 to 7): accepted as the R3 plan states: `writer.Interpolates`
   so an extra cannot carry `${...}`; the compose helpers stay exported until the last adoption
   step; a top-level secret's variable is quoted; an empty config is refused, targets are clean
-  absolute paths with no `:`, and a network word is written bare.
+  absolute paths with no `:`, and a network word is written bare. Built in R3b (2026-12-05):
+  `writer.Interpolates` (open 4), `compose.Posture` and the other helpers only documented as
+  replaced by `File.Render` (open 5), `environment: "VAR"` quoted (open 6), and the empty
+  config, the clean absolute targets, the bare network word and `ValidProject` returning a
+  bool (open 7); open 1 is D1, the `shm_size` and `ulimits` deny list edit and its two
+  test rows.
 
 ### 8.2 Still open
 

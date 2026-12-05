@@ -68,6 +68,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | R1 | `containerart/workload` | new; rules from the 2026-11-15 surface review answers. Value types and checks only: image, run-as, port, restart and network words, container name, host name, time zone, health, ulimit, memory, CPU list, compose variable name, inline text and mount source, each returning a `*FieldError` that never echoes free text. It imports only the standard library, `execguard` and `envref`, so `kube.ValidLabel` can delegate to `ValidDNSLabel` later. No renderer, `Spec` or tool change |
 | R2 | `containerart/writer`, `internal/posture` | new; plan 2026-11-27 (docs/design/2026-11-27-plan-r2-writer.md). `writer`: the two quotes (`Quote`, `QuoteDollar`), a YAML node tree for compose and Kubernetes (`Marshal`, `Join`) and the quadlet unit-line writer (`NewUnit`), standard library only. `internal/posture`: the two posture texts and the S1 deny lists for compose and quadlet extras. `compose.Posture` and `quadlet.Posture` now alias `posture`. R1 follow-ups in `workload`: Kubernetes memory quantities, Kubernetes restart words with `ValidKubeRestart`, `ValidPullPolicy` and `ValidServiceType`. No renderer, `Spec` or tool change |
 | R3a | `containerart/workload` | new; plan 2026-11-28 (docs/design/2026-11-28-plan-r3-spec-compose.md), part R3a. `Spec` and its value types (`Identity`, `Label`, `DigestLabel`, `Mount`, `Secret`, `Config`, `EnvVar`, `RootFS`, `Relabel`), `Spec.Check(Sink)` with the cross-field checks, `CheckTargets`, `CheckLabelKey`, `CheckLabelValue`, `ReservedLabelPrefixes`, `Identity.Labels`, and `Image.Check` and `Port.Check`. Data and checks only: no writer, no renderer, no tool imports it yet. Imports stay `execguard`, `envref` and the standard library |
+| R3b | `containerart/compose`, `internal/posture`, `containerart/writer` | new; plan 2026-11-28 (docs/design/2026-11-28-plan-r3-spec-compose.md), part R3b. `compose.File`, `compose.Setting`, `File.Render` and `ValidProject`: one `workload.Spec` in, one `docker-compose.yml` out, built as a `writer` tree in the draft 5.3 order and checked for `SinkCompose`; a service extra is checked against the deny list, and an extra that interpolates is refused with `writer.Interpolates`. `internal/posture`: `shm_size` and `ulimits` join the "keys M writes" group of the compose deny list (D1). The shipped compose helpers stay, each documented as replaced by `File.Render`, until the last adoption step. Six hand-written goldens in `containerart/compose/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `File` yet |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -81,7 +82,7 @@ renderers and the top-level `artifacttest` can both import it and no tool can.
 It holds the posture lines and the deny lists as constants and functions that
 return fresh slices, so no package variable holds state. `compose.Posture` and
 `quadlet.Posture` are those constants under their exported names, with the same
-bytes; making them private is the renderer step's job (N25). Each deny list
+bytes; making them private is the last adoption step's job (N25, R3 plan open 5). Each deny list
 entry carries its group, as a fixed reason sentence the renderer prints after the
 key (a name, so S8 lets it echo). A key a later engine adds passes until it is
 listed, so `ComposeCheckedAgainst` and `QuadletCheckedAgainst` name the releases
@@ -125,6 +126,32 @@ dropped. To add a field to `Spec`:
 5. Add the renderer line in each of compose, quadlet and Kubernetes when those
    renderers exist, and the row of the field table in the container
    description (docs/design/2026-11-17-container-description.md).
+
+`compose.File` (R3b) is the compose renderer: `File{Project, Service, Extra}.Render()`
+checks the project (`ValidProject`), `Spec.Check(SinkCompose)` and the extras,
+collects every problem into one `errors.Join` (each reads `compose: service "NAME":
+...`, or `compose: service: ...` when the name is bad, or `compose: project: ...`, and
+wraps its cause with `%w`), and only then builds a `writer` tree and marshals it. It
+writes no file and runs nothing. The service keys come in the 19 positions of draft
+5.3 (docs/design/2026-11-17-container-description.md); the top level is `name`,
+`services`, `networks`, `configs`, `secrets`. A key M does not model goes through
+`File.Extra` as a `Setting`, written after `ulimits` and before the network: A passes
+`entrypoint`, `command` and `tmpfs` that way (P4), B passes none. A key M writes itself
+(`image`, `shm_size`, `ulimits`, ...) or that reaches the host is refused by name from
+`internal/posture`, and a value that holds a `writer.Interp` is refused, since an extra
+cannot interpolate. To add a compose key M writes:
+
+1. Add the field to `workload.Spec` (the walkthrough above) with its check.
+2. Write it in `serviceNode` in `containerart/compose/file.go`, at its position of
+   the draft 5.3 order, with the writer node that fits (`Str` for text a tool
+   supplies, `Word` against a closed list for a bare word).
+3. Add the key to the "keys M writes" group of `composeEntries` in
+   `internal/posture/posture.go` and to `composeGroups` in `posture_test.go`, so a
+   tool cannot also pass it as an extra.
+4. Set the field in `allFields` (`file_test.go`), add its position to
+   `TestRenderKeyOrder`, a zero-value row to `TestRenderZeroValuesWriteNothing`, and
+   change the golden lines it moves (`containerart/compose/testdata`): the goldens
+   are written by hand and reviewed in the diff, there is no update switch.
 
 Notes on the available packages:
 
@@ -198,10 +225,13 @@ Notes on the available packages:
     returns `exitcode.Exited`.
   - B's `EnvRunner` narrowing becomes `engine.NoEnv`, a wrapper that refuses
     `Cmd.Env` for every holder except compose. `engine.IsEcho` sees through it.
-- `containerart/compose` and `containerart/quadlet` hold pieces, not
-  renderers. Each tool keeps its own renderer, field order and product
-  settings. A block ends in a newline and is written as it is; a line or scalar
-  has none. Both tools put the service at indent 4.
+- `containerart/compose` is a renderer since R3b (`File.Render`); its older
+  helpers (`Quote`, `Escape`, `FlowList`, `Secret`, `ServiceSecrets`,
+  `TopSecrets`, `Posture`) stay exported until the last adoption step, because
+  both tools still call them. `containerart/quadlet` still holds pieces: each
+  tool keeps its own unit renderer, field order and product settings. A block
+  ends in a newline and is written as it is; a line or scalar has none. Both
+  tools put the service at indent 4.
 - One quoting policy, solace-util's, decided 2026-11-04: a compose scalar
   derived from operator input or from a name goes through `compose.Quote`
   (`strconv.Quote` after `Escape` doubles every `$`); the image, numbers and
@@ -212,7 +242,7 @@ Notes on the available packages:
   `compose.Quote`) cannot carry invalid UTF-8, since YAML has no escape for a raw
   byte: a raw byte comes out as `\xNN`, a different code point. The node writer
   (`writer.Marshal`) refuses invalid UTF-8 instead. `compose.Quote` stays until the
-  renderer step makes it private. `quadlet.Escape` writes a control character as a C escape that podman
+  last adoption step makes it private. `quadlet.Escape` writes a control character as a C escape that podman
   decodes, so a newline cannot add keys to a unit. Each tool still checks every
   value it routes to either against execguard's charset at load.
 - `compose.Posture` and `quadlet.Posture` are the privilege lines, and are

@@ -1,17 +1,17 @@
-# Graph Report - go-deploy-utility  (2026-12-03)
+# Graph Report - go-deploy-utility  (2026-12-05)
 
 ## Corpus Check
-- 130 files · ~415,222 words
+- 134 files · ~424,741 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 3 file(s) not represented in the graph (top: (none) 3)
+- Unclassified: 9 file(s) not represented in the graph (top: .golden 6, (none) 3)
 
 ## Summary
-- 2127 nodes · 6417 edges · 134 communities (126 shown, 8 thin omitted)
-- Extraction: 64% EXTRACTED · 36% INFERRED · 0% AMBIGUOUS · INFERRED: 2309 edges (avg confidence: 0.92)
+- 2195 nodes · 6908 edges · 141 communities (131 shown, 10 thin omitted)
+- Extraction: 65% EXTRACTED · 35% INFERRED · 0% AMBIGUOUS · INFERRED: 2412 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ee6631bc`
+- Built from commit: `c4cb7ee1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -28,14 +28,14 @@
 - handoff/README.md
 - github.com/hafio/go-deploy-utility
 - exitcode_test.go
-- go_pkg_strings
+- Str
 - Handoff: aligning solmq-conn-util and solace-util on Docker, Podman and Kubernetes
 - execguard_test.go
 - 4. One table per field
-- artifacttest_test.go
+- go_pkg_strings
 - nsgate.go
 - 2. Operations
-- No decision needed
+- Developer guide
 - kube.go
 - consuming.md
 - inspect.go
@@ -47,19 +47,19 @@
 - compose_test.go
 - containercli.go
 - dev-all.ps1
-- artifacttest.go
+- Tests
 - runnertest.go
 - Exported names
 - R3a tests
 - Cmd
-- systemd_test.go
+- ParseNamespace
 - expectRefusal
 - 3. The description (Go sketch)
 - Tests by package
 - testing.T
 - 10. One deploy digest for podman units
 - Env-file keys
-- Tests
+- Quote
 - limits_test.go
 - go_pkg_strings
 - 11. Resolve and pin the kube context
@@ -77,7 +77,7 @@
 - 9. Remove is idempotent on every platform
 - 2. One guideline for expansion in config values
 - The Kubernetes documents
-- 6.2 Questions for the review
+- Part 1: package `containerart/writer`
 - Runner
 - github.com/hafio/go-deploy-utility/docs/review
 - files.go
@@ -88,14 +88,14 @@
 - The quadlet unit
 - Shared by all three renderers
 - 1. Tool A: solmq-conn-util
-- workload.go
+- Appendix C: deferred code stages (not in this plan, separate approval)
 - Findings by area
 - ParseImage
 - 2.3 podman.Client
 - 2.4 systemd.Client
-- One container description and one writer (consolidation draft)
+- node.go
 - 1. Exported surface
-- 2. Operations
+- Decisions on the 2026-11-11 critical review
 - 6.3 Inventory
 - Docker delivery of tool-created TLS stores: is the script still the right way
 - One catalogue (consolidation draft, 2026-11-17)
@@ -104,7 +104,7 @@
 - 2. Per client (conventions, then each client)
 - Plan R1: the workload package and its core checks
 - 16. One behaviour for stale podman secrets
-- Tests by package
+- rbac_test.go
 - Prompter
 - Check
 - 8. Rendering in the module
@@ -135,9 +135,9 @@
 - runnertest_test.go
 - Loop
 - UnsetError
-- body.md
+- Compose
 - Critical review - go-deploy-utility
-- health_test.go
+- 7. Coverage of what A and B write today
 - ValidName
 - 5. One diff helper for golden tests
 - 13. A watch loop stops on an error no retry can fix
@@ -145,49 +145,75 @@
 - Shared deployment API (design note)
 - cicd
 - TestCancelInterruptsBeforeKill
-- Plan R3: the container description and the compose renderer
+- List
 - writes
+- Appendix A: research notes (licensing and shared module)
+- 3. Alternatives
+- go-deploy-utility
+- E25. The list of inherent differences
+- K18. Kinds and fields nobody uses yet
+- childExitError
+- .Run
 
 ## God Nodes (most connected - your core abstractions)
 1. `6.3 Inventory` - 154 edges
-2. `Package layout and build order` - 125 edges
+2. `Package layout and build order` - 132 edges
 3. `No decision needed` - 118 edges
 4. `Exported names` - 83 edges
 5. `Cmd` - 68 edges
 6. `FieldError` - 63 edges
-7. `3. The description (Go sketch)` - 59 edges
-8. `Runner` - 54 edges
-9. `runner, runner_test.go` - 53 edges
+7. `Runner` - 54 edges
+8. `runner, runner_test.go` - 53 edges
+9. `3. The description (Go sketch)` - 49 edges
 10. `Tests` - 48 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `5.2 Quadlet lines (Q3, Q4)` --references--> `Label`  [INFERRED]
-  docs/design/2026-11-17-container-description.md → containerart/workload/labels.go
-- `11. Answers to the detail questions` --references--> `Spec`  [INFERRED]
-  docs/design/2026-11-15-shared-deploy-api.md → containerart/workload/spec.go
-- `Why this step third` --references--> `Spec`  [INFERRED]
-  docs/design/2026-11-28-plan-r3-spec-compose.md → containerart/workload/spec.go
+- `8.2 Proposal` --references--> `Quote()`  [INFERRED]
+  docs/design/2026-11-15-shared-deploy-api.md → containerart/compose/compose.go
+- `compose.File.Project` --references--> `ValidProject()`  [INFERRED]
+  docs/design/2026-11-17-container-description.md → containerart/compose/file.go
 - `3.3 Rules for an executor` --references--> `Echo`  [INFERRED]
   docs/design/2026-11-15-shared-deploy-api.md → runner/echo.go
 - `4. Effect on what is decided` --references--> `ComposeDown()`  [INFERRED]
   docs/design/2026-11-15-shared-deploy-api.md → containercli/containercli.go
+- `5. Rules and docs that change if this is accepted` --references--> `Runner`  [INFERRED]
+  docs/design/2026-11-15-shared-deploy-api.md → runner/runner.go
 
 ## Import Cycles
-- None detected.
+- 2-file cycle: `containerart/compose/compose.go -> internal/posture/posture_test.go -> containerart/compose/compose.go`
+- 2-file cycle: `containerart/compose/extras_test.go -> containerart/compose/file_test.go -> containerart/compose/extras_test.go`
+- 2-file cycle: `containerart/compose/extras_test.go -> containerart/compose/fixtures_test.go -> containerart/compose/extras_test.go`
+- 2-file cycle: `containerart/compose/extras_test.go -> internal/posture/posture_test.go -> containerart/compose/extras_test.go`
+- 2-file cycle: `containerart/compose/file_test.go -> containerart/compose/fixtures_test.go -> containerart/compose/file_test.go`
+- 2-file cycle: `containerart/compose/file_test.go -> internal/posture/posture_test.go -> containerart/compose/file_test.go`
+- 2-file cycle: `containerart/compose/file.go -> internal/posture/posture_test.go -> containerart/compose/file.go`
+- 2-file cycle: `containerart/writer/block_test.go -> containerart/writer/node_test.go -> containerart/writer/block_test.go`
+- 2-file cycle: `containerart/writer/error_test.go -> containerart/writer/node_test.go -> containerart/writer/error_test.go`
+- 2-file cycle: `containerart/quadlet/quadlet.go -> internal/posture/posture_test.go -> containerart/quadlet/quadlet.go`
+- 3-file cycle: `containerart/writer/block_test.go -> containerart/writer/error_test.go -> containerart/writer/node_test.go -> containerart/writer/block_test.go`
+- 3-file cycle: `containerart/artifacttest/artifacttest_test.go -> internal/posture/posture_test.go -> containerart/compose/file_test.go -> containerart/artifacttest/artifacttest_test.go`
+- 3-file cycle: `containerart/compose/compose.go -> internal/posture/posture_test.go -> containerart/compose/extras_test.go -> containerart/compose/compose.go`
+- 3-file cycle: `containerart/compose/extras_test.go -> containerart/compose/file.go -> internal/posture/posture_test.go -> containerart/compose/extras_test.go`
+- 3-file cycle: `containerart/compose/extras_test.go -> containerart/compose/file_test.go -> containerart/compose/fixtures_test.go -> containerart/compose/extras_test.go`
+- 3-file cycle: `containerart/compose/extras_test.go -> containerart/compose/file_test.go -> internal/posture/posture_test.go -> containerart/compose/extras_test.go`
+- 3-file cycle: `containerart/compose/extras_test.go -> containerart/compose/fixtures_test.go -> containerart/compose/file_test.go -> containerart/compose/extras_test.go`
+- 3-file cycle: `containerart/compose/extras_test.go -> internal/posture/posture_test.go -> containerart/compose/file_test.go -> containerart/compose/extras_test.go`
+- 3-file cycle: `containerart/compose/extras_test.go -> internal/posture/posture_test.go -> containerart/compose/fixtures_test.go -> containerart/compose/extras_test.go`
+- 3-file cycle: `containerart/compose/compose.go -> internal/posture/posture_test.go -> containerart/compose/fixtures_test.go -> containerart/compose/compose.go`
 
-## Communities (134 total, 8 thin omitted)
+## Communities (141 total, 10 thin omitted)
 
 ### Community 0 - "dev.sh"
 Cohesion: 0.19
 Nodes (19): c(), expand(), finish(), log_begin(), NO_COLOR, run(), dev.sh script, die() (+11 more)
 
 ### Community 1 - "3. The description (Go sketch)"
-Cohesion: 0.15
-Nodes (22): CheckLabelKey(), CheckLabelValue(), ReservedLabelPrefixes(), validLabelValue(), validQualifiedName(), pathed(), 3.1 Sink-owned inputs (not in workload), 3. The description (Go sketch) (+14 more)
+Cohesion: 0.14
+Nodes (18): CheckLabelKey(), CheckLabelValue(), ReservedLabelPrefixes(), validLabelValue(), validQualifiedName(), ParsePort(), pathed(), 3. The description (Go sketch) (+10 more)
 
 ### Community 2 - "runner_test.go"
-Cohesion: 0.14
-Nodes (53): N2. The three capture helpers `Combined`, `Split`, `Output`, runner, runner_test.go, Runner seams, Combined(), Output(), Split(), attachFiles(), captureStdout() (+45 more)
+Cohesion: 0.13
+Nodes (55): N2. The three capture helpers `Combined`, `Split`, `Output`, runner, runner_test.go, Runner seams, Combined(), Output(), Split(), attachFiles(), captureStdout() (+47 more)
 
 ### Community 3 - "podman_test.go"
 Cohesion: 0.21
@@ -198,104 +224,104 @@ Cohesion: 0.22
 Nodes (12): Get-Log(), Get-Now(), Invoke-Logged(), Task-build(), Task-cov(), Task-graphify(), Task-scan(), Task-test() (+4 more)
 
 ### Community 5 - "noticetest_test.go"
-Cohesion: 0.09
-Nodes (55): Files, parity.md content, Stage 0: capture (both repos, docs only), Verification, CR-0013 [nit] [new] CheckDocs passes when Exclude removes every selected doc, N63. The version command's output block, notice, notice_test.go, notice/noticetest, noticetest_test.go (+47 more)
+Cohesion: 0.07
+Nodes (70): AssertAbsent(), AssertComposePosture(), AssertQuadletKeys(), AssertQuadletPosture(), AssertSecretTargets(), report(), TestAssertReportsWithTheName(), 3. House rules that bind the next session (+62 more)
 
 ### Community 6 - "prompter_test.go"
-Cohesion: 0.23
-Nodes (17): IsNotTerminal(), New(), TestAskNonTerminalNeverWrites(), TestAskUnansweredIsNotAnError(), TestGateCustomNoPromptFlagAndDoing(), TestGateNonTerminalFailsNamingTheFlag(), TestGateNoPromptSkipsEverything(), TestGateTerminalMatrix() (+9 more)
+Cohesion: 0.16
+Nodes (21): countingReader, TestLineReusesBufferedReader(), TestPromptYes(), TestPromptYesNo(), IsNotTerminal(), New(), TestAskNonTerminalNeverWrites(), TestAskUnansweredIsNotAnError() (+13 more)
 
 ### Community 7 - "abbrev_test.go"
 Cohesion: 0.17
 Nodes (22): checkShort(), New(), mustPanic(), sample(), TestAccessorsReturnCopies(), TestDigitsAreAllowed(), TestEntriesCloneKeepsNilShort(), TestExpandResolvesBothSpellings() (+14 more)
 
 ### Community 8 - "paritydoc_test.go"
-Cohesion: 0.25
-Nodes (18): Decisions on the findings, N69. Two names nobody outside the module uses: `notice.Width` and `paritydoc.Title`, paritydoc, paritydoc_test.go, Body(), Compose(), brokerBlock(), connectorBlock(), noticeBlock() (+10 more)
+Cohesion: 0.27
+Nodes (16): Decisions on the findings, paritydoc, paritydoc_test.go, Body(), brokerBlock(), connectorBlock(), noticeBlock(), page(), TestBodyIsACopy() (+8 more)
 
 ### Community 12 - "exitcode_test.go"
-Cohesion: 0.05
-Nodes (56): A.1 Facts that shape the answer, A.2 Enforcement options, weakest to strongest, A.3 Key format and verification (options 1 and 2), A.4 Where the key comes from, A.5 Where the gate plugs in, A.6 Shared module, A.7 Code the two repos could share (synergy), A.8 Shared module: layout and GitHub mechanics (+48 more)
+Cohesion: 0.25
+Nodes (21): N4. `exitcode.ChildStatus` stays or goes private, exitcode, exitcode_test.go, AsUsage(), ChildExit(), ChildStatus(), Code(), IsUsage(), childStatusError() (+13 more)
 
-### Community 13 - "go_pkg_strings"
-Cohesion: 0.05
-Nodes (93): block(), TestBlockComposeMarkers(), TestBlockEmptyLinesCarryNoIndent(), TestBlockIndentIndicator(), TestBlockKubernetesNoKeep(), TestBlockRefusals(), TestBlockRefusalsMatchCheckInlineText(), expectRefusal() (+85 more)
+### Community 13 - "Str"
+Cohesion: 0.26
+Nodes (29): DataKV(), EmptyMap(), Flow(), KV(), Seq(), Str(), StrDollar(), field() (+21 more)
 
 ### Community 14 - "Handoff: aligning solmq-conn-util and solace-util on Docker, Podman and Kubernetes"
 Cohesion: 0.12
-Nodes (16): 1. What this is, 2. State at export, 3. House rules that bind the next session, 4. Decisions already taken, 5.1 Same in both (the contract), 5.2 Different by policy, 5. Exact similarities and differences, 6.1 Repo A, solmq-conn-util (+8 more)
+Nodes (15): 1. What this is, 2. State at export, 4. Decisions already taken, 5.1 Same in both (the contract), 5.2 Different by policy, 5. Exact similarities and differences, 6.1 Repo A, solmq-conn-util, 6.3 Not scanned or not verified (+7 more)
 
 ### Community 16 - "execguard_test.go"
 Cohesion: 0.15
-Nodes (43): N13. `IsControl` and U+0085 (NEL), execguard, execguard_test.go, Approvals, Approve(), base(), Check(), checkBinary(), checkFlagShape() (+35 more)
+Nodes (42): N13. `IsControl` and U+0085 (NEL), execguard, execguard_test.go, Approve(), base(), Check(), checkBinary(), checkFlagShape(), checkToken() (+34 more)
 
 ### Community 17 - "4. One table per field"
-Cohesion: 0.12
-Nodes (18): CheckMountSource(), CheckName(), hasDriveRoot(), ValidHostName(), ValidTimezone(), 4. One table per field, compose.File.Project, quadlet.Unit.Description, Rootful (+10 more)
+Cohesion: 0.10
+Nodes (29): CheckMountSource(), CheckName(), hasDriveRoot(), ValidHostName(), ValidTimezone(), CheckText(), 4. One table per field, 8.1 Settled since the first draft (+21 more)
 
-### Community 18 - "artifacttest_test.go"
-Cohesion: 0.19
-Nodes (27): recorder, CheckAbsent(), CheckComposePosture(), HostNetwork(), composeFile(), TestAssertPassesQuietly(), TestCheckAbsent(), TestCheckComposePosture() (+19 more)
+### Community 18 - "go_pkg_strings"
+Cohesion: 0.05
+Nodes (114): recorder, unitLine, File, golden, CheckAbsent(), CheckComposePosture(), checkComposeSecret(), CheckQuadletKeys() (+106 more)
 
 ### Community 19 - "nsgate.go"
-Cohesion: 0.07
-Nodes (51): 1. Facts this review settled, 2.1 Across the three plans, 2.2 Labels: gdu 1, 16, 18, 2.3 gdu 10, deploy digest, 2.5 gdu 6, 7, 9, 11 to 14, 17, 2.6 Dev scripts and init-devops, 2.7 A's file, 2.8 B's file (+43 more)
+Cohesion: 0.08
+Nodes (43): 1. Facts this review settled, 2.1 Across the three plans, 2.2 Labels: gdu 1, 16, 18, 2.3 gdu 10, deploy digest, 2.5 gdu 6, 7, 9, 11 to 14, 17, 2.6 Dev scripts and init-devops, 2.7 A's file, 2.8 B's file (+35 more)
 
 ### Community 20 - "2. Operations"
-Cohesion: 0.09
-Nodes (22): 3.1 compose, 3.2 quadlet, 3.3 kubernetes, 3. Renderers, compose: census notes, compose: differences, compose: extras, compose: model (+14 more)
+Cohesion: 0.05
+Nodes (42): 2.1 Client methods, 2.2 Gaps: common operations no catalogue method covers, 2.3 Catalogue methods neither tool needs, 2.4 Operations both tools build locally, 2.5 Operations only one tool runs, 2.6 Owner questions, 2.7 Census notes, 2.8 Verifier (+34 more)
 
-### Community 21 - "No decision needed"
-Cohesion: 0.19
-Nodes (20): Printable(), 3.4 Catalogue, Adding a package, Adoption order, Dev tasks, Developer guide, Package layout and build order, Rules for shared code (+12 more)
+### Community 21 - "Developer guide"
+Cohesion: 0.50
+Nodes (4): Adding a package, Dev tasks, Developer guide, Rules for shared code
 
 ### Community 22 - "kube.go"
-Cohesion: 0.10
-Nodes (42): Containers(), 2.4 gdu 2, 3, 4, kube, kube_test.go, 12. A bound on every delete, Decided, Goal, Inputs from the solace-util review to items 1 to 4 and 9, Scope (+34 more)
+Cohesion: 0.11
+Nodes (38): Containers(), 2.4 gdu 2, 3, 4, kube, kube_test.go, 12. A bound on every delete, Decided, Goal, Scope, Today (+30 more)
 
 ### Community 23 - "consuming.md"
-Cohesion: 0.18
-Nodes (10): Consuming go-deploy-utility, Develop against a local checkout, Pin an exact version, Release and merge order, Development, go-deploy-utility, Licence, Packages (+2 more)
+Cohesion: 0.21
+Nodes (8): Consuming go-deploy-utility, Develop against a local checkout, Pin an exact version, Release and merge order, Coverage, Running, Summary, Tests
 
 ### Community 24 - "inspect.go"
-Cohesion: 0.17
+Cohesion: 0.16
 Nodes (18): Decode(), health(), TestContainersArgv(), TestDecodeDocker(), TestDecodeHealthSpellings(), TestDecodeNeverReadsEnv(), TestDecodePartial(), TestDecodePodman() (+10 more)
 
 ### Community 25 - "watch_test.go"
-Cohesion: 0.19
-Nodes (21): watch, watch_test.go, clock(), run(), runFrames(), stopAfter(), TestCanRedraw(), TestCheckInterval(), TestDefaultSleepHonoursCancel() (+13 more)
+Cohesion: 0.22
+Nodes (19): watch, watch_test.go, clock(), run(), runFrames(), stopAfter(), TestCanRedraw(), TestCheckInterval(), TestLoopAppendsSections() (+11 more)
 
 ### Community 26 - "Plan review findings, 2026-11-13"
 Cohesion: 0.06
 Nodes (31): Answers, Answers, Answers, Answers, Answers, Answers, Answers, Dev scripts, CI and init-devops; gdu 15 (+23 more)
 
 ### Community 27 - "rbac.go"
-Cohesion: 0.21
-Nodes (9): No decision needed, Ref, Answer(), Check(), ClusterScoped(), Probe, Refused(), Verdict() (+1 more)
+Cohesion: 0.19
+Nodes (11): N75. A drift-check helper for generated files, No decision needed, Ref, Answer(), CanI(), Check(), ClusterScoped(), Probe (+3 more)
 
 ### Community 28 - "dev-all.sh"
 Cohesion: 0.41
 Nodes (12): is_tag(), known(), name(), notice(), notice_end(), pin(), required(), resolve() (+4 more)
 
 ### Community 29 - "go_pkg_strings"
-Cohesion: 0.16
-Nodes (20): Environment(), Escape(), EscapePercent(), Secret(), TestEnvironmentIsAlwaysQuoted(), TestEscapePercent(), TestEscapeWritesControlsAsCEscapes(), TestPostureBytes() (+12 more)
+Cohesion: 0.13
+Nodes (25): Environment(), Escape(), EscapePercent(), Secret(), TestEnvironmentIsAlwaysQuoted(), TestEscapePercent(), TestEscapeWritesControlsAsCEscapes(), TestPostureBytes() (+17 more)
 
 ### Community 30 - "compose_test.go"
-Cohesion: 0.16
-Nodes (26): Secret, Escape(), FlowList(), Quote(), ServiceSecrets(), goldenSecrets(), TestComposeQuoteEscapes(), TestEscape() (+18 more)
+Cohesion: 0.19
+Nodes (24): Secret, Escape(), FlowList(), Quote(), ServiceSecrets(), goldenSecrets(), TestComposeQuoteEscapes(), TestEscape() (+16 more)
 
 ### Community 31 - "containercli.go"
 Cohesion: 0.08
-Nodes (47): ByImage(), composeCmd(), ComposeDigest(), ComposeDown(), ComposeUp(), EngineHint(), Exec(), HasName() (+39 more)
+Nodes (47): ByImage(), composeCmd(), ComposeDown(), ComposeUp(), EngineHint(), Exec(), HasName(), Info() (+39 more)
 
 ### Community 32 - "dev-all.ps1"
 Cohesion: 0.38
 Nodes (9): Get-Name(), Get-NoticeEnd(), Get-Required(), Invoke-Pin(), Invoke-Resolve(), Die(), Sync-Parity(), Show-Notice() (+1 more)
 
-### Community 33 - "artifacttest.go"
-Cohesion: 0.16
-Nodes (25): unitLine, AssertAbsent(), AssertComposePosture(), AssertQuadletKeys(), AssertQuadletPosture(), AssertSecretTargets(), checkComposeSecret(), CheckQuadletKeys() (+17 more)
+### Community 33 - "Tests"
+Cohesion: 0.24
+Nodes (18): block(), TestBlockComposeMarkers(), TestBlockEmptyLinesCarryNoIndent(), TestBlockIndentIndicator(), TestBlockKubernetesNoKeep(), TestBlockRefusals(), TestBlockRefusalsMatchCheckInlineText(), expectRefusal() (+10 more)
 
 ### Community 34 - "runnertest.go"
 Cohesion: 0.24
@@ -303,63 +329,63 @@ Nodes (9): N72. Test helpers beyond `Fake`, cloneStrings(), FailOn(), Seq(), Tes
 
 ### Community 35 - "Exported names"
 Cohesion: 0.05
-Nodes (37): Exported names, Group: confirm, abbrev, watch and platform words, Group: containercli, inspect, the compose and quadlet helpers and artifacttest, Group: kube, nsgate and rbac, Group: notice, noticetest and paritydoc, Group: podman, systemd and rootless, Group: runner, exit codes, character rules and command guards, Group: test support (+29 more)
+Nodes (40): Exported names, Group: confirm, abbrev, watch and platform words, Group: containercli, inspect, the compose and quadlet helpers and artifacttest, Group: kube, nsgate and rbac, Group: notice, noticetest and paritydoc, Group: podman, systemd and rootless, Group: runner, exit codes, character rules and command guards, Group: test support (+32 more)
 
 ### Community 36 - "R3a tests"
 Cohesion: 0.11
 Nodes (44): configsAt(), mountsAt(), secretsAt(), TestCheckTargets(), TestCheckTargetsNoPathEchoed(), TestConfigCheck(), TestMountCheck(), TestSecretCheck() (+36 more)
 
 ### Community 37 - "Cmd"
-Cohesion: 0.21
-Nodes (20): systemd, systemd_test.go, Cmd, Active(), DaemonReload(), EnableLinger(), IsActive(), NRestarts(), ParseLinger() (+12 more)
+Cohesion: 0.19
+Nodes (23): N46. Typed unit state for `Active` and `Stopped`, systemd, systemd_test.go, Cmd, Active(), DaemonReload(), EnableLinger(), IsActive(), NRestarts() (+15 more)
 
-### Community 38 - "systemd_test.go"
-Cohesion: 0.21
-Nodes (14): 10. Rulings after the surface review, 7. Open points, 2. Rulings needed, in order, 4. Defects found on the way, N46. Typed unit state for `Active` and `Stopped`, N51. The delete check asks about one namespace, not all of them, N75. A drift-check helper for generated files, Settled by the rulings (+6 more)
+### Community 38 - "ParseNamespace"
+Cohesion: 0.25
+Nodes (8): 10. Rulings after the surface review, 7. Open points, 2. Rulings needed, in order, 4. Defects found on the way, N51. The delete check asks about one namespace, not all of them, Approvals, ParseNamespace(), DeleteProbe()
 
 ### Community 39 - "expectRefusal"
 Cohesion: 0.16
-Nodes (22): TestCheckComposeVar(), TestCheckMountSource(), TestCheckName(), TestValidDNSLabel(), TestValidHostName(), TestValidTimezone(), TestValidKubeRestart(), TestValidNetwork() (+14 more)
+Nodes (23): TestCheckComposeVar(), TestCheckMountSource(), TestCheckName(), TestValidDNSLabel(), TestValidHostName(), TestValidTimezone(), TestValidKubeRestart(), TestValidNetwork() (+15 more)
 
 ### Community 40 - "3. The description (Go sketch)"
-Cohesion: 0.16
-Nodes (30): sizeCheck(), ValidMemory(), ValidShmSize(), duplicateNames(), index(), everyDuration(), kubeKinds(), kubeRestartWords() (+22 more)
+Cohesion: 0.14
+Nodes (29): duplicateNames(), index(), everyDuration(), kubeKinds(), kubeRestartWords(), networkWords(), pullWords(), restartWords() (+21 more)
 
 ### Community 41 - "Tests by package"
-Cohesion: 0.36
-Nodes (13): envref, envref_test.go, env(), ref(), TestCheckBothSet(), TestCheckInvalidName(), TestCheckReferenceForm(), TestMessagesNeverCarryTheValue(), TestRefWiringErrors() (+5 more)
+Cohesion: 0.24
+Nodes (17): envref, envref_test.go, internal/build, build_test.go, Tests by package, watch, vt_windows_test.go, env(), ref(), TestCheckBothSet(), TestCheckInvalidName() (+9 more)
 
 ### Community 42 - "testing.T"
-Cohesion: 0.17
-Nodes (20): runner, echo_test.go, TestEchoDefaultWriter(), TestEchoOutput(), TestEchoOutputInput(), TestEchoRefusesWhatExecRefuses(), TestEchoRun(), TestEchoRunEnv(), TestEchoRunEnvNoEnv() (+12 more)
+Cohesion: 0.18
+Nodes (15): runner, echo_test.go, TestEchoDefaultWriter(), TestEchoOutput(), TestEchoOutputInput(), TestEchoRefusesWhatExecRefuses(), TestEchoRun(), TestEchoRunEnv(), TestEchoRunEnvNoEnv() (+7 more)
 
 ### Community 43 - "10. One deploy digest for podman units"
 Cohesion: 0.33
 Nodes (6): 10. One deploy digest for podman units, Decided, Goal, Scope, Today, Undecided
 
 ### Community 44 - "Env-file keys"
-Cohesion: 0.07
-Nodes (28): E10. B's operator pull Secret when the broker's is "existing", E11. B's admin password together with "existing", E12. Memory and CPU: one key name, two unit grammars, E13. Placement keys on Kubernetes, E14. Spread and B's always-on anti-affinity, E15. The Service block on Kubernetes, E16. A gains `docker.compose`; command keys take a list, E17. Which programs `docker.command` and `docker.compose` may name (+20 more)
+Cohesion: 0.08
+Nodes (25): E10. B's operator pull Secret when the broker's is "existing", E11. B's admin password together with "existing", E12. Memory and CPU: one key name, two unit grammars, E13. Placement keys on Kubernetes, E14. Spread and B's always-on anti-affinity, E15. The Service block on Kubernetes, E16. A gains `docker.compose`; command keys take a list, E17. Which programs `docker.command` and `docker.compose` may name (+17 more)
 
-### Community 45 - "Tests"
-Cohesion: 0.21
-Nodes (21): Part 2: module-root `internal/posture`, internal/posture, posture_test.go, composeEntries(), ComposeExtra(), ComposeExtraKeys(), quadletEntries(), QuadletExtra(), QuadletExtraKeys() (+13 more)
+### Community 45 - "Quote"
+Cohesion: 0.23
+Nodes (8): Quote(), TestQuote(), blockProblem(), dataKeyProblem(), dotted(), keywordKeyProblem(), validVarName(), emitter
 
 ### Community 46 - "limits_test.go"
-Cohesion: 0.27
-Nodes (12): sinkSize(), TestParseLimit(), TestParseLimitRefuses(), TestUlimitCheck(), TestUlimitNames(), TestValidCPUSet(), TestValidMemory(), TestValidMemoryAndShmSize() (+4 more)
+Cohesion: 0.15
+Nodes (23): kubeQuantity(), kubeSuffixes(), limitValue(), refusedLimits(), sizeCheck(), sinkSize(), TestParseLimit(), TestParseLimitRefuses() (+15 more)
 
 ### Community 47 - "go_pkg_strings"
-Cohesion: 0.13
-Nodes (15): ParseRunAs(), RunAsIDs(), TestParseRunAs(), TestParseRunAsRefuses(), TestRunAsIDs(), TestRunAsRootIsStatedNotEmpty(), Spec.RunAs, Coverage (+7 more)
+Cohesion: 0.20
+Nodes (9): ParseRunAs(), RunAsIDs(), TestParseRunAs(), TestParseRunAsRefuses(), TestRunAsIDs(), TestRunAsRootIsStatedNotEmpty(), Spec.RunAs, Contents (+1 more)
 
 ### Community 48 - "11. Resolve and pin the kube context"
 Cohesion: 0.33
 Nodes (6): 11. Resolve and pin the kube context, Decided, Goal, Scope, Today, Undecided
 
 ### Community 49 - "rootless_test.go"
-Cohesion: 0.18
-Nodes (22): N38. Does the session repair reach podman commands too, N47. A single call that resolves the whole podman scope, rootless, rootless_test.go, dirs(), env(), procLimits(), TestCheckCore(), TestCheckIDMap() (+14 more)
+Cohesion: 0.21
+Nodes (22): TestPostureBytes(), rootless, rootless_test.go, dirs(), env(), procLimits(), TestCheckCore(), TestCheckIDMap(), TestCheckLinger() (+14 more)
 
 ### Community 50 - "14. One check for the log tail count"
 Cohesion: 0.33
@@ -410,20 +436,20 @@ Cohesion: 0.33
 Nodes (6): 2. One guideline for expansion in config values, Decided, Goal, Scope, Today, Undecided
 
 ### Community 62 - "The Kubernetes documents"
-Cohesion: 0.10
-Nodes (21): K10. Instance label of the operator's pull Secret, K11. Registry key when the image names none, K12. A's own affinity block, K13. A dollar sign in exec probes, K14. How the Secret file mode is written, K15. One list of what a manifest writes, K16. The size limit of one applied object, K17. Volume sources other than NFS (+13 more)
+Cohesion: 0.11
+Nodes (18): K10. Instance label of the operator's pull Secret, K11. Registry key when the image names none, K12. A's own affinity block, K13. A dollar sign in exec probes, K14. How the Secret file mode is written, K15. One list of what a manifest writes, K16. The size limit of one applied object, K17. Volume sources other than NFS (+10 more)
 
-### Community 63 - "6.2 Questions for the review"
-Cohesion: 0.18
-Nodes (14): countingReader, Line(), TestLineReusesBufferedReader(), TestPromptYes(), TestPromptYesNo(), Yes(), YesNo(), Options (+6 more)
+### Community 63 - "Part 1: package `containerart/writer`"
+Cohesion: 0.34
+Nodes (6): escapeQuoted(), Unit, percent(), sectionIndex(), sectionName(), Part 1: package `containerart/writer`
 
 ### Community 64 - "Runner"
 Cohesion: 0.12
-Nodes (21): 1. Direction, 5.3 Runner seams (why nothing is shared yet), 6.2 Repo B, solace-util, A.7.1 Runtime layer: docker, podman, kubectl, Stage 1: B runner seam, minimum for stdin plus env, resilience, N17. Keeping the tool alive on Ctrl-C while a shell is attached, N7. One text form for a whole command (`Quote`, `MaskEnv`, `Call.String`, `Announce`) (+13 more)
+Nodes (20): 1. Direction, 5.3 Runner seams (why nothing is shared yet), 6.2 Repo B, solace-util, A.7.1 Runtime layer: docker, podman, kubectl, Stage 1: B runner seam, minimum for stdin plus env, resilience, N17. Keeping the tool alive on Ctrl-C while a shell is attached, N7. One text form for a whole command (`Quote`, `MaskEnv`, `Call.String`, `Announce`) (+12 more)
 
 ### Community 66 - "files.go"
-Cohesion: 0.19
-Nodes (16): checkObjectName(), checkTarget(), CheckTargets(), targetProblems(), under(), validDataKey(), ValidDNSLabel(), CheckInlineText() (+8 more)
+Cohesion: 0.18
+Nodes (14): mountLine(), CheckTargets(), targetProblems(), under(), R3a coverage, R3a docs, in the same step, R3a effect on the tools, R3a not in this step (+6 more)
 
 ### Community 67 - "2.2 containercli.Client (docker, podman, nerdctl engines and compose)"
 Cohesion: 0.12
@@ -434,8 +460,8 @@ Cohesion: 0.14
 Nodes (14): 1. Purpose and the proposed rule, 2.1 Kubernetes credentials (A connection credentials; B admin, monitor, psk), 2.2 Kubernetes image pull (broker or connector namespace), 2.3 B operator `regcred` (A has no operator), 2.4 TLS (A stores Secret and per-store existing Secrets; B server TLS), 2.5 B additional users, 2.6 Docker compose secrets (both), 2.7 Podman secrets (both) (+6 more)
 
 ### Community 69 - "FieldError"
-Cohesion: 0.16
-Nodes (19): ParseSeconds(), seconds(), kubeQuantity(), kubeSuffixes(), limitValue(), ParseLimit(), refusedLimits(), ValidCPUSet() (+11 more)
+Cohesion: 0.20
+Nodes (15): checkObjectName(), checkTarget(), ParseSeconds(), seconds(), ParseLimit(), CheckComposeVar(), ValidDNSLabel(), portNumber() (+7 more)
 
 ### Community 70 - "The compose file"
 Cohesion: 0.14
@@ -453,17 +479,17 @@ Nodes (14): S10. Check at load as well as at render, S11. How `generate` writes 
 Cohesion: 0.14
 Nodes (14): 1. Tool A: solmq-conn-util, 2. Tool B: solace-util, 3. Moves, 4. The owner's answers (2026-11-18), 5. Still open, A: docker, A: image, A: kubernetes (+6 more)
 
-### Community 74 - "workload.go"
-Cohesion: 0.22
-Nodes (13): CheckText(), scan(), 8.1 Settled since the first draft, Entrypoint and command (not fields, P4), Spec.Env, Contents, N11. One exported check for a plain value (`execguard` charset check), N12. Where the character rules live (+5 more)
+### Community 74 - "Appendix C: deferred code stages (not in this plan, separate approval)"
+Cohesion: 0.15
+Nodes (12): Align docker, podman and kubernetes behaviour across solmq-conn-util and solace-util, Appendix B: B tests and doc lines pinned to the on-disk compose file (Stage 2 input), Appendix C: deferred code stages (not in this plan, separate approval), Context, Open decisions (recorded in parity.md, not settled here), Stage 2: B compose on stdin, like A, Stage 3: B non-TTY confirmations fail fast, Stage 4: A podman session and host parity (+4 more)
 
 ### Community 75 - "Findings by area"
 Cohesion: 0.10
 Nodes (20): build, conventions, correctness, CR-0001 [minor] [new] Exported API with no consumer in either tool, CR-0002 [minor] [new] execguard accepts a flag value that makes the allowed binary run a file beside the env file, CR-0003 [major] [new] Namespace gate lists only all, PVCs, Secrets and ConfigMaps, so a namespace holding other kinds is offered for deletion, CR-0007 [nit] [new] cmd, stdin, shQuote and Upload are duplicated across the builder packages, CR-0008 [nit] [new] dev-all discovers sibling tasks by scraping their dev scripts with two different regexes (+12 more)
 
 ### Community 76 - "ParseImage"
-Cohesion: 0.25
-Nodes (10): isAlnum(), ParseImage(), validDigest(), validRegistry(), validRepository(), validTag(), decimal(), Spec.Image (+2 more)
+Cohesion: 0.18
+Nodes (11): validDataKey(), isAlnum(), ParseImage(), validDigest(), validRegistry(), validRepository(), validTag(), CheckInlineText() (+3 more)
 
 ### Community 78 - "2.3 podman.Client"
 Cohesion: 0.22
@@ -473,37 +499,37 @@ Nodes (9): 2.3 podman.Client, CreateSecret, IDMap, RemoveSecrets, Run, Output, S
 Cohesion: 0.22
 Nodes (9): 2.4 systemd.Client, DaemonReload, Linger, EnableLinger, LoadState (decided only: gdu 9), NRestarts, Run, Output, Show (new, ruling 6), Start, Stop, Restart (+1 more)
 
-### Community 80 - "One container description and one writer (consolidation draft)"
-Cohesion: 0.40
-Nodes (5): 5.2 Quadlet lines (Q3, Q4), 5.3 Compose order (C1), 5.4 Kubernetes order, 5.5 Errors (S8), 5. The writer
+### Community 80 - "node.go"
+Cohesion: 0.09
+Nodes (37): Setting, checkExtras(), flatten(), labelsNode(), plainKey(), serviceNode(), topNodes(), ValidProject() (+29 more)
 
 ### Community 81 - "1. Exported surface"
 Cohesion: 0.22
 Nodes (9): 1. Exported surface, Verifiers for the cli group, Verifiers for the containerart group, Verifiers for the containercli group, Verifiers for the docs group, Verifiers for the guards group, Verifiers for the kube group, Verifiers for the podman-host group (+1 more)
 
-### Community 82 - "2. Operations"
-Cohesion: 0.10
-Nodes (20): 2.1 Client methods, 2.2 Gaps: common operations no catalogue method covers, 2.3 Catalogue methods neither tool needs, 2.4 Operations both tools build locally, 2.5 Operations only one tool runs, 2.6 Owner questions, 2.7 Census notes, 2.8 Verifier (+12 more)
+### Community 82 - "Decisions on the 2026-11-11 critical review"
+Cohesion: 0.17
+Nodes (12): Checks the owner runs, Decided 2026-11-15, Decisions on the 2026-11-11 critical review, Decisions on the plan review, Labels (gdu 1, 16, 18), Other items, Readings the owner confirmed (2026-11-15), Releases (+4 more)
 
 ### Community 83 - "6.3 Inventory"
-Cohesion: 0.20
-Nodes (16): 6.3 Inventory, N41. The sub-id refusal: one function, and the range size, N43. The core-limit checks: common or solace-util's own, CheckCore(), CheckIDMap(), CheckLinger(), covers(), Decide() (+8 more)
+Cohesion: 0.11
+Nodes (42): ComposeDigest(), Printable(), 3.4 Catalogue, Adoption order, Package layout and build order, CR-0023 [nit] [new] Builders in one package disagree on whether an empty name is refused, 6.3 Inventory, N41. The sub-id refusal: one function, and the range size (+34 more)
 
 ### Community 84 - "Docker delivery of tool-created TLS stores: is the script still the right way"
-Cohesion: 0.10
-Nodes (20): 1. Purpose, 2.1 Where the store comes from, 2.2 The docker mechanism, 2.3 Who reads the stores in this connector, 2.4 The other platforms, 2.5 Facts that matter for the comparison, 2. Today, 3.1 Keep today's script (baseline) (+12 more)
+Cohesion: 0.15
+Nodes (12): 1. Purpose, 2.1 Where the store comes from, 2.2 The docker mechanism, 2.3 Who reads the stores in this connector, 2.4 The other platforms, 2.5 Facts that matter for the comparison, 2. Today, 4. Side by side (+4 more)
 
 ### Community 85 - "One catalogue (consolidation draft, 2026-11-17)"
 Cohesion: 0.29
 Nodes (6): 1. Purpose, 3. The 13 gap operations (findings 2.2), 4. Methods neither tool needs today (findings 2.3), 5. Host facts (ruling 7), 6. Exported names that go private, move or change, One catalogue (consolidation draft, 2026-11-17)
 
 ### Community 86 - "Surface review, 2026-11-15"
-Cohesion: 0.50
-Nodes (4): 1. Verdict, 5. Not verified, 6. Next work, Surface review, 2026-11-15
+Cohesion: 0.29
+Nodes (7): 1. Verdict, 3.2 Operations, 3.4 Env keys, 3. What each stream found, 5. Not verified, 6. Next work, Surface review, 2026-11-15
 
 ### Community 87 - "Smoke checks"
-Cohesion: 0.29
-Nodes (7): Environment, Runs, S7: redeploy asks before any write (not yet run), S8: the shared watch loop (not yet run), S9: kube, rbac and the namespace gate (not yet run), Smoke checks, v0.1.3: two fixes settled from source (not yet run)
+Cohesion: 0.25
+Nodes (8): Environment, R3: the compose renderer (not yet run), Runs, S7: redeploy asks before any write (not yet run), S8: the shared watch loop (not yet run), S9: kube, rbac and the namespace gate (not yet run), Smoke checks, v0.1.3: two fixes settled from source (not yet run)
 
 ### Community 88 - "2. Per client (conventions, then each client)"
 Cohesion: 0.33
@@ -517,24 +543,24 @@ Nodes (6): Docs in the same step, Gates (the owner runs them), Package, Plan R1:
 Cohesion: 0.33
 Nodes (6): 16. One behaviour for stale podman secrets, Decided, Failed removal, Goal, Scope, Today
 
-### Community 91 - "Tests by package"
-Cohesion: 0.14
-Nodes (18): Coverage, internal/build, build_test.go, kube/rbac, rbac_test.go, Running, Summary, Tests, Tests by package, watch, vt_windows_test.go (+10 more)
+### Community 91 - "rbac_test.go"
+Cohesion: 0.39
+Nodes (8): kube/rbac, rbac_test.go, TestAnswer(), TestCanIArgv(), TestCheck(), TestClusterScoped(), TestProbeString(), TestRefused(), TestVerdict()
 
 ### Community 92 - "Prompter"
-Cohesion: 0.24
-Nodes (7): Form, NotTerminalError, Prompter, Unanswered(), N18. Asking a yes/no question that a flag may answer (`confirm.Gate`), N19. How `confirm` reports "no terminal" and "no answer", N20. A numbered menu question and `Prompter.ReadLine`
+Cohesion: 0.18
+Nodes (13): Form, Line(), Yes(), YesNo(), NotTerminalError, Options, Prompter, Unanswered() (+5 more)
 
 ### Community 93 - "Check"
-Cohesion: 0.21
-Nodes (9): Conventions, go-deploy-utility, Process, N70. `paritydoc.CheckFile`, N71. The parity page for a third tool, N74. The one diff function for golden and doc mismatches, Check(), clip() (+1 more)
+Cohesion: 0.31
+Nodes (6): Conventions, go-deploy-utility, Process, Check(), clip(), firstDifference()
 
 ### Community 94 - "8. Rendering in the module"
 Cohesion: 0.40
 Nodes (5): 8.1 Today, 8.2 Proposal, 8.3 What stays in the tool, 8.4 Effects, 8. Rendering in the module
 
 ### Community 95 - "go_pkg_os"
-Cohesion: 0.16
+Cohesion: 0.15
 Nodes (9): IsCharDevice(), StdinIsTerminal(), swapStdin(), TestIsCharDeviceDevNull(), TestIsCharDeviceReportsAPipe(), TestStdinIsTerminalFalseForPipeFileAndClosed(), N16. One home for the terminal facts, and the Windows console switch for attached sessions, enableVT() (+1 more)
 
 ### Community 96 - "abbrev"
@@ -634,24 +660,24 @@ Cohesion: 0.40
 Nodes (12): runner/runnertest, runnertest_test.go, cmd(), files(), TestCallHasAndString(), TestFakeAttach(), TestFakeConcurrentUse(), TestFakeFailOn(), TestFakeRefusesWhatExecRefuses() (+4 more)
 
 ### Community 120 - "Loop"
-Cohesion: 0.49
-Nodes (7): What each version adds, Today, Options, Loop(), loop(), LoopFrames(), section()
+Cohesion: 0.31
+Nodes (11): N23. `watch.CheckInterval`, N24. `watch.Sleep`, Today, Options, CheckInterval(), Loop(), loop(), LoopFrames() (+3 more)
 
-### Community 122 - "body.md"
-Cohesion: 0.40
-Nodes (4): Contract, Decisions, Divergences, Inherent differences
+### Community 122 - "Compose"
+Cohesion: 0.20
+Nodes (7): A.7 Code the two repos could share (synergy), usageError, Contract, Decisions, Divergences, Inherent differences, Compose()
 
 ### Community 123 - "Critical review - go-deploy-utility"
 Cohesion: 0.25
 Nodes (7): Accepted (not re-litigated), Coverage, Critical review - go-deploy-utility, Dynamic checks, Fixed since last report, Summary, Top risks
 
-### Community 124 - "health_test.go"
-Cohesion: 0.46
-Nodes (6): healthy(), TestHealthCheck(), TestHealthQuadletRefusesShellCharacters(), TestHealthRetriesEchoesTheNumber(), TestParseSeconds(), health_test.go
+### Community 124 - "7. Coverage of what A and B write today"
+Cohesion: 0.22
+Nodes (10): Join(), TestJoin(), 7.1 A, compose (internal/dockergen/dockergen.go), 7.2 A, quadlet (internal/podmangen/podmangen.go), 7.3 A, Kubernetes (internal/deploy/deploy.go), 7.4 B, compose (internal/render/render.go), 7.5 B, quadlet (internal/render/render.go), 7.6 B, Kubernetes (internal/k8s, internal/render) (+2 more)
 
 ### Community 125 - "ValidName"
-Cohesion: 0.40
-Nodes (5): TestValidName(), ValidName(), N15. `envref.ValidName`, N30. One container-name grammar or two, N59. The name of `kube.ValidLabel`, and the checks beside it
+Cohesion: 0.33
+Nodes (6): TestValidName(), ValidName(), Spec.Name, N15. `envref.ValidName`, N30. One container-name grammar or two, N59. The name of `kube.ValidLabel`, and the checks beside it
 
 ### Community 126 - "5. One diff helper for golden tests"
 Cohesion: 0.33
@@ -677,29 +703,49 @@ Nodes (4): cicd, CR-0015 [minor] [new] No gate runs before a tag exists, and for
 Cohesion: 1.00
 Nodes (3): TestCancelInterruptsBeforeKill(), waitFor(), writerFunc
 
-### Community 132 - "Plan R3: the container description and the compose renderer"
+### Community 132 - "List"
+Cohesion: 0.28
+Nodes (9): 1. Ownership labels on every artifact, Decided, Goal, Inputs from the solace-util review to items 1 to 4 and 9, Scope, Today, Undecided, Until then (+1 more)
+
+### Community 134 - "Appendix A: research notes (licensing and shared module)"
+Cohesion: 0.25
+Nodes (8): A.1 Facts that shape the answer, A.2 Enforcement options, weakest to strongest, A.3 Key format and verification (options 1 and 2), A.4 Where the key comes from, A.5 Where the gate plugs in, A.6 Shared module, A.8 Shared module: layout and GitHub mechanics, Appendix A: research notes (licensing and shared module)
+
+### Community 135 - "3. Alternatives"
+Cohesion: 0.25
+Nodes (8): 3.1 Keep today's script (baseline), 3.2 One-shot init service decoding into a tmpfs-backed named volume, 3.3 PEM instead of PKCS12, 3.4 `secrets:` with `file:` from an in-memory host location, 3.5 Newer Docker Compose features that carry binary, 3.6 Letting Spring decode base64 itself, 3.7 Variants of the baseline (mine), 3. Alternatives
+
+### Community 136 - "go-deploy-utility"
+Cohesion: 0.33
+Nodes (6): Development, go-deploy-utility, Licence, Packages, Status, Using it
+
+### Community 137 - "E25. The list of inherent differences"
 Cohesion: 0.67
-Nodes (3): Conflicts between sources, and how the plan reads them, Plan R3: the container description and the compose renderer, Why this step third
+Nodes (3): E25. The list of inherent differences, No decision needed, Settled by the rulings
+
+### Community 138 - "K18. Kinds and fields nobody uses yet"
+Cohesion: 0.67
+Nodes (3): K18. Kinds and fields nobody uses yet, No decision needed, Settled by the rulings
 
 ## Knowledge Gaps
 - **3 isolated node(s):** `NO_COLOR`, `github.com/hafio/go-deploy-utility`, `github.com/hafio/go-deploy-utility/docs/review`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 586 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **8 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 585 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Runner` connect `Runner` to `Shared deployment API (design note)`, `runner_test.go`, `noticetest_test.go`, `exitcode_test.go`, `go_pkg_strings`, `Handoff: aligning solmq-conn-util and solace-util on Docker, Podman and Kubernetes`, `nsgate.go`, `No decision needed`, `kube.go`, `inspect.go`, `rbac.go`, `containercli.go`, `runnertest.go`, `Cmd`, `testing.T`, `6.3 Inventory`, `Prompter`, `go_pkg_os`, `To do`, `runnertest_test.go`?**
-  _High betweenness centrality (0.140) - this node is a cross-community bridge._
+- **Why does `Package layout and build order` connect `6.3 Inventory` to `3. The description (Go sketch)`, `runner_test.go`, `podman_test.go`, `noticetest_test.go`, `exitcode_test.go`, `Str`, `execguard_test.go`, `4. One table per field`, `go_pkg_strings`, `nsgate.go`, `Developer guide`, `kube.go`, `inspect.go`, `rbac.go`, `go_pkg_strings`, `compose_test.go`, `containercli.go`, `Tests`, `runnertest.go`, `R3a tests`, `Cmd`, `ParseNamespace`, `3. The description (Go sketch)`, `Quote`, `Runner`, `files.go`, `FieldError`, `node.go`, `Prompter`, `Loop`, `Compose`, `7. Coverage of what A and B write today`?**
+  _High betweenness centrality (0.127) - this node is a cross-community bridge._
 - **Are the 153 inferred relationships involving `6.3 Inventory` (e.g. with `.Entries()` and `.Expand()`) actually correct?**
   _`6.3 Inventory` has 153 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NO_COLOR`, `github.com/hafio/go-deploy-utility`, `github.com/hafio/go-deploy-utility/docs/review` to the rest of the system?**
   _3 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `3. The description (Go sketch)` be split into smaller, more focused modules?**
+  _Cohesion score 0.13763440860215054 - nodes in this community are weakly interconnected._
+- **Why does `Runner` connect `Runner` to `Shared deployment API (design note)`, `runner_test.go`, `exitcode_test.go`, `.Run`, `Handoff: aligning solmq-conn-util and solace-util on Docker, Podman and Kubernetes`, `go_pkg_strings`, `nsgate.go`, `Developer guide`, `kube.go`, `inspect.go`, `rbac.go`, `containercli.go`, `runnertest.go`, `Cmd`, `testing.T`, `Decisions on the 2026-11-11 critical review`, `6.3 Inventory`, `Prompter`, `go_pkg_os`, `To do`, `runnertest_test.go`?**
+  _High betweenness centrality (0.122) - this node is a cross-community bridge._
+- **Are the 131 inferred relationships involving `Package layout and build order` (e.g. with `File` and `.Render()`) actually correct?**
+  _`Package layout and build order` has 131 INFERRED edges - model-reasoned connections that need verification._
 - **Should `runner_test.go` be split into smaller, more focused modules?**
-  _Cohesion score 0.1393939393939394 - nodes in this community are weakly interconnected._
-- **Why does `To do` connect `To do` to `nsgate.go`, `kube.go`, `go_pkg_strings`, `10. One deploy digest for podman units`, `11. Resolve and pin the kube context`, `14. One check for the log tail count`, `15. Dev scripts build the pinned module unless asked for the checkout`, `17. A readiness wait for OnDelete StatefulSets`, `18. Kubernetes objects a config no longer names are removed`, `19. One shape for the platform sections of the env file`, `3. One step order for deploy and remove on every platform`, `6. Every artifact states its network mode`, `7. One atomic write for files a tool installs`, `8. One gate for the test catalogue`, `9. Remove is idempotent on every platform`, `2. One guideline for expansion in config values`, `Runner`, `todo.md`, `16. One behaviour for stale podman secrets`, `5. One diff helper for golden tests`, `13. A watch loop stops on an error no retry can fix`?**
-  _High betweenness centrality (0.134) - this node is a cross-community bridge._
-- **Are the 124 inferred relationships involving `Package layout and build order` (e.g. with `Prompter` and `.Ask()`) actually correct?**
-  _`Package layout and build order` has 124 INFERRED edges - model-reasoned connections that need verification._
-- **Should `noticetest_test.go` be split into smaller, more focused modules?**
-  _Cohesion score 0.08985507246376812 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.13220551378446116 - nodes in this community are weakly interconnected._

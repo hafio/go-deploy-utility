@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-47 test files, 431 test functions. Two are not tests, and both are os/exec
+50 test files, 454 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -44,11 +44,11 @@ helper-process shims that the tests re-execute as a child:
 | envref | 1 | 10 |
 | runner | 2 | 62 |
 | runner/runnertest | 1 | 11 |
-| containerart/compose | 1 | 8 |
+| containerart/compose | 4 | 30 |
 | containerart/quadlet | 1 | 7 |
 | containerart/artifacttest | 1 | 12 |
 | containerart/workload | 12 | 64 |
-| containerart/writer | 6 | 31 |
+| containerart/writer | 6 | 32 |
 | podman | 1 | 14 |
 | systemd | 1 | 6 |
 | rootless | 1 | 15 |
@@ -60,7 +60,7 @@ helper-process shims that the tests re-execute as a child:
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
 | internal/posture | 1 | 9 |
-| **Total** | **47** | **431** |
+| **Total** | **50** | **454** |
 
 The confirm tests always inject `Options.IsTerminal`. Under `go test` the real
 stdin is `/dev/null`, which counts as a character device, so the default
@@ -327,7 +327,11 @@ and B `TestLoadSecretRefErrors`.
 | `TestFakeConcurrentUse` | Concurrent calls are each recorded once; meaningful under `DEV_RACE=1` | new |
 | `TestCallHasAndString` | `Has` matches inside tokens; `String` quotes as Echo does | new |
 
-### containerart/compose, compose_test.go
+### containerart/compose
+
+#### compose_test.go
+
+An internal test package, for the shipped helpers.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -339,6 +343,46 @@ and B `TestLoadSecretRefErrors`.
 | `TestPostureBytes` | The posture block is the five lines both tools write today | new |
 | `TestServiceSecrets` | B's golden long-syntax lines; nothing for no secrets | new |
 | `TestTopSecrets` | B's golden environment-provider lines; nothing for no secrets | new |
+
+#### fixtures_test.go, testdata
+
+No test of its own. `fixtures_test.go` holds the six `compose.File` fixtures (`fixtureAFull`, `fixtureAMinimal`, `fixtureBPrimary`, `fixtureBHost`, `fixtureEdges`, `fixtureBridgeLean`), the marker `hunter2` and the golden reader. The six goldens in `testdata/` (`a_full`, `a_minimal`, `b_primary`, `b_host`, `edges`, `bridge_lean`) are written by hand from the plan's tables and reviewed in the diff; there is no update switch. They are shaped like the files of A (`solmq-conn-util`) and B (`solace-util`), with no import of either tool.
+
+#### file_test.go
+
+An external test package (`compose_test`), so it can import `artifacttest`. Each refusal row is built around the marker `hunter2` and asserts the message holds neither it nor the whole input (S8), except for echoed names and fixed-list words.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestRenderGolden` | The six fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR | new (R3b); goldens shaped like A `internal/dockergen` and B `internal/render` files |
+| `TestRenderArtifactChecks` | Each golden passes `CheckComposePosture`, `CheckSecretTargets`, `CheckAbsent` over `Widening()` and over `HostNetwork()` (`b_host` asserts its one `network_mode: host` line instead), and holds `posture.ComposeLines` exactly once | new (R3b) |
+| `TestRenderKeyOrder` | With every field set the service keys come in the 19 positions of draft 5.3, and the document keys in the order `name`, `services`, `networks`, `configs`, `secrets` | new (R3b) |
+| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value leaves its key out; no `TZ`, digest label, `start_period`, top-level `secrets:` or `configs:`; an empty `Network` writes the project network | new (R3b) |
+| `TestRenderPortsLeftOutUnderHostAndNone` | `host` and `none` drop the ports with no error, `bridge` and empty keep them; each writes its network line, and only the empty network writes the project network | new (R3b) |
+| `TestRenderMountOptions` | `ro`, `ro,Z`, `ro,z`, `Z`, `z` and no suffix, joined with a comma after one colon | new (R3b) |
+| `TestRenderUlimits` | Equal soft and hard writes the integer (`-1` included), unequal writes the `soft` and `hard` map, order kept; a soft above a hard is a `*workload.FieldError` at `ulimits[0]` | new (R3b) |
+| `TestRenderRestartWords` | Empty writes `"always"`; `"no"`, `"unless-stopped"` and `"on-failure:3"` are quoted; a bad word is refused and not echoed | new (R3b) |
+| `TestRenderLabels` | Five identity labels, the tool's labels, a `Var` label as `"${VAR:-}"` with a single `$`, the digest last and closing the service, keys quoted (`"123"`), `$` doubled in values | new (R3b) |
+| `TestRenderCollectsEveryProblem` | A bad project, image, environment name, denied extra and writer-refused extra come back as five lines of one joined error with nothing partial; `errors.As` reaches a `*workload.FieldError` and a `*writer.Error` | new (R3b) |
+| `TestRenderErrorPrefix` | `compose: service "NAME": ...` for a good name, `compose: service: ...` for a bad one (name not shown), `compose: project: ...` for the project | new (R3b) |
+| `TestRenderRefusesNeverEchoesFreeText` | The marker in an environment value, config text, label value, image part, pull policy, project, an extra's text and an extra's key is refused and absent from every message | new (R3b) |
+| `TestValidProject` | Lower-case letters, digits, `_` and `-`; empty, a leading `-` or `_`, upper case, a dot, a space, `/`, `$`, a line break and non-ASCII refused | new (R3b) |
+| `TestRenderProjectErrorNotEchoed` | An empty project and one holding the marker are one `*workload.FieldError` at `project` that says the value is not shown | new (R3b) |
+
+#### extras_test.go
+
+An external test package (`compose_test`), as `file_test.go`.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestExtrasPosition` | Extras sit after `ulimits` and before `networks` (or `network_mode`), in the order given | new (R3b) |
+| `TestExtrasAEntrypointCommandTmpfs` | A's three keys as P4 shows them: the flow lists equal `compose.FlowList` bytes, the `tmpfs` list, `$` doubled | new (R3b); A `internal/dockergen` `entrypoint`, `command`, `tmpfs` |
+| `TestExtrasDenied` | Every key of `posture.ComposeExtraKeys()` refused with its group sentence and echoed, `shm_size` and `ulimits` included; a Spec field and an extra of one name are one clear error, not the writer's duplicate-key error | new (R3b) |
+| `TestExtrasAllowed` | Keys not on the list pass, `x-` keys and A's `entrypoint`, `command` and `tmpfs` among them | new (R3b) |
+| `TestExtrasKeyGrammar` | An empty key says so; a key with a space, `$`, a control character, a leading digit or a YAML boolean word is refused by the writer with the key shown as `?` | new (R3b) |
+| `TestExtrasDuplicateKey` | A plain key twice names the key and both positions; a refused key twice is reported without the key; a denied key twice is two denials | new (R3b) |
+| `TestExtrasRefuseInterpolation` | An `Interp` bare and nested in a map, list and flow list is refused; text holding `${...}` is written with `$` doubled | new (R3b) |
+| `TestExtrasEmptyAndBadNodes` | An empty map, list or flow list, a nil value, invalid UTF-8 and a list in a list are refused by the writer, with nothing partial beside a good extra | new (R3b) |
 
 ### containerart/quadlet, quadlet_test.go
 
@@ -534,6 +578,7 @@ environment or file system.
 | `TestEmptyNodes` | An empty map, list, flow list or nil value is an error; `EmptyMap` writes `{}`; an empty string is `""` | new |
 | `TestMisplacedNodesRefused` | A list in a list, a block as a list item, a non-scalar in a flow list and a key written twice are refused, `image` beside `"image"` included | new |
 | `TestInvalidUTF8Refused` | Invalid UTF-8 in `Str`, `StrDollar`, `Flow` and `Block` refused on both dialects | new |
+| `TestInterpolates` | A bare `Interp`, and one nested in `Map`, `Seq`, `Flow` and a map inside a list, is found; scalars, `Block`, `EmptyMap`, a tree with none, a nil node and a nil item are not | new (R3b) |
 
 #### yaml_test.go
 
@@ -751,8 +796,8 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 | --- | --- | --- |
 | `TestComposeLinesMatchRenderer` | The posture text is the five lines both tools write, and `compose.Posture` is that text | `compose_test.go` `TestPostureBytes` (inline copy) |
 | `TestQuadletLinesMatchRenderer` | The posture text is the two lines both tools write, and `quadlet.Posture` is that text | `quadlet_test.go` `TestPostureBytes` (inline copy) |
-| `TestComposeExtraDenied` | Every listed compose key is denied with the sentence of its group, and the exported list holds exactly those keys | new |
-| `TestComposeExtraAllowed` | `shm_size`, `ulimits` and A's `entrypoint`, `command` and `tmpfs` (P4) pass; the match is exact and lower case | new |
+| `TestComposeExtraDenied` | Every listed compose key is denied with the sentence of its group, and the exported list holds exactly those keys; `shm_size` and `ulimits` joined the "keys M writes" group in R3b | new; changed (R3b) |
+| `TestComposeExtraAllowed` | A's `entrypoint`, `command` and `tmpfs` (P4) and other keys not on the list pass; the match is exact and lower case; `shm_size` and `ulimits` left this test in R3b | new; changed (R3b) |
 | `TestQuadletExtraDenied` | Every listed quadlet key is denied with the sentence of its group; `ShmSize`, `Ulimit` and `Tmpfs` pass | new |
 | `TestQuadletExtraCase` | Quadlet keys are matched without regard to case | new |
 | `TestQuadletExtraKeyGrammar` | A key with `=`, a space, a line break or a control character, or empty, is denied with its own reason and not echoed | new |
@@ -761,7 +806,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.8%, from R2 (2026-11-28; R1 was 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.8%, from R3a (2026-12-03; R2 was 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows (`watch/vt_windows.go`) is outside it.

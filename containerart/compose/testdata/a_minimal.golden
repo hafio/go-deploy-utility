@@ -1,0 +1,44 @@
+name: "ibmmq-primary"
+services:
+  "solace-ibmmq-connector":
+    image: "ghcr.io/solace/ibmmq-connector:1.4.0"
+    container_name: "solace-ibmmq-connector"
+    restart: "always"
+    privileged: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges=true
+    read_only: true
+    networks:
+      - default
+    configs:
+      - source: "solace-ibmmq-connector-app"
+        target: "/app/external/spring/config/application.yml"
+      - source: "solace-ibmmq-connector-status"
+        target: "/app/external/status.sh"
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/app/external/status.sh", "--health"]
+      interval: "10s"
+      timeout: "5s"
+      retries: 3
+      start_period: "60s"
+    labels:
+      "app.kubernetes.io/managed-by": "solmq-conn-util"
+      "services.solace.com/product": "solmq-conn-util"
+      "services.solace.com/solution": "messaging"
+      "services.solace.com/developed-by": "professional-services"
+      "deploy.solace.com/instance": "primary"
+      "solace-connector/deploy-sha256": "${DEPLOY_DIGEST:-}"
+networks:
+  default:
+    driver: bridge
+configs:
+  "solace-ibmmq-connector-app":
+    content: |
+      server:
+        port: 8080
+  "solace-ibmmq-connector-status":
+    content: |
+      #!/bin/sh
+      exit 0

@@ -434,6 +434,11 @@ The owner's answers, asked in batches from 2026-11-17. The full text of each is 
 Where this section differs from sections 3 to 8, this section holds; section 10 still holds
 over both.
 
+Build status: the compose renderer of this section (`compose.File`, `File.Render`) shipped as
+R3b of [2026-11-28-plan-r3-spec-compose.md](2026-11-28-plan-r3-spec-compose.md); S1 and S2
+meet there on `shm_size` and `ulimits`, which are typed fields M writes and so sit on the
+compose deny list (D1).
+
 - **S1 Extras.** A blacklist that denies everything known to be wrong or harmful, as far as
   possible: the full lists of the entry plus the additions in its answer, among them
   Kubernetes `initContainers` and `containers`, probe and `lifecycle` keys, the service

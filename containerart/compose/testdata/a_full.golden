@@ -1,0 +1,97 @@
+name: "ibmmq-primary"
+services:
+  "solace-ibmmq-connector":
+    image: "ghcr.io/solace/ibmmq-connector:1.4.0"
+    container_name: "solace-ibmmq-connector"
+    user: "1000:0"
+    restart: "unless-stopped"
+    privileged: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges=true
+    read_only: true
+    entrypoint: ["/bin/sh", "/app/external/stores-init.sh"]
+    command: ["java", "-jar", "/app/app.jar"]
+    tmpfs:
+      - "/app/external/stores:mode=0700,uid=1000,gid=0,size=1m"
+    networks:
+      - default
+    ports:
+      - "8080:8080"
+      - "127.0.0.1:9000:9000/tcp"
+    environment:
+      "TZ": "Europe/London"
+      "JAVA_TOOL_OPTIONS": "-XX:MaxRAMPercentage=75.0"
+      "JDK_JAVA_OPTIONS": "--add-opens=java.base/java.lang=ALL-UNNAMED"
+      "LOGGING_SYSLOG_APPNAME": "solace-ibmmq-connector"
+      "LOGGING_SYSLOG_HOST": "syslog.example.net"
+      "LOGGING_SYSLOG_PORT": "514"
+    secrets:
+      - source: "mq-password"
+        target: "/app/external/secrets/mq-password"
+      - source: "keystore-b64"
+        target: "/app/external/encoded-stores/keystore"
+    configs:
+      - source: "solace-ibmmq-connector-app"
+        target: "/app/external/spring/config/application.yml"
+      - source: "solace-ibmmq-connector-status"
+        target: "/app/external/status.sh"
+      - source: "solace-ibmmq-connector-logback"
+        target: "/app/external/logback.xml"
+      - source: "solace-ibmmq-connector-stores-init"
+        target: "/app/external/stores-init.sh"
+    volumes:
+      - "/srv/ibmmq/trust.jks:/app/external/stores/trust.jks:ro"
+      - "/srv/ibmmq/client.p12:/app/external/stores/client.p12:ro"
+      - "/srv/ibmmq/libs:/app/external/libs:ro"
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/app/external/status.sh", "--health"]
+      interval: "10s"
+      timeout: "5s"
+      retries: 3
+      start_period: "60s"
+    labels:
+      "app.kubernetes.io/managed-by": "solmq-conn-util"
+      "services.solace.com/product": "solmq-conn-util"
+      "services.solace.com/solution": "messaging"
+      "services.solace.com/developed-by": "professional-services"
+      "deploy.solace.com/instance": "primary"
+      "solace-connector/le-mode": "standalone"
+      "solace-connector/role": "active"
+      "solace-connector/stores-digest": "${STORES_DIGEST:-}"
+      "solace-connector/deploy-sha256": "${DEPLOY_DIGEST:-}"
+networks:
+  default:
+    driver: bridge
+configs:
+  "solace-ibmmq-connector-app":
+    content: |
+      mq:
+        password: $${MQ_PASSWORD}
+  "solace-ibmmq-connector-status":
+    content: |
+      #!/bin/sh
+      set -eu
+
+      if [ "$$(id -u)" = "1000" ]; then
+        exit 0
+      fi
+      exit 1
+  "solace-ibmmq-connector-logback":
+    content: |
+      <configuration>
+        <appender name="SYSLOG"/>
+      </configuration>
+  "solace-ibmmq-connector-stores-init":
+    content: |
+      #!/bin/sh
+      for f in /app/external/encoded-stores/*; do
+        echo "$$f"
+      done
+      exec "$$@"
+secrets:
+  "mq-password":
+    environment: "MQ_PASSWORD"
+  "keystore-b64":
+    environment: "KEYSTORE_B64"

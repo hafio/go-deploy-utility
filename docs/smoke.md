@@ -91,6 +91,42 @@ Both fixes follow podman's and quadlet's source; neither has been seen on a host
       the tool accepts one in. `podman exec <name> printenv <VAR>` prints the value exactly as
       written, and `systemctl --user cat <service>` shows it with the `$` doubled.
 
+## R3: the compose renderer (not yet run)
+
+`compose.File.Render` has no tool calling it yet (docs/design/2026-11-28-plan-r3-spec-compose.md,
+part R3b), so these checks write a file from the goldens in `containerart/compose/testdata` (copy
+one to a scratch directory and edit the values) and feed it to a real compose. Docker Compose
+2.40 is the release the deny list was written against; Compose 2.23.1 or later is needed for the
+environment provider.
+
+- [ ] C3: take `a_minimal.golden` (`read_only: true`, one inline config) and add one secret from
+      `a_full.golden`, with its variable set in the shell. `docker compose -f <file> up -d` starts
+      the container, and `docker exec <name> touch /x` fails on the read-only root. The
+      status script runs from its config, and the secret file is readable at its absolute target.
+- [ ] C2 and C4: with `a_minimal.golden` (empty network), `up` creates the project network named
+      `<project>_default` and no other. `docker network inspect` shows no labels from the file,
+      and `docker compose down` removes the network. With `bridge_lean.golden`
+      (`network_mode: bridge`), `up` puts the container on docker's shared bridge and creates no
+      project network.
+- [ ] `environment: "VAR"` and a quoted `target`: with `b_primary.golden`, the environment provider
+      reads each quoted variable, and each secret mounts at its quoted absolute target
+      (`docker exec <name> cat /run/secrets/username_admin_password`).
+- [ ] `shm_size` and `ulimits`: with `b_primary.golden`, `docker inspect -f '{{.HostConfig.ShmSize}}'`
+      shows the quoted size, and `docker exec <name> sh -c 'ulimit -n; ulimit -l; ulimit -c'`
+      shows the map form for `nofile` (soft 2448, hard 38048) and `unlimited` for `memlock` and
+      `core`, which the single-integer form `-1` wrote.
+- [ ] `:ro,Z` on a real engine: a bind mount written `"<src>:<dst>:ro,Z"` (edit one line of
+      `a_full.golden`) starts on an SELinux host, the content is relabelled private, and the mount
+      is read-only. Check `:Z` and `:z` the same way with `b_primary.golden` and `bridge_lean.golden`.
+- [ ] `pull_policy`: `"if_not_present"` in `bridge_lean.golden` and `"every_1d"` are both
+      accepted by Compose 2.40 (`docker compose config` prints them back), and a second `up`
+      with the first behaves as the word says.
+- [ ] `network_mode: host` in `b_host.golden`: `up` starts the container on the host network
+      and publishes nothing (the ports of the spec are not in the file).
+- [ ] Block text: `edges.golden` accepted by `docker compose config`, and the four configs read
+      back as the text the fixture holds (`|-`, `|`, `|+` and the `|2` indent indicator), with
+      `$$` read as one `$`.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

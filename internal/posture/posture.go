@@ -63,15 +63,15 @@ const (
 type entry struct{ key, reason string }
 
 // composeEntries is the S1 deny list for compose service extras. Group one is the
-// keys M writes, cpuset among them (S1, S2); entrypoint, command and tmpfs are not in
-// it since P4 (2026-11-27): M no longer writes them, and a tool passes them as extras.
-// shm_size and ulimits are not in it either: B passes them as extras today (S1).
+// keys M writes, cpuset, shm_size and ulimits among them (S1, S2: R3b made the last
+// two typed Spec fields); entrypoint, command and tmpfs are not in it since P4
+// (2026-11-27): M no longer writes them, and a tool passes them as extras.
 func composeEntries() []entry {
 	var list []entry
 	for _, k := range []string{
 		"image", "pull_policy", "container_name", "hostname", "user", "restart", "privileged", "cap_drop",
-		"security_opt", "read_only", "mem_limit", "cpuset", "networks", "network_mode", "ports", "environment",
-		"secrets", "configs", "volumes", "healthcheck", "labels",
+		"security_opt", "read_only", "mem_limit", "cpuset", "shm_size", "ulimits", "networks", "network_mode", "ports",
+		"environment", "secrets", "configs", "volumes", "healthcheck", "labels",
 	} {
 		list = append(list, entry{k, reasonOwn})
 	}

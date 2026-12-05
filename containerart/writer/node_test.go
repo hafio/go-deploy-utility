@@ -227,3 +227,31 @@ func TestInvalidUTF8Refused(t *testing.T) {
 		}
 	}
 }
+
+// TestInterpolates: a bare Interp, and one nested in a Map, a Seq, a Flow and a
+// Map inside a Seq, are found; scalars, a Block, an EmptyMap, a tree with no Interp
+// and a nil node are not.
+func TestInterpolates(t *testing.T) {
+	in := writer.Interp("VAR")
+	for _, c := range []struct {
+		name string
+		node writer.Node
+		want bool
+	}{
+		{"bare Interp", in, true},
+		{"in Map", writer.Map(writer.KV("a", writer.Int(1)), writer.DataKV("b", in)), true},
+		{"in Seq", writer.Seq(writer.Str("a"), in), true},
+		{"in Flow", writer.Flow(writer.Str("a"), in), true},
+		{"in Map in Seq", writer.Seq(writer.Map(writer.KV("a", writer.Map(writer.KV("b", in))))), true},
+		{"Str with a dollar", writer.Str("${VAR:-}"), false},
+		{"scalars", writer.Flow(writer.Int(1), writer.Bool(true), writer.Word([]string{"ALL"}, "ALL")), false},
+		{"Block and EmptyMap", writer.Map(writer.KV("a", writer.Block("x\n")), writer.KV("b", writer.EmptyMap())), false},
+		{"no Interp", writer.Map(writer.KV("a", writer.Seq(writer.Str("x"), writer.Map(writer.KV("b", writer.Int(1)))))), false},
+		{"nil node", nil, false},
+		{"nil inside", writer.Seq(nil), false},
+	} {
+		if got := writer.Interpolates(c.node); got != c.want {
+			t.Errorf("Interpolates(%s) = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

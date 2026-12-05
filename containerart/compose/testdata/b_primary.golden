@@ -1,0 +1,73 @@
+name: "solace-pubsub-primary"
+services:
+  "solace-primary":
+    image: "solace/pubsubplus-standard:10.9.1.100"
+    container_name: "solace-primary"
+    hostname: "primary.solace.example"
+    user: "1000001:0"
+    restart: "always"
+    privileged: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges=true
+    mem_limit: "4g"
+    cpuset: "0-3"
+    shm_size: "1g"
+    ulimits:
+      core: -1
+      memlock: -1
+      nofile:
+        soft: 2448
+        hard: 38048
+    networks:
+      - default
+    ports:
+      - "8080:8080"
+      - "55555:55555"
+      - "1883:1883"
+      - "8008:8008"
+      - "5672:5672"
+    environment:
+      "nodetype": "message_routing"
+      "routername": "primary"
+      "system_scaling_maxconnectioncount": "1000"
+      "logging_debug_output": "all"
+      "logging_system_output": "all"
+      "redundancy_enable": "yes"
+      "redundancy_group_node_primary_nodetype": "message_routing"
+      "redundancy_matelink_connectvia": "solace-backup"
+    secrets:
+      - source: "username_admin_password"
+        target: "/run/secrets/username_admin_password"
+      - source: "redundancy_group_password"
+        target: "/run/secrets/redundancy_group_password"
+      - source: "ssl_server_certificate"
+        target: "/run/secrets/ssl_server_certificate"
+    volumes:
+      - "/opt/solace/jail:/usr/sw/jail:Z"
+      - "/opt/solace/var:/usr/sw/var:Z"
+      - "/opt/solace/spool:/usr/sw/internalSpool:Z"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:5550/health-check/guaranteed-active"]
+      interval: "15s"
+      timeout: "5s"
+      retries: 5
+    labels:
+      "app.kubernetes.io/managed-by": "solace-util"
+      "services.solace.com/product": "solace-util"
+      "services.solace.com/solution": "event-broker"
+      "services.solace.com/developed-by": "professional-services"
+      "deploy.solace.com/instance": "primary"
+      "solace-util.role": "primary"
+      "solace-util.deploy-sha256": "${SOLACE_UTIL_DEPLOY_SHA256:-}"
+networks:
+  default:
+    driver: bridge
+secrets:
+  "username_admin_password":
+    environment: "SOLACE_ADMIN_PASSWORD"
+  "redundancy_group_password":
+    environment: "SOLACE_REDUNDANCY_PASSWORD"
+  "ssl_server_certificate":
+    environment: "SOLACE_TLS_CERT"

@@ -2,9 +2,12 @@
 // and solace-util write the same way: the escaping and quoting of scalars, the
 // service's privilege posture, and the secret wiring.
 //
-// Each tool keeps its own renderer, its field order and its product settings. A
-// block here ends in a newline and is written as it is; a scalar has none. Both
-// tools put the service at indent 4, so the blocks carry that indent.
+// File.Render is the renderer: one description in, one docker-compose.yml out, in
+// one field order. The helpers below stay exported until the last adoption step
+// (R3 plan, open 5), because both tools still call them; each says File.Render
+// replaces it. A block here ends in a newline and is written as it is; a scalar
+// has none. Both tools put the service at indent 4, so the blocks carry that
+// indent.
 //
 // Quoting follows one policy in both tools: a scalar derived from operator input
 // or from a name goes through Quote, while the image reference, numbers and the
@@ -27,6 +30,8 @@ import (
 //
 // A value that is meant to be interpolated, such as a digest label written as
 // "${VAR}", must not go through Escape.
+//
+// File.Render replaces it: the writer doubles '$' in every value it writes.
 func Escape(s string) string { return strings.ReplaceAll(s, "$", "$$") }
 
 // Quote renders s as a double-quoted YAML scalar with every '$' doubled. It is
@@ -43,11 +48,16 @@ func Escape(s string) string { return strings.ReplaceAll(s, "$", "$$") }
 // comes out as \xNN, which YAML reads as the code point U+00NN, a different value.
 // A tool checks every value it routes here against execguard's charset when the
 // config is loaded.
+//
+// File.Render replaces it: writer.Str quotes the same way.
 func Quote(s string) string { return strconv.Quote(Escape(s)) }
 
 // FlowList renders items as a one-line YAML flow sequence, each item through
 // Quote, the way a healthcheck test: or an entrypoint: is written. No items give
 // an empty sequence.
+//
+// File.Render replaces it for the healthcheck; a tool writes entrypoint and
+// command as File.Extra with writer.Flow, which gives the same bytes.
 func FlowList(items []string) string {
 	q := make([]string, len(items))
 	for i, it := range items {
@@ -67,11 +77,16 @@ func FlowList(items []string) string {
 // deprecation warning for ':' on every container create. The user: line is not
 // part of the block: a tool may leave the image's own user in place, so it writes
 // that line itself.
+//
+// File.Render replaces it: the renderer states the same five lines, and a test
+// pins that the bytes are equal.
 const Posture = posture.ComposeLines
 
 // Secret is one secret the service mounts. Its value never appears in the file:
 // compose reads it from the environment it runs with (the environment provider,
 // which needs Docker Compose 2.23.1 or later).
+//
+// File.Render replaces it: a tool fills workload.Secret in Spec.Secrets.
 type Secret struct {
 	// Name is the compose secret's name. It is written through Quote.
 	Name string
@@ -89,6 +104,8 @@ type Secret struct {
 // ServiceSecrets renders the service's secrets: block in the long syntax, one
 // source and target per secret, in the order given. It is empty when there are no
 // secrets, so no key is left holding a null.
+//
+// File.Render replaces it.
 func ServiceSecrets(secrets []Secret) string {
 	if len(secrets) == 0 {
 		return ""
@@ -104,6 +121,8 @@ func ServiceSecrets(secrets []Secret) string {
 
 // TopSecrets renders the top-level secrets: map, each entry read through the
 // environment provider from its EnvVar. It is empty when there are no secrets.
+//
+// File.Render replaces it, and writes the variable quoted where this writes it bare.
 func TopSecrets(secrets []Secret) string {
 	if len(secrets) == 0 {
 		return ""

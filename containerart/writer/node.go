@@ -132,3 +132,29 @@ func Seq(items ...Node) Node { return &node{kind: kSeq, items: items} }
 
 // EmptyMap is the one empty node a tree may hold: it is written {}.
 func EmptyMap() Node { return &node{kind: kEmptyMap} }
+
+// Interpolates reports whether the tree under n holds an Interp node, at any depth:
+// as a map value, a list item or a flow item. A nil node, and a node that is not one
+// of this package's, hold none. It refuses nothing by itself: compose uses it to
+// refuse an extra that would interpolate a variable M did not write (draft 6.12),
+// since a Node is sealed and the caller cannot look inside it.
+func Interpolates(n Node) bool {
+	v, _ := n.(*node)
+	if v == nil {
+		return false
+	}
+	if v.kind == kInterp {
+		return true
+	}
+	for _, it := range v.items {
+		if Interpolates(it) {
+			return true
+		}
+	}
+	for _, en := range v.entries {
+		if Interpolates(en.value) {
+			return true
+		}
+	}
+	return false
+}

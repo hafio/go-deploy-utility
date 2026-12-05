@@ -1,0 +1,63 @@
+name: "edge-case"
+services:
+  "yes":
+    image: "library/app:1.0"
+    container_name: "yes"
+    restart: "no"
+    privileged: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges=true
+    networks:
+      - default
+    environment:
+      "true": "$$HOME and $${PATH}"
+      "NO": "50$$"
+      "null": "say \"hi\" \\ done"
+      "y": "plain"
+      "KEY": ""
+    secrets:
+      - source: "edge-secret"
+        target: "/etc/edge/secret"
+    configs:
+      - source: "edge-strip"
+        target: "/etc/edge/strip.txt"
+      - source: "edge-clip"
+        target: "/etc/edge/clip.txt"
+      - source: "edge-keep"
+        target: "/etc/edge/keep.txt"
+      - source: "edge-indent"
+        target: "/etc/edge/indent.txt"
+    labels:
+      "app.kubernetes.io/managed-by": "edge-tool"
+      "services.solace.com/product": "edge-tool"
+      "services.solace.com/solution": "demo"
+      "deploy.solace.com/instance": "edge"
+      "123": "num$$ber"
+      "solace-connector/le-mode": "a$$b"
+networks:
+  default:
+    driver: bridge
+configs:
+  "edge-strip":
+    content: |-
+      line one
+      line two
+  "edge-clip":
+    content: |
+      alpha
+
+      beta $$HOME
+  "edge-keep":
+    content: |+
+      gamma
+
+
+  "edge-indent":
+    content: |2
+        indented first
+      second
+secrets:
+  "edge-secret":
+    environment: "EDGE_SECRET"

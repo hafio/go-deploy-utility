@@ -1,0 +1,36 @@
+name: "solace-pubsub-host"
+services:
+  "solace-host":
+    image: "solace/pubsubplus-standard:10.9.1.100"
+    container_name: "solace-host"
+    restart: "unless-stopped"
+    privileged: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges=true
+    mem_limit: "2g"
+    network_mode: host
+    environment:
+      "nodetype": "message_routing"
+    secrets:
+      - source: "username_admin_password"
+        target: "/run/secrets/username_admin_password"
+    volumes:
+      - "/opt/solace/jail:/usr/sw/jail:Z"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:5550/health-check/guaranteed-active"]
+      interval: "15s"
+      timeout: "5s"
+      retries: 5
+      start_period: "30s"
+    labels:
+      "app.kubernetes.io/managed-by": "solace-util"
+      "services.solace.com/product": "solace-util"
+      "services.solace.com/solution": "event-broker"
+      "services.solace.com/developed-by": "professional-services"
+      "deploy.solace.com/instance": "host"
+      "solace-util.deploy-sha256": "${SOLACE_UTIL_DEPLOY_SHA256:-}"
+secrets:
+  "username_admin_password":
+    environment: "SOLACE_ADMIN_PASSWORD"
