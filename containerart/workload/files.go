@@ -5,6 +5,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Relabel is the SELinux relabel option of a bind mount (Q8).
@@ -95,6 +96,20 @@ func checkTarget(field, target string) *FieldError {
 	return nil
 }
 
+// quadletTarget refuses a container path that a quadlet unit line cannot carry: in
+// `Secret=<name>,type=mount,target=<path>` a comma starts another option, which S9 says
+// M never sets, a trailing backslash joins the next line to this one, and whitespace
+// or a quote splits or ends the value. It holds the mount source rule (quadletUnsafe)
+// plus whitespace and the comma. The path is not echoed. Compose and Kubernetes take
+// such a path, which YAML quotes.
+func quadletTarget(field, target string) *FieldError {
+	if strings.ContainsFunc(target, unicode.IsSpace) || strings.ContainsAny(target, quadletUnsafe+",") {
+		return fail(field, "must not hold whitespace, a quote, a backtick, a backslash, '$' or ',' on quadlet (the value is "+
+			"not shown): the unit line cannot carry them")
+	}
+	return nil
+}
+
 // checkObjectName checks the name of a secret or a config: at most 253 letters,
 // digits, '.', '_' and '-', starting with a letter or digit. On Kubernetes each part
 // between dots must also be a DNS label, so the name is a DNS subdomain. The name is
@@ -136,7 +151,8 @@ func validDataKey(s string) bool {
 
 // Check applies the mount rules for a sink and returns the first problem. The
 // source passes CheckMountSource, which refuses every mount on Kubernetes. The
-// target is a clean absolute path with no ':'. Relabel is one of the three values.
+// target is a clean absolute path with no ':', and on quadlet holds no whitespace,
+// quote, backtick, backslash, '$' or ','. Relabel is one of the three values.
 // No message carries a path.
 func (m Mount) Check(sink Sink) *FieldError {
 	if f := CheckMountSource(sink, m.Source); f != nil {
@@ -144,6 +160,11 @@ func (m Mount) Check(sink Sink) *FieldError {
 	}
 	if f := checkTarget("mount.target", m.Target); f != nil {
 		return f
+	}
+	if sink == SinkQuadlet {
+		if f := quadletTarget("mount.target", m.Target); f != nil {
+			return f
+		}
 	}
 	if m.Relabel < RelabelNone || m.Relabel > RelabelPrivate {
 		return failf("mount.relabel", "is %d, which is not a relabel option: use RelabelNone, RelabelShared or "+
@@ -153,10 +174,10 @@ func (m Mount) Check(sink Sink) *FieldError {
 }
 
 // Check applies the secret rules for a sink and returns the first problem. The name
-// is checked as for a config, and the target as for a mount. Compose needs EnvVar,
-// held to CheckComposeVar. Kubernetes needs Key, a Secret key, and Volume, a DNS
-// label. Each refusal names the field. The other sinks ignore the fields they do not
-// read. No message carries a name or a path.
+// is checked as for a config, and the target as for a mount, quadlet's target rule
+// included. Compose needs EnvVar, held to CheckComposeVar. Kubernetes needs Key, a
+// Secret key, and Volume, a DNS label. Each refusal names the field. The other sinks
+// ignore the fields they do not read. No message carries a name or a path.
 func (s Secret) Check(sink Sink) *FieldError {
 	if f := checkSink("secret", sink); f != nil {
 		return f
@@ -166,6 +187,11 @@ func (s Secret) Check(sink Sink) *FieldError {
 	}
 	if f := checkTarget("secret.target", s.Target); f != nil {
 		return f
+	}
+	if sink == SinkQuadlet {
+		if f := quadletTarget("secret.target", s.Target); f != nil {
+			return f
+		}
 	}
 	switch sink {
 	case SinkCompose:
@@ -200,6 +226,11 @@ func (c Config) Check(sink Sink) *FieldError {
 	}
 	if f := checkTarget("config.target", c.Target); f != nil {
 		return f
+	}
+	if sink == SinkQuadlet {
+		if f := quadletTarget("config.target", c.Target); f != nil {
+			return f
+		}
 	}
 	if c.Content == "" {
 		return fail("config.content", "is empty: a config of nothing is a mistake; write the file's text")

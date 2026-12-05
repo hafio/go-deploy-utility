@@ -281,7 +281,8 @@ func TestCheckQuadletPosture(t *testing.T) {
 }
 
 // TestCheckQuadletKeys: each tool's shape passes at its own floor, a key newer
-// than the floor or missing from the table fails, and keys outside [Container],
+// than the floor or missing from the table fails (ReadOnly, Tmpfs and Pull pass at 4.4,
+// 4.5 and 4.6 and fail one release below), and keys outside [Container],
 // comments and blank lines are not read.
 func TestCheckQuadletKeys(t *testing.T) {
 	if err := CheckQuadletKeys(unitA(), "4.5"); err != nil {
@@ -292,6 +293,17 @@ func TestCheckQuadletKeys(t *testing.T) {
 	}
 	inContainer := func(unit, line string) string {
 		return strings.Replace(unit, "[Container]\n", "[Container]\n"+line+"\n", 1)
+	}
+	for key, release := range map[string]string{"ReadOnly": "4.4", "Tmpfs": "4.5", "Pull": "4.6"} {
+		unit := "[Container]\nImage=x\n" + key + "=x\n"
+		if err := CheckQuadletKeys(unit, release); err != nil {
+			t.Errorf("%s at %s: %v", key, release, err)
+		}
+		below := map[string]string{"4.4": "4.3", "4.5": "4.4", "4.6": "4.5"}[release]
+		err := CheckQuadletKeys(unit, below)
+		if err == nil || !strings.Contains(err.Error(), key+" needs podman "+release+", above the floor "+below) {
+			t.Errorf("%s at %s: err = %v, want it refused as newer than the floor", key, below, err)
+		}
 	}
 	for name, c := range map[string]struct{ unit, floor, want string }{
 		"newer than the floor": {unitB(), "4.5", "HostName needs podman 4.6, above the floor 4.5"},

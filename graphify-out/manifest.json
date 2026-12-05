@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "docs/developer.md": {
-    "mtime": 1796443659.4838386,
-    "seen": 1796444510.838277,
-    "ast_hash": "62c2a559ec19e80211b54073ecdbe33c",
+    "mtime": 1796451601.7091224,
+    "seen": 1796455589.2814538,
+    "ast_hash": "c79c0525b1d25f2ca58cdff0211614fa",
     "semantic_hash": ""
   },
   "docs/handoff/HANDOFF.md": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "docs/test.md": {
-    "mtime": 1796443633.1920297,
-    "seen": 1796444510.8382978,
-    "ast_hash": "1e88738293362dfb7005eff362764f76",
+    "mtime": 1796451601.7096882,
+    "seen": 1796455589.2814841,
+    "ast_hash": "8dd9f613100c1fb6c16fcc659393f8e8",
     "semantic_hash": ""
   },
   "abbrev/abbrev.go": {
@@ -264,15 +264,15 @@
     "semantic_hash": ""
   },
   "containerart/artifacttest/artifacttest.go": {
-    "mtime": 1794640688.0,
-    "seen": 1796288048.4923103,
-    "ast_hash": "1f7043d7f1dce9a51a69b8da948c4d29",
+    "mtime": 1796450870.9800034,
+    "seen": 1796455589.2811074,
+    "ast_hash": "af457c4a0d40035c7301e513664cc9f0",
     "semantic_hash": ""
   },
   "containerart/artifacttest/artifacttest_test.go": {
-    "mtime": 1795791944.0,
-    "seen": 1796288048.4923127,
-    "ast_hash": "19054d40b066a3e796c975c4f3743173",
+    "mtime": 1796450875.8997965,
+    "seen": 1796455589.281111,
+    "ast_hash": "ba7115364230770ee8e56af24cfeec3b",
     "semantic_hash": ""
   },
   "containerart/compose/compose.go": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "containerart/quadlet/quadlet.go": {
-    "mtime": 1795791933.0,
-    "seen": 1796288048.4923182,
-    "ast_hash": "a0e59fc7c72bd9906c069f49f8ac19eb",
+    "mtime": 1796450790.5022967,
+    "seen": 1796455589.2811325,
+    "ast_hash": "694c61ead0310f0c9c333b1a315da8b0",
     "semantic_hash": ""
   },
   "containerart/quadlet/quadlet_test.go": {
@@ -420,9 +420,9 @@
     "semantic_hash": ""
   },
   "docs/smoke.md": {
-    "mtime": 1796443574.5669944,
-    "seen": 1796444510.8382962,
-    "ast_hash": "1ff4939f664590fbdd16c0a6faf7157a",
+    "mtime": 1796451593.794477,
+    "seen": 1796455589.281482,
+    "ast_hash": "c6ca5e9d3908b89872e48ea66590c25d",
     "semantic_hash": ""
   },
   "scripts/dev-all.ps1": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "docs/todo.md": {
-    "mtime": 1795741183.0,
-    "seen": 1796288048.4925117,
-    "ast_hash": "d0711bc47ffffa61d132cb238357a464",
+    "mtime": 1796451274.3335,
+    "seen": 1796455589.2814853,
+    "ast_hash": "d9ac5091393709e53fae4b49212fcbe4",
     "semantic_hash": ""
   },
   "containerart/workload/doc.go": {
@@ -588,9 +588,9 @@
     "semantic_hash": ""
   },
   "docs/design/2026-11-15-shared-deploy-api.md": {
-    "mtime": 1796443580.2796307,
-    "seen": 1796444510.83827,
-    "ast_hash": "94a9b3986d817fbcae302aed2ec8e3c1",
+    "mtime": 1796451274.3339987,
+    "seen": 1796455589.2813132,
+    "ast_hash": "cb37b4a2fed6300d434d33fb4fcb691e",
     "semantic_hash": ""
   },
   "docs/design/2026-11-17-catalogue.md": {
@@ -600,9 +600,9 @@
     "semantic_hash": ""
   },
   "docs/design/2026-11-17-container-description.md": {
-    "mtime": 1796443612.2129068,
-    "seen": 1796444510.8382726,
-    "ast_hash": "f2ee5ab8f71ad4e0419f955f46fdcaa1",
+    "mtime": 1796451601.7079651,
+    "seen": 1796455589.2814374,
+    "ast_hash": "33d8608e152aa2db6a30c0b98e4d25fc",
     "semantic_hash": ""
   },
   "docs/design/2026-11-17-plan-r1-workload-checks.md": {
@@ -678,15 +678,15 @@
     "semantic_hash": ""
   },
   "containerart/writer/unit.go": {
-    "mtime": 1795792621.0,
-    "seen": 1796288048.4923842,
-    "ast_hash": "80ddb6d97859e97dbe1b65b313e65c1a",
+    "mtime": 1796450796.1846144,
+    "seen": 1796455589.281208,
+    "ast_hash": "443071d671086e7ba587f311a7d28613",
     "semantic_hash": ""
   },
   "containerart/writer/unit_test.go": {
-    "mtime": 1795792621.0,
-    "seen": 1796288048.4923859,
-    "ast_hash": "1e6809ae921446eb053dc9e00032aa05",
+    "mtime": 1796450804.3183634,
+    "seen": 1796455589.2812097,
+    "ast_hash": "5e55a9bd19abab32149a5169a6e315d0",
     "semantic_hash": ""
   },
   "containerart/writer/yaml.go": {
@@ -702,15 +702,15 @@
     "semantic_hash": ""
   },
   "internal/posture/posture.go": {
-    "mtime": 1796442956.5515633,
-    "seen": 1796444510.8382094,
-    "ast_hash": "6bfceb4839df385b60b586a8911dd556",
+    "mtime": 1796451569.3054063,
+    "seen": 1796455589.2812436,
+    "ast_hash": "7e300166ed328052f61a297e0c10c7ee",
     "semantic_hash": ""
   },
   "internal/posture/posture_test.go": {
-    "mtime": 1796442964.9070692,
-    "seen": 1796444510.838211,
-    "ast_hash": "bfcf8fed561c78b17b4e5af6950e70d9",
+    "mtime": 1796451569.3062057,
+    "seen": 1796455589.281245,
+    "ast_hash": "063957a5a5ea381e35290c09fd971a44",
     "semantic_hash": ""
   },
   "docs/design/2026-11-27-plan-r2-writer.md": {
@@ -732,15 +732,15 @@
     "semantic_hash": ""
   },
   "containerart/workload/files.go": {
-    "mtime": 1796097775.2067313,
-    "seen": 1796288048.492325,
-    "ast_hash": "36844c273fd99c5e3debec7ff720cfbd",
+    "mtime": 1796450819.801266,
+    "seen": 1796455589.2811441,
+    "ast_hash": "036a61648e150ba57661307c8684bffa",
     "semantic_hash": ""
   },
   "containerart/workload/files_test.go": {
-    "mtime": 1796098030.9280798,
-    "seen": 1796288048.4923275,
-    "ast_hash": "00e324fb169e3471bbe29d49336f2ab9",
+    "mtime": 1796450842.0507488,
+    "seen": 1796455589.281146,
+    "ast_hash": "0296c7afec6ada4024b15ede8f349fad",
     "semantic_hash": ""
   },
   "containerart/workload/fixtures_test.go": {
@@ -762,15 +762,15 @@
     "semantic_hash": ""
   },
   "containerart/workload/spec.go": {
-    "mtime": 1796098461.6153355,
-    "seen": 1796288048.492359,
-    "ast_hash": "3141d20c652978f066021aab7b68e539",
+    "mtime": 1796451258.270059,
+    "seen": 1796455589.2811847,
+    "ast_hash": "0cfe40e21f7a0a9d8c0033a20b9c1547",
     "semantic_hash": ""
   },
   "containerart/workload/spec_test.go": {
-    "mtime": 1796098461.808335,
-    "seen": 1796288048.4923604,
-    "ast_hash": "b6381dda1a9de7b8203c817ae4fc343d",
+    "mtime": 1796450830.4440386,
+    "seen": 1796455589.2811868,
+    "ast_hash": "10ca36be054f01c5e27364d362e3d8f8",
     "semantic_hash": ""
   },
   "docs/design/2026-11-28-plan-r3-spec-compose.md": {
@@ -801,6 +801,42 @@
     "mtime": 1796443267.7038407,
     "seen": 1796444510.8381236,
     "ast_hash": "47a646a3e2fc843a017e0968bd73f89e",
+    "semantic_hash": ""
+  },
+  "containerart/quadlet/digest_test.go": {
+    "mtime": 1796451155.6735926,
+    "seen": 1796455589.2811265,
+    "ast_hash": "40e7b048c4deb74a338778b16dff0f7d",
+    "semantic_hash": ""
+  },
+  "containerart/quadlet/extras_test.go": {
+    "mtime": 1796451278.1836424,
+    "seen": 1796455589.2811284,
+    "ast_hash": "648748eb33d174e6b583c168ee1b649a",
+    "semantic_hash": ""
+  },
+  "containerart/quadlet/fixtures_test.go": {
+    "mtime": 1796450912.129007,
+    "seen": 1796455589.2811306,
+    "ast_hash": "f856055e62aef01bdd11cd169e330527",
+    "semantic_hash": ""
+  },
+  "containerart/quadlet/unit.go": {
+    "mtime": 1796450780.088231,
+    "seen": 1796455589.281137,
+    "ast_hash": "617ed95d1c5817c8d9b9d0f5a88688a9",
+    "semantic_hash": ""
+  },
+  "containerart/quadlet/unit_test.go": {
+    "mtime": 1796451127.532923,
+    "seen": 1796455589.2811387,
+    "ast_hash": "087b0346fe32527be9bfb44993f83905",
+    "semantic_hash": ""
+  },
+  "docs/design/2026-12-05-plan-r4-quadlet.md": {
+    "mtime": 1796450529.933386,
+    "seen": 1796455589.2814512,
+    "ast_hash": "69a248b54d5e87135f3f2f3af1b9fcb9",
     "semantic_hash": ""
   }
 }

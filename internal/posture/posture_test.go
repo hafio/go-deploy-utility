@@ -16,11 +16,12 @@ const marker = "hunter2"
 // The three group sentences compose reasons are drawn from, and the quadlet ones
 // besides them. The tests name them as text, since the package keeps them private.
 const (
-	own   = "is a key M writes itself"
-	host  = "reaches the host or another container"
-	files = "pulls in files or services"
-	flags = "carries any podman flag, including privilege"
-	auto  = "makes podman replace the image outside the tool and its redeploy question"
+	own     = "is a key M writes itself"
+	host    = "reaches the host or another container"
+	files   = "pulls in files or services"
+	flags   = "carries any podman flag, including privilege"
+	auto    = "makes podman replace the image outside the tool and its redeploy question"
+	renames = "renames the service quadlet generates, which the tool reads from the file it was given"
 )
 
 // TestComposeLinesMatchRenderer: the posture text is the bytes both tools write
@@ -118,14 +119,15 @@ func quadletGroups() []group {
 			"addcapability", "adddevice", "sysctl", "securitylabeldisable", "securitylabeltype", "securitylabellevel",
 			"securitylabelfiletype", "securitylabelnested", "seccompprofile", "unmask", "userns", "uidmap", "gidmap",
 			"subuidmap", "subgidmap", "groupadd", "mount", "environmenthost", "rootfs", "annotation", "cgroupsmode",
-			"logdriver", "logopt", "healthlogdestination",
+			"logdriver", "logopt", "healthlogdestination", "remapusers", "remapuid", "remapgid", "remapuidsize",
 		}},
 		{files, []string{"environmentfile", "pod"}},
 		{own, []string{
 			"image", "pull", "containername", "hostname", "label", "user", "group", "nonewprivileges", "dropcapability",
-			"readonly", "network", "publishport", "environment", "secret", "volume", "timezone", "memory", "healthcmd",
-			"healthinterval", "healthtimeout", "healthretries", "healthstartperiod",
+			"readonly", "network", "publishport", "environment", "secret", "volume", "timezone", "memory", "shmsize",
+			"ulimit", "healthcmd", "healthinterval", "healthtimeout", "healthretries", "healthstartperiod",
 		}},
+		{renames, []string{"servicename"}},
 		{auto, []string{"autoupdate"}},
 	}
 }
@@ -149,7 +151,7 @@ func TestQuadletExtraDenied(t *testing.T) {
 	if !slices.Equal(all, listed) {
 		t.Errorf("QuadletExtraKeys() = %v, want %v", listed, all)
 	}
-	for _, k := range []string{"ShmSize", "Ulimit", "Tmpfs", "Exec", "Entrypoint", "Notify", marker} {
+	for _, k := range []string{"Tmpfs", "Exec", "Entrypoint", "Notify", marker} {
 		if reason, denied := posture.QuadletExtra(k); denied {
 			t.Errorf("QuadletExtra(%q) denied (%q), want it to pass", k, reason)
 		}
@@ -158,7 +160,7 @@ func TestQuadletExtraDenied(t *testing.T) {
 
 // TestQuadletExtraCase: quadlet keys are matched without regard to case.
 func TestQuadletExtraCase(t *testing.T) {
-	for _, k := range []string{"PodmanArgs", "PODMANARGS", "podmanargs", "AddCapability", "autoupdate", "AutoUpdate", "HealthCmd", "Pull"} {
+	for _, k := range []string{"PodmanArgs", "PODMANARGS", "podmanargs", "AddCapability", "autoupdate", "AutoUpdate", "HealthCmd", "Pull", "ShmSize", "ULIMIT", "ServiceName"} {
 		if _, denied := posture.QuadletExtra(k); !denied {
 			t.Errorf("QuadletExtra(%q) passed, want it denied in any case", k)
 		}

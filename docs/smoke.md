@@ -127,6 +127,38 @@ environment provider.
       back as the text the fixture holds (`|-`, `|`, `|+` and the `|2` indent indicator), with
       `$$` read as one `$`.
 
+## R4: the quadlet renderer (not yet run)
+
+`quadlet.Unit.Render` has no tool calling it yet (docs/design/2026-12-05-plan-r4-quadlet.md), so
+these checks write a unit from the goldens in `containerart/quadlet/testdata` (copy one to a scratch
+directory and edit the values) and give it to a real podman. Podman 5.6 is the release the deny list
+was written against; run each row on the oldest podman each tool supports too (A 4.5, B 4.7).
+
+- [ ] `Label="k=v"` read like `Environment="k=v"` (Q4): `podman inspect` shows the label value
+      with `%` and `$` as written (`edges.golden`), at 4.5.
+- [ ] `Network=bridge` (R4 open 1): the unit starts on 4.5 and 4.7, rootless and rootful, and
+      `podman inspect` shows the bridge network in both modes; `Network=pasta` on 5.x
+      (`lean_rootful.golden`).
+- [ ] `Pull=` and `ReadOnly=true` accepted at the releases the table gives (4.6 and 4.4);
+      `touch /x` fails on the read-only root (`ReadOnly` in `a_full.golden`, `Pull` in
+      `lean_rootful.golden`).
+- [ ] Two `PodmanArgs=` lines both apply (`b_primary.golden`): `HostConfig.Memory` and
+      `CpusetCpus` in `podman inspect`.
+- [ ] `Ulimit=` and `Limit*=` together (`b_primary.golden`): `ulimit -n -l -c` inside the
+      container shows soft 2448 and hard 1048576, `unlimited` for `memlock` and `core`;
+      `systemctl show` shows `LimitNOFILE`.
+- [ ] A Config as `Secret=`: the tool creates the podman secret first, the file reads at the
+      absolute target, `mode` is podman's default (`a_full.golden`).
+- [ ] `Volume=...:ro,Z` and `:z` on an SELinux host; `HealthCmd=` without a shell and
+      `HealthStartPeriod=` omitted at 0 (`lean_rootful.golden`).
+- [ ] A 0600 unit under `/etc/containers/systemd` loads for a rootful unit, and under the user's
+      directory for a rootless one (Q5, reasoned and not run).
+- [ ] `WantedBy=multi-user.target` for a rootful unit starts at boot (Q11, not run).
+- [ ] The digest: `podman inspect -f '{{index .Config.Labels "<key>"}}'` equals `File.Digest`, and
+      `sha256sum` of the file without the digest line equals it (`a_full.golden`).
+- [ ] `Tmpfs=` extra accepted (`edges.golden`); a description with `%` shows as written in
+      `systemctl status`.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

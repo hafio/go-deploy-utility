@@ -183,6 +183,12 @@ func CheckQuadletKeys(unit, floor string) error {
 // release that first accepts it. Memory is listed although neither tool writes it:
 // it set solace-util's floor at 5.5 before the memory cap moved to
 // PodmanArgs=--memory=, and it stays so that writing it again fails the check.
+//
+// ReadOnly, Tmpfs and Pull were read on 2026-12-05 from pkg/systemd/quadlet/quadlet.go
+// at the release tags of github.com/containers/podman: KeyReadOnly is in the
+// supported-key list of v4.4.0, the first release with quadlet; KeyTmpfs is absent from
+// v4.4.0 and present in v4.5.0; KeyPull is absent from v4.5.0 and present in v4.6.0.
+// The quadlet reference carries no "added in" lines for them.
 func quadletKeySince() map[string][2]int {
 	since := map[string][2]int{}
 	for _, r := range []struct {
@@ -190,10 +196,10 @@ func quadletKeySince() map[string][2]int {
 		keys    []string
 	}{
 		{[2]int{4, 4}, []string{"Image", "ContainerName", "User", "Group", "NoNewPrivileges", "DropCapability",
-			"PodmanArgs", "Network", "PublishPort", "Volume", "Environment", "Label"}},
+			"PodmanArgs", "Network", "PublishPort", "Volume", "Environment", "Label", "ReadOnly"}},
 		{[2]int{4, 5}, []string{"HealthCmd", "HealthInterval", "HealthTimeout", "HealthRetries",
-			"HealthStartPeriod", "Secret"}},
-		{[2]int{4, 6}, []string{"HostName"}},
+			"HealthStartPeriod", "Secret", "Tmpfs"}},
+		{[2]int{4, 6}, []string{"HostName", "Pull"}},
 		{[2]int{4, 7}, []string{"ShmSize", "Ulimit"}},
 		{[2]int{5, 5}, []string{"Memory"}},
 	} {

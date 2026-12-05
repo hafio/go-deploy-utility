@@ -69,6 +69,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | R2 | `containerart/writer`, `internal/posture` | new; plan 2026-11-27 (docs/design/2026-11-27-plan-r2-writer.md). `writer`: the two quotes (`Quote`, `QuoteDollar`), a YAML node tree for compose and Kubernetes (`Marshal`, `Join`) and the quadlet unit-line writer (`NewUnit`), standard library only. `internal/posture`: the two posture texts and the S1 deny lists for compose and quadlet extras. `compose.Posture` and `quadlet.Posture` now alias `posture`. R1 follow-ups in `workload`: Kubernetes memory quantities, Kubernetes restart words with `ValidKubeRestart`, `ValidPullPolicy` and `ValidServiceType`. No renderer, `Spec` or tool change |
 | R3a | `containerart/workload` | new; plan 2026-11-28 (docs/design/2026-11-28-plan-r3-spec-compose.md), part R3a. `Spec` and its value types (`Identity`, `Label`, `DigestLabel`, `Mount`, `Secret`, `Config`, `EnvVar`, `RootFS`, `Relabel`), `Spec.Check(Sink)` with the cross-field checks, `CheckTargets`, `CheckLabelKey`, `CheckLabelValue`, `ReservedLabelPrefixes`, `Identity.Labels`, and `Image.Check` and `Port.Check`. Data and checks only: no writer, no renderer, no tool imports it yet. Imports stay `execguard`, `envref` and the standard library |
 | R3b | `containerart/compose`, `internal/posture`, `containerart/writer` | new; plan 2026-11-28 (docs/design/2026-11-28-plan-r3-spec-compose.md), part R3b. `compose.File`, `compose.Setting`, `File.Render` and `ValidProject`: one `workload.Spec` in, one `docker-compose.yml` out, built as a `writer` tree in the draft 5.3 order and checked for `SinkCompose`; a service extra is checked against the deny list, and an extra that interpolates is refused with `writer.Interpolates`. `internal/posture`: `shm_size` and `ulimits` join the "keys M writes" group of the compose deny list (D1). The shipped compose helpers stay, each documented as replaced by `File.Render`, until the last adoption step. Six hand-written goldens in `containerart/compose/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `File` yet |
+| R4 | `containerart/quadlet`, `containerart/workload`, `containerart/writer`, `internal/posture`, `containerart/artifacttest` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r4-quadlet.md). `quadlet.Unit`, `Setting`, `File`, `FileMode` and `Unit.Render`: one `workload.Spec` in, one `.container` unit out, written with `writer.Unit` in the 18 positions of the plan and checked for `SinkQuadlet`; a unit extra is checked against the deny list. `File.Digest` is the SHA-256 of the unit without its digest label line, and the unit then carries it as the last label. `workload`: on quadlet a mount, secret or config target holding whitespace, a quote, a backtick, a backslash, `$` or `,` is refused, and a Secret and a Config may not share a name. `writer`: `Bare` refuses a trailing backslash. `internal/posture`: `shmsize` and `ulimit` join the "keys M writes" group of the quadlet deny list (D1), and `servicename` is denied for renaming the generated service; the podman 5.6 keys `remapusers`, `remapuid`, `remapgid` and `remapuidsize` join the host group beside `userns`. `artifacttest`: `ReadOnly`, `Tmpfs` and `Pull` join the release table. The shipped quadlet helpers stay, each documented as replaced by `Unit.Render`, until the last adoption step. Six hand-written goldens in `containerart/quadlet/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `Unit` yet |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -153,6 +154,34 @@ cannot interpolate. To add a compose key M writes:
    change the golden lines it moves (`containerart/compose/testdata`): the goldens
    are written by hand and reviewed in the diff, there is no update switch.
 
+`quadlet.Unit` (R4) is the quadlet renderer: `Unit{Spec, Description, Rootful,
+Extra}.Render()` checks `Spec.Check(SinkQuadlet)`, the description and the extras,
+collects every problem into one `errors.Join` (each reads `quadlet: unit "NAME":
+...`, or `quadlet: unit: ...` when the name is bad, and wraps its cause with `%w`),
+and only then writes the unit with `writer.Unit`, twice: once without the digest
+label, hashed into `File.Digest`, and once with it as the last label. It writes no
+file and runs nothing; `FileMode` (0600) is the mode the tool's write helper applies.
+A key M does not model goes through `Unit.Extra` as a `Setting`, written after the
+`Health*` keys, and a key may repeat (`Tmpfs=`); a key M writes itself or that reaches
+the host is refused by name from `internal/posture`. To add a quadlet key M writes:
+
+1. Add the field to `workload.Spec` (the walkthrough above) with its check.
+2. Write it in `build` in `containerart/quadlet/unit.go`, at its position of the
+   `[Container]` table in the R4 plan, through `Bare` for a bare value or `Quoted`
+   for text a tool supplies.
+3. Add the key to the "keys M writes" group of `quadletEntries` in
+   `internal/posture/posture.go` and to `quadletGroups` in `posture_test.go`, so a
+   tool cannot also pass it as an extra.
+4. Add the key with the podman release that first accepts it to `quadletKeySince` in
+   `containerart/artifacttest/artifacttest.go`, citing the tag and file it was read
+   from, and raise the floor of the goldens that now carry it (`goldens` in
+   `fixtures_test.go`).
+5. Set the field in `allFields` (`unit_test.go`), add its position to
+   `TestRenderLineOrder`, a zero-value row to `TestRenderZeroValuesWriteNothing`, and
+   change the golden lines it moves (`containerart/quadlet/testdata`): the goldens are
+   written by hand and reviewed in the diff, there is no update switch. A golden with
+   a digest line needs the hex again: `sha256sum` of the file without that line.
+
 Notes on the available packages:
 
 - `exitcode` never prints or exits. A tool marks usage errors with `Usagef` or
@@ -228,10 +257,11 @@ Notes on the available packages:
 - `containerart/compose` is a renderer since R3b (`File.Render`); its older
   helpers (`Quote`, `Escape`, `FlowList`, `Secret`, `ServiceSecrets`,
   `TopSecrets`, `Posture`) stay exported until the last adoption step, because
-  both tools still call them. `containerart/quadlet` still holds pieces: each
-  tool keeps its own unit renderer, field order and product settings. A block
-  ends in a newline and is written as it is; a line or scalar has none. Both
-  tools put the service at indent 4.
+  both tools still call them. `containerart/quadlet` is a renderer since R4
+  (`Unit.Render`); its helpers (`Escape`, `EscapePercent`, `Environment`, `Secret`,
+  `Posture`) stay exported until the last adoption step, for the same reason. A
+  block ends in a newline and is written as it is; a line or scalar has none.
+  Both tools put the service at indent 4.
 - One quoting policy, solace-util's, decided 2026-11-04: a compose scalar
   derived from operator input or from a name goes through `compose.Quote`
   (`strconv.Quote` after `Escape` doubles every `$`); the image, numbers and

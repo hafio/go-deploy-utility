@@ -65,7 +65,8 @@ func TestUnitQuoted(t *testing.T) {
 }
 
 // TestUnitBare: '%' is doubled, quotes and backslashes are left alone, and a line
-// break, another control character or '$' is refused without echoing the value.
+// break, another control character, '$' or a trailing backslash is refused without
+// echoing the value.
 func TestUnitBare(t *testing.T) {
 	for _, c := range []struct{ key, value, want string }{
 		{"Image", "registry.example/app:1.0", "Image=registry.example/app:1.0\n"},
@@ -75,6 +76,7 @@ func TestUnitBare(t *testing.T) {
 		{"Secret", "a%b,type=mount,target=/run/app/%t", "Secret=a%%b,type=mount,target=/run/app/%%t\n"},
 		{"HealthCmd", `sh -c "test \"x\""`, `HealthCmd=sh -c "test \"x\""` + "\n"},
 		{"Label", "", "Label=\n"},
+		{"HealthCmd", `sh -c a\b`, `HealthCmd=sh -c a\b` + "\n"},
 	} {
 		got := containerLines(t, func(u *writer.Unit) { u.Bare(c.key, c.value) })
 		if got != c.want {
@@ -83,7 +85,7 @@ func TestUnitBare(t *testing.T) {
 	}
 	for _, value := range []string{
 		"a\nb " + marker, "a\rb " + marker, marker + "\n[Service]", "a\tb " + marker, "a\x00b " + marker,
-		"a\x7fb " + marker, "$" + marker, "${" + marker + "}",
+		"a\x7fb " + marker, "$" + marker, "${" + marker + "}", marker + `\`, `\`, `a\\`,
 	} {
 		u := writer.NewUnit()
 		u.Section("Container")

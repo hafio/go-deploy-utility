@@ -580,7 +580,7 @@ Decided 2026-11-14:
 ### Scope
 
 - A digest function beside `ComposeDigest` for a quadlet unit. The unit is rendered without
-  the label line, hashed, and rendered again with it.
+  the label line, hashed, and rendered again with it. Built in R4 as `quadlet.File.Digest`.
 - `inspect` decodes `Config.Secrets` with each entry's ID (this module's CR-0005 fixes the
   decode), and `podman` gains a builder and parser for a stored secret's ID.
 - Whether the container is running is asked of the engine, and its label is read with

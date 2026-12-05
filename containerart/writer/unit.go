@@ -100,7 +100,9 @@ func (u *Unit) target(key string) (string, bool) {
 // character is refused, since the rest would be read as further keys, and so is a
 // value holding '$': quadlet copies [Container] values into the ExecStart it
 // generates, where systemd expands $NAME. A value that needs '$' is written with
-// Quoted. The value is not echoed.
+// Quoted. A value that ends in a backslash is refused too: systemd joins the next
+// line to it, which could swallow a line of the unit. A backslash inside a value is
+// left alone. The value is not echoed.
 func (u *Unit) Bare(key, value string) {
 	path, ok := u.target(key)
 	if !ok {
@@ -109,6 +111,10 @@ func (u *Unit) Bare(key, value string) {
 	if strings.ContainsFunc(value, func(r rune) bool { return unicode.IsControl(r) || r == '$' }) {
 		u.fail(path, "the value holds a line break, another control character or '$', which would start another key "+
 			"or be expanded by systemd; the value is not shown")
+		return
+	}
+	if strings.HasSuffix(value, `\`) {
+		u.fail(path, "the value ends in a backslash, which joins the next line to this one (the value is not shown)")
 		return
 	}
 	u.lines[u.cur] = append(u.lines[u.cur], key+"="+percent(value))

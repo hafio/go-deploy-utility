@@ -437,7 +437,9 @@ over both.
 Build status: the compose renderer of this section (`compose.File`, `File.Render`) shipped as
 R3b of [2026-11-28-plan-r3-spec-compose.md](2026-11-28-plan-r3-spec-compose.md); S1 and S2
 meet there on `shm_size` and `ulimits`, which are typed fields M writes and so sit on the
-compose deny list (D1).
+compose deny list (D1). The quadlet renderer (`quadlet.Unit`, `Unit.Render`, the unit digest) shipped
+as R4 of [2026-12-05-plan-r4-quadlet.md](2026-12-05-plan-r4-quadlet.md); D1 reaches the quadlet
+deny list there (`ShmSize` and `Ulimit`).
 
 - **S1 Extras.** A blacklist that denies everything known to be wrong or harmful, as far as
   possible: the full lists of the entry plus the additions in its answer, among them
@@ -586,6 +588,10 @@ compose deny list (D1).
   approved 2026-12-01 with the owner's answers D1 to D4 (label keys per sink: the qualified
   name on Kubernetes, clean text on compose and quadlet): `Spec` and its checks (R3a), then
   the compose renderer (R3b).
+- **Fourth build step**: [2026-12-05-plan-r4-quadlet.md](2026-12-05-plan-r4-quadlet.md),
+  approved 2026-12-05 with the owner's answers to its three open points (an empty `Network` writes
+  `bridge`; the quadlet target and name rules live in `workload`; the three key releases read
+  from podman's source): the quadlet renderer and the unit digest.
 - **E4 and the flatten of ruling 11** are reopened: the owner reviews the flattened layout,
   [../review/2026-11-17-env-layout.md](../review/2026-11-17-env-layout.md), before key
   placement is decided.

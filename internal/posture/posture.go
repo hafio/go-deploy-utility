@@ -56,6 +56,7 @@ const (
 	reasonFiles = "pulls in files or services"
 	reasonFlags = "carries any podman flag, including privilege"
 	reasonAuto  = "makes podman replace the image outside the tool and its redeploy question"
+	reasonName  = "renames the service quadlet generates, which the tool reads from the file it was given"
 	reasonKey   = "is not a plain key: it is empty or holds '=', whitespace or a control character"
 )
 
@@ -93,7 +94,11 @@ func composeEntries() []entry {
 }
 
 // quadletEntries is the S1 deny list for [Container] extras, in lower case since
-// quadlet keys are matched without regard to case.
+// quadlet keys are matched without regard to case. Group one is the keys M writes,
+// shmsize and ulimit among them (S2, D1: R4 made both typed Spec fields). servicename
+// is denied for its own reason: it renames the service quadlet generates, which a tool
+// reads from quadlet.File.Service. memory is on the list although M writes PodmanArgs
+// instead, so that an extra cannot add it beside that line.
 func quadletEntries() []entry {
 	var list []entry
 	for _, k := range []string{"podmanargs", "globalargs", "containersconfmodule"} {
@@ -103,7 +108,7 @@ func quadletEntries() []entry {
 		"addcapability", "adddevice", "sysctl", "securitylabeldisable", "securitylabeltype", "securitylabellevel",
 		"securitylabelfiletype", "securitylabelnested", "seccompprofile", "unmask", "userns", "uidmap", "gidmap",
 		"subuidmap", "subgidmap", "groupadd", "mount", "environmenthost", "rootfs", "annotation", "cgroupsmode",
-		"logdriver", "logopt", "healthlogdestination",
+		"logdriver", "logopt", "healthlogdestination", "remapusers", "remapuid", "remapgid", "remapuidsize",
 	} {
 		list = append(list, entry{k, reasonHost})
 	}
@@ -112,11 +117,12 @@ func quadletEntries() []entry {
 	}
 	for _, k := range []string{
 		"image", "pull", "containername", "hostname", "label", "user", "group", "nonewprivileges", "dropcapability",
-		"readonly", "network", "publishport", "environment", "secret", "volume", "timezone", "memory", "healthcmd",
-		"healthinterval", "healthtimeout", "healthretries", "healthstartperiod",
+		"readonly", "network", "publishport", "environment", "secret", "volume", "timezone", "memory", "shmsize",
+		"ulimit", "healthcmd", "healthinterval", "healthtimeout", "healthretries", "healthstartperiod",
 	} {
 		list = append(list, entry{k, reasonOwn})
 	}
+	list = append(list, entry{"servicename", reasonName})
 	return append(list, entry{"autoupdate", reasonAuto})
 }
 

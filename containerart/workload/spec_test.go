@@ -223,6 +223,13 @@ func TestSpecCheckDuplicates(t *testing.T) {
 			s.Configs = append(s.Configs, Config{Name: "app-config", Target: "/etc/app/two.yml", Content: "x"})
 		}, []string{"configs[1].name"}},
 		{"secret and config share a name", SinkCompose, func(s *Spec) { s.Configs[0].Name = "mq-password" }, nil},
+		{"secret and config share a name on kubernetes", SinkKubernetes, func(s *Spec) { s.Configs[0].Name = "mq-password" }, nil},
+		{"secret and config share a name on quadlet", SinkQuadlet, func(s *Spec) { s.Configs[0].Name = "mq-password" },
+			[]string{"configs[0].name"}},
+		{"second config shares the second secret's name on quadlet", SinkQuadlet, func(s *Spec) {
+			s.Secrets = append(s.Secrets, Secret{Name: "mq-user", Target: "/run/secrets/mq-user"})
+			s.Configs = append(s.Configs, Config{Name: "mq-user", Target: "/etc/app/user.yml", Content: "x"})
+		}, []string{"configs[1].name"}},
 		{"secret variable twice", SinkCompose, func(s *Spec) {
 			s.Secrets = append(s.Secrets, Secret{Name: "other", Target: "/run/secrets/two", EnvVar: "MQ_PASSWORD"})
 		}, []string{"secrets[1].envVar"}},

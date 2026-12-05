@@ -1,6 +1,10 @@
 # One container description and one writer (consolidation draft)
 
-Status 2026-12-05: R3b shipped `compose.File`, `compose.Setting`, `File.Render` and
+Status 2026-12-05: R4 shipped `quadlet.Unit`, `quadlet.Setting`, `quadlet.File`, `quadlet.FileMode`
+and `Unit.Render` (package `containerart/quadlet`), the quadlet target and name rules in
+`workload`, the trailing-backslash refusal in `writer.Unit.Bare`, the quadlet deny list edit for
+`shmsize` and `ulimit` (and `servicename`), the release rows for `ReadOnly`, `Tmpfs` and `Pull`,
+and six goldens; marked R4 below. R3b shipped `compose.File`, `compose.Setting`, `File.Render` and
 `ValidProject` (package `containerart/compose`), `writer.Interpolates`, the compose deny list
 edit for `shm_size` and `ulimits`, and six goldens; marked R3b below. Earlier status
 2026-11-27: this draft matches section 11 of the 2026-11-15 design note as of that
@@ -15,7 +19,7 @@ the checks (`ValidMemory` and `ValidRestart` for Kubernetes, `ValidKubeRestart`,
 `ValidPullPolicy`, `ValidServiceType`), marked R2. R3a (2026-12-01) shipped `Spec`, its value
 types and `Spec.Check(Sink)` with the cross-field checks, in `containerart/workload`, marked R3a;
 the rest is the plan for the quadlet and Kubernetes steps. Plans: 2026-11-27-plan-r2-writer.md,
-2026-11-28-plan-r3-spec-compose.md.
+2026-11-28-plan-r3-spec-compose.md, 2026-12-05-plan-r4-quadlet.md.
 
 Draft for item 3 of section 6 of docs/review/2026-11-15-surface-review.md. Read-only inputs:
 docs/design/2026-11-15-shared-deploy-api.md sections 8-11 (10 wins over 3-8; 11 wins over
@@ -362,6 +366,9 @@ type Unit struct {
 type File struct { Name, Service string; Content []byte; Digest string }
 func (u Unit) Render() (File, error)
 const FileMode os.FileMode = 0o600 // Q5
+// Shipped in R4 as written, with `type Setting struct{ Key, Value string }`: a quadlet extra is a
+// text line, not a tree. `Render` writes no file; `File.Name` is `NAME.container`, `File.Service`
+// is `NAME.service`, and `File.Digest` is the SHA-256 of `Content` with the digest label line left out.
 
 package kubernetes
 // Deployment takes the shared description plus what only Kubernetes has.
@@ -590,7 +597,7 @@ Quadlet and Kubernetes have neither.
 | A source | none today (A:dockergen writes none) |
 | B source | `net.Mode` bridge or host (B:render:1141-1142; :978-979) |
 | C | empty: `networks: - default` + top-level `default: driver: bridge`; word: `network_mode` |
-| Q | "" -> `Network=private`; word -> `Network=<word>` |
+| Q | "" -> `Network=bridge` (owner, 2026-12-05, 8.1); word -> `Network=<word>` |
 | K | refused when set; no network line |
 | Check | `ValidNetwork` |
 | Answer | gdu 6, ruling 13, C2 (absent `network.mode` is the deploy's own network: B stops filling in `bridge`; a written `bridge` is docker's shared bridge, and B's sample and docs say so), E4 (`network.mode` and `network.ports` in both tools) |
@@ -759,6 +766,13 @@ Per-key write forms (Q4, answered: the bare keys are exceptions to ruling 9):
 If `Label="k=v"` is not read like `Environment="k=v"` at podman 4.5 (Q4 fallback), `Label`
 goes bare under a no-space grammar; one switch in the writer.
 
+R4 shipped this table as written. Bytes decided at the build: the digest is the lower-case hex
+SHA-256 of the unit text rendered without the digest label line, the same for any label key, and
+the unit then carries it as the last label; `PodmanArgs` writes `--memory=` and then
+`--cpuset-cpus=` (quadlet has no cpuset key, and `Memory=` needs podman 5.5); `HealthStartPeriod`
+is written only above 0, as compose `start_period`; the target of a `Secret=` or `Volume=` line
+holds no whitespace, quote, backtick, backslash, `$` or `,` (6.1 and 6.2).
+
 Line order (Q3): sections `[Unit]`, `[Container]`, `[Service]`, `[Install]`, one blank line
 between them, none after the last; `[Service]` always written. Header comment (one line, Q10) first.
 `[Unit]`: Description, Wants, After. `[Container]`: Image, Pull, ContainerName,
@@ -811,13 +825,17 @@ character; the value is not shown`. Every problem is collected; nothing partial 
 All in `workload.CheckTargets` and `Spec.Check(Sink)`, run at load and again at render.
 
 1. Mount nesting (C5). A secret or config target must not equal or lie under a mount target,
-   and the reverse. Compose, quadlet and Kubernetes (volume mounts) all run it. A's stores
+   and the reverse. Compose, quadlet and Kubernetes (volume mounts) all run it. On quadlet (R4) a
+   mount, secret or config target also holds no whitespace, quote, backtick, backslash, `$` or `,`:
+   a comma would start another `Secret=` option and a trailing backslash would join the next line. A's stores
    tmpfs is an extra (P4), so A keeps its own check for the existing stores it binds inside.
 2. Duplicates. Targets across secrets, configs and mounts; environment names (and TZ
    against `Timezone`); label keys (including M's five and the digest key); secret names (on
    Kubernetes the Secret name and key together, since one Secret supplies several keys, P2);
    compose `Secret.EnvVar` values and the digest variable and every `Label.Var` (one
-   namespace, C6); Kubernetes volume names and container names; ulimit names.
+   namespace, C6); Kubernetes volume names and container names; ulimit names. On quadlet (R4) a
+   Config is a podman secret beside the Secrets, so a Secret and a Config may not share a name;
+   compose and Kubernetes keep two namespaces.
 3. Variable names (C6). `Secret.EnvVar`, `DigestLabel.EnvVar` and `Label.Var` refuse `PATH`,
    `HOME`, `IFS`, `SHELL`, `BASH_ENV` and any `LD_`, `DOCKER_` or `COMPOSE_` prefix.
 4. Ports under host or none (ruling 9): the renderer leaves them out; its doc says so; no
@@ -831,7 +849,9 @@ All in `workload.CheckTargets` and `Spec.Check(Sink)`, run at load and again at 
 8. Health: Kubernetes `Readiness` set together with `Health` is an error (one source).
 9. Extras deny lists (S1, with its 2026-11-17 additions), each naming the version it was
    checked against in a test (S1's line that B passes `shm_size` and `ulimits` as extras is
-   superseded by S2: D1 moved both into the keys M writes, shipped in R3b):
+   superseded by S2: D1 moved both into the keys M writes, shipped in R3b for compose and in R4 for
+   quadlet, where `shmsize` and `ulimit` joined the group; there is no cpu key to deny, since quadlet
+   has none and the cpuset rides `PodmanArgs`):
    - compose service: the keys M writes, keys that reach the host or another container
      (cap_add, devices, sysctls, pid, ipc, uts, userns_mode, cgroup, runtime, volumes_from,
      group_add, links ...), keys that pull in files or services (build, extends, env_file,
@@ -844,6 +864,9 @@ All in `workload.CheckTargets` and `Spec.Check(Sink)`, run at load and again at 
      EnvironmentFile, Pod, Rootfs), every key M writes (including the memory, cpu, shm,
      ulimit and health keys now), AutoUpdate, Annotation, CgroupsMode, LogDriver, LogOpt,
      HealthLogDestination. Case-insensitive; a key holding `=`, space or line break refused.
+     R4 checked the list against the podman 5.6 `quadlet.go` and added `ServiceName`, which
+     renames the generated service and would make `File.Service` wrong, and `RemapUsers`,
+     `RemapUid`, `RemapGid` and `RemapUidSize` to the privilege keys, beside `UserNS` and `UIDMap`.
    - Kubernetes pod: hostNetwork, hostPID, hostIPC, hostUsers, shareProcessNamespace,
      securityContext, volumes, ephemeralContainers, nodeName, runtimeClassName,
      priorityClassName, containers, initContainers, serviceAccountName, serviceAccount,
@@ -1109,7 +1132,8 @@ then the points the sources leave undecided, marked "open".
   `containerart/workload`).
 - D1 (owner, 2026-12-01, R3 plan open 1): `shm_size` and `ulimits` are typed fields M writes
   (S2 over S1). R3b moves both into the compose deny list's "keys M writes" group and changes
-  the two R2 test rows; quadlet `ShmSize` and `Ulimit` follow in the quadlet step.
+  the two R2 test rows; quadlet `ShmSize` and `Ulimit` followed in R4 (S1's line that they pass as
+  quadlet extras is superseded by D1).
 - D2 (owner, 2026-12-01, open 2): an input one sink reads (`Secret.EnvVar`, `Secret.Key`,
   `Secret.Volume`, `Config.Key`, `Identity.Version`, `DigestLabel.EnvVar`) is ignored on the
   other sinks, and its doc names the sink that reads it. A feature a sink cannot express stays
@@ -1127,6 +1151,15 @@ then the points the sources leave undecided, marked "open".
   config, the clean absolute targets, the bare network word and `ValidProject` returning a
   bool (open 7); open 1 is D1, the `shm_size` and `ulimits` deny list edit and its two
   test rows.
+
+- R4 (owner, 2026-12-05, plan 2026-12-05-plan-r4-quadlet.md, opens 1 to 3). (1) An empty
+  `Network` writes `Network=bridge` on quadlet, not `private` and not nothing: an artifact states its
+  posture and never inherits it; the R4 smoke row confirms `bridge` rootless and rootful on podman
+  4.5 and 4.7 before any tag. (2) The quadlet target rule and the Secret and Config name rule live
+  in `workload` (`Mount.Check`, `Secret.Check`, `Config.Check`, `Spec.Check`, quadlet branch
+  only), so a tool's load-time check refuses them. (3) The releases of three keys come from
+  podman's `pkg/systemd/quadlet/quadlet.go` at the release tags and are cited in
+  `quadletKeySince`: `ReadOnly` 4.4, `Tmpfs` 4.5, `Pull` 4.6.
 
 ### 8.2 Still open
 

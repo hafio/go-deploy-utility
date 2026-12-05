@@ -245,3 +245,32 @@ func TestCheckTargetsNoPathEchoed(t *testing.T) {
 		}
 	}
 }
+
+// TestQuadletTargets: a container path with whitespace, a quote, a backtick, a backslash,
+// '$' or ',' is refused on quadlet for a mount, a secret and a config, where the unit
+// line cannot carry it, and the path is not echoed. Compose and Kubernetes, where those
+// kinds exist, take every one of them.
+func TestQuadletTargets(t *testing.T) {
+	for _, c := range []struct{ name, tail string }{
+		{"space", " x"}, {"double quote", `"x`}, {"single quote", "'x"}, {"backtick", "`x"}, {"backslash", `\x`},
+		{"trailing backslash", `\`}, {"dollar", "$x"}, {"comma", ",type=mount,mode=0777"},
+	} {
+		target := "/app/" + marker + c.tail
+		mount := Mount{Source: "/opt/libs", Target: target}
+		secret := Secret{Name: "mq-password", Target: target, EnvVar: "MQ_PASSWORD", Key: "password", Volume: "secrets"}
+		config := Config{Name: "app-config", Target: target, Key: "app.yml", Content: "x"}
+		wantField(t, c.name+" mount", mount.Check(SinkQuadlet), "mount.target")
+		wantField(t, c.name+" secret", secret.Check(SinkQuadlet), "secret.target")
+		wantField(t, c.name+" config", config.Check(SinkQuadlet), "config.target")
+		wantField(t, c.name+" mount on compose", mount.Check(SinkCompose), "")
+		for _, sink := range []Sink{SinkCompose, SinkKubernetes} {
+			wantField(t, c.name+" secret on "+sink.String(), secret.Check(sink), "")
+			wantField(t, c.name+" config on "+sink.String(), config.Check(sink), "")
+		}
+	}
+	for _, target := range []string{"/app/a-b_c.d", "/app/100%", "/app/a@b"} {
+		wantField(t, "mount "+target, Mount{Source: "/opt/libs", Target: target}.Check(SinkQuadlet), "")
+		wantField(t, "secret "+target, Secret{Name: "mq-password", Target: target}.Check(SinkQuadlet), "")
+		wantField(t, "config "+target, Config{Name: "app-config", Target: target, Content: "x"}.Check(SinkQuadlet), "")
+	}
+}

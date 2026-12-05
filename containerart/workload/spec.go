@@ -95,8 +95,8 @@ type Spec struct {
 	// all the same.
 	Ports []Port
 
-	// Network is checked by ValidNetwork. Empty is the deploy's own network.
-	// Kubernetes refuses it.
+	// Network is checked by ValidNetwork. Empty is the deploy's own network on compose
+	// and Network=bridge on quadlet. Kubernetes refuses it.
 	Network string
 
 	// Memory is checked by ValidMemory. Empty writes nothing.
@@ -156,8 +156,9 @@ func index(list string, i int) string { return list + "[" + strconv.Itoa(i) + "]
 //
 // The order is: identity, name, image, pull policy, host name, restart, root and time
 // zone; the environment; ports; network, memory, CPU list, shared memory and ulimits;
-// secrets, configs and mounts, then their targets; the health probe, labels and digest,
-// then label keys and, on compose, variable names.
+// secrets, configs and mounts, then their targets and, on quadlet, a Secret and a Config
+// of one name; the health probe, labels and digest, then label keys and, on compose,
+// variable names.
 func (s Spec) Check(sink Sink) error {
 	if f := checkSink("sink", sink); f != nil {
 		return f
@@ -268,6 +269,17 @@ func (s Spec) Check(sink Sink) error {
 	}
 	for _, f := range targetProblems(s.Secrets, s.Configs, s.Mounts) {
 		add(f)
+	}
+	// On quadlet a Config is a podman secret beside the Secrets, in one store, so a
+	// shared name would be one secret with two payloads. Compose and Kubernetes keep
+	// two namespaces.
+	if sink == SinkQuadlet {
+		for i, c := range s.Configs {
+			if j := slices.Index(secretNames, c.Name); j >= 0 {
+				add(failf(index("configs", i)+".name", "has the same name as %s: on quadlet both are podman secrets in "+
+					"one store, so give each its own name (the name is not shown)", index("secrets", j)))
+			}
+		}
 	}
 
 	if s.Health != nil {

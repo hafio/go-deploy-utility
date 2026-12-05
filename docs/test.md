@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-50 test files, 454 test functions. Two are not tests, and both are os/exec
+54 test files, 485 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -45,9 +45,9 @@ helper-process shims that the tests re-execute as a child:
 | runner | 2 | 62 |
 | runner/runnertest | 1 | 11 |
 | containerart/compose | 4 | 30 |
-| containerart/quadlet | 1 | 7 |
+| containerart/quadlet | 5 | 37 |
 | containerart/artifacttest | 1 | 12 |
-| containerart/workload | 12 | 64 |
+| containerart/workload | 12 | 65 |
 | containerart/writer | 6 | 32 |
 | podman | 1 | 14 |
 | systemd | 1 | 6 |
@@ -60,7 +60,7 @@ helper-process shims that the tests re-execute as a child:
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
 | internal/posture | 1 | 9 |
-| **Total** | **50** | **454** |
+| **Total** | **54** | **485** |
 
 The confirm tests always inject `Options.IsTerminal`. Under `go test` the real
 stdin is `/dev/null`, which counts as a character device, so the default
@@ -384,7 +384,11 @@ An external test package (`compose_test`), as `file_test.go`.
 | `TestExtrasRefuseInterpolation` | An `Interp` bare and nested in a map, list and flow list is refused; text holding `${...}` is written with `$` doubled | new (R3b) |
 | `TestExtrasEmptyAndBadNodes` | An empty map, list or flow list, a nil value, invalid UTF-8 and a list in a list are refused by the writer, with nothing partial beside a good extra | new (R3b) |
 
-### containerart/quadlet, quadlet_test.go
+### containerart/quadlet
+
+#### quadlet_test.go
+
+An internal test package, for the shipped helpers.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -396,6 +400,61 @@ An external test package (`compose_test`), as `file_test.go`.
 | `TestSecretLine` | The mount line, with `%` doubled in the name and the target | new |
 | `TestPostureBytes` | The two lines both tools write today | new |
 
+#### fixtures_test.go, testdata
+
+No test of its own. `fixtures_test.go` holds the six `quadlet.Unit` fixtures (`fixtureAFull`, `fixtureAMinimal`, `fixtureBPrimary`, `fixtureBHost`, `fixtureEdges`, `fixtureLeanRootful`), each with the podman release its keys are held to, the marker `hunter2` and the golden reader. The six goldens in `testdata/` (`a_full`, `a_minimal`, `b_primary`, `b_host`, `edges`, `lean_rootful`) are written by hand from the plan's tables and reviewed in the diff; there is no update switch. The digest line of `a_full`, `a_minimal` and `b_primary` was computed once with `sha256sum` over the file with that line removed, and `TestDigestOfGolden` recomputes it. They are shaped like the units of A (`solmq-conn-util`) and B (`solace-util`), with no import of either tool.
+
+#### unit_test.go
+
+An external test package (`quadlet_test`), so it can import `artifacttest`. Each refusal row is built around the marker `hunter2` and asserts the message holds neither it nor the whole input (S8), except for echoed names and fixed-list words.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestRenderGolden` | The six fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR; `File.Name` and `File.Service` | new (R4); goldens shaped like A `internal/podmangen` and B `internal/render` units |
+| `TestRenderArtifactChecks` | Each golden passes `CheckQuadletPosture`, `CheckSecretTargets`, `CheckQuadletKeys` at its floor, `CheckAbsent` over `Widening()` and over `HostNetwork()` (`b_host` asserts its one `Network=host` line instead), and holds `posture.QuadletLines` exactly once in `[Container]` | new (R4) |
+| `TestRenderLineOrder` | With every field set the `[Container]` keys come in the 18 positions of the plan, `[Unit]` and `[Service]` and `[Install]` keys in order, sections in order, labels as identity, tool, digest | new (R4) |
+| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value removes exactly its keys; an empty `Restart` writes `always` and an empty `Network` writes `bridge` | new (R4) |
+| `TestRenderNetwork` | Empty writes `bridge`, each of the six words is written as it is; `host` and `none` drop the ports with no error; an unknown word is refused | new (R4) |
+| `TestRenderPostureAndReadOnly` | The posture lines, then `ReadOnly=true` for `RootReadOnly`; `RootWritable` writes no `ReadOnly`; `RootUnset` is a `*workload.FieldError` at `root` | new (R4) |
+| `TestRenderResources` | `PodmanArgs` memory then cpuset, each alone, then `ShmSize`; no `Memory=` key in any output or golden; a bad memory and a bad CPU list refused | new (R4); B `podman_quadlet_primary.golden` |
+| `TestRenderUlimits` | One value when soft equals hard, `-1` as `-1` in `Ulimit=` and `infinity` in `Limit*=`, `soft:hard`, `1024:-1` and `1024:infinity`; the 13 accepted names against an explicit `Limit*` list; given order; `nice`, `rtprio` and `rttime` refused | new (R4) |
+| `TestRenderMountOptions` | `:ro`, `:ro,Z`, `:ro,z`, `:Z`, `:z` and no suffix; `%` doubled in the source | new (R4) |
+| `TestRenderSecretsAndConfigs` | Secrets then configs in order, `%` doubled in the target, no `mode=`, the config content in neither the unit nor an error, a shared Secret and Config name and a target with a comma refused | new (R4) |
+| `TestRenderHealth` | Argv joined by one space, `<n>s` times, start period only above 0, `%` doubled, a token with whitespace or a shell character refused at `health.test[N]` and not echoed | new (R4) |
+| `TestRenderEnvironmentAndLabels` | `TZ` first; each assignment quoted whole with `\`, `"`, `%` and `$` escaped; three labels when `Solution` and `DevelopedBy` are empty; `Label.Var` refused on quadlet | new (R4) |
+| `TestRenderHeaderAndSections` | The header names `Identity.Tool`, has no version and no blank line before `[Unit]`; `Rootful` false and true; `[Service]` written with no limits | new (R4) |
+| `TestRenderDescription` | Empty, a line break and another control character are a `*workload.FieldError` at `description`; `$` and a trailing backslash a `*writer.Error`; `%` doubled | new (R4) |
+| `TestRenderCollectsEveryProblem` | A bad image, description, denied extra and writer-refused extra come back as four lines of one joined error with the zero `File`; `errors.As` reaches both error types | new (R4) |
+| `TestRenderErrorPrefix` | `quadlet: unit "NAME": ...` for a good name, `quadlet: unit: ...` for a bad one, the name not shown | new (R4) |
+| `TestRenderRefusesNeverEchoesFreeText` | The marker in an environment value, config text, label value, image part, pull policy, health token, description, an extra's value and an extra's key is refused and absent from every message | new (R4) |
+| `TestFileMode` | `quadlet.FileMode` is `0o600` | new (R4) |
+
+#### extras_test.go
+
+An external test package (`quadlet_test`), as `unit_test.go`.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestExtrasPosition` | Extras are the last `[Container]` lines, after the `Health*` keys, in the order given | new (R4) |
+| `TestExtrasTmpfsAndRepeats` | `Tmpfs=` passes; a repeated key is written each time in order with another key between; `%` doubled | new (R4) |
+| `TestExtrasDenied` | Every key of `posture.QuadletExtraKeys()` refused with its group sentence and echoed, in lower, upper and mixed case, `ShmSize`, `Ulimit` and `ServiceName` included; a Spec field and an extra of one name are one clear error | new (R4) |
+| `TestExtrasAllowed` | `Tmpfs`, `Exec`, `Entrypoint` and `Notify` pass and are written | new (R4) |
+| `TestExtrasKeyGrammar` | An empty key and a key with `=`, whitespace (a no-break space included) or a control character are refused and the key is not shown | new (R4) |
+| `TestExtrasValueGrammar` | Whitespace, a quote, a backslash or `$` refused with the key named and the value not; a line break cannot start another key or section; `%` doubled | new (R4) |
+
+#### digest_test.go
+
+An external test package (`quadlet_test`).
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestDigestIsHashOfUnitWithoutDigestLine` | Removing the one digest `Label` line from `Content` and hashing the rest gives `File.Digest`, 64 lower-case hex characters, and the line holds it | new (R4) |
+| `TestDigestWithoutKey` | No key, no digest line, and `Digest` is the hash of `Content` | new (R4) |
+| `TestDigestIndependentOfKeyAndEnvVar` | Two keys, and `DigestLabel.EnvVar` set and empty, give one `Digest`; the digest line is the last label and the only line that differs | new (R4) |
+| `TestDigestMovesWithEveryInput` | The image tag, an environment value, a secret name, a mount, a label value, an extra, the description and `Rootful` each change `Digest`; the same unit twice gives the same bytes | new (R4) |
+| `TestDigestDeterministic` | 20 renders give one byte string, and a changed `TZ` between two renders changes nothing | new (R4) |
+| `TestDigestOfGolden` | For `a_full`, `a_minimal` and `b_primary` the digest line in the file equals the hash of the file without that line | new (R4) |
+
 ### containerart/artifacttest, artifacttest_test.go
 
 | Test | What it covers | Source |
@@ -406,7 +465,7 @@ An external test package (`compose_test`), as `file_test.go`.
 | `TestCheckAbsent` | Spacing, quoting and case variants and the podman flags a `PodmanArgs=` line can carry are caught, every token found is named once, and an empty token is refused | new |
 | `TestCheckComposePosture` | Missing, doubled (counted by the first line, so adjacent copies are caught), deeper-indented, incomplete and the deprecated `:` spelling fail; the whole block must appear exactly once, which is stricter than B's `Contains` check on `security_opt` | new |
 | `TestCheckQuadletPosture` | A line in `[Service]`, after `[Install]` when there is no `[Service]`, doubled or missing fails | new |
-| `TestCheckQuadletKeys` | Each tool's shape passes at its own floor; a newer key, an unknown key and a line with no `=` fail; comments, blank lines and other sections are not read | new; the release table is B's `quadletKeysByRelease` (`internal/render/render_test.go`) plus `Label` |
+| `TestCheckQuadletKeys` | Each tool's shape passes at its own floor; a newer key, an unknown key and a line with no `=` fail; `ReadOnly`, `Tmpfs` and `Pull` pass at 4.4, 4.5 and 4.6 and fail one release below; comments, blank lines and other sections are not read | new; changed (R4); the release table is B's `quadletKeysByRelease` (`internal/render/render_test.go`) plus `Label`, and `ReadOnly`, `Tmpfs` and `Pull` read from podman's source |
 | `TestCheckQuadletKeysBadFloor` | A floor that is not MAJOR.MINOR is an error | new |
 | `TestCheckSecretTargetsCompose` | Relative, missing and short-syntax targets fail; a quoted absolute target passes; a content block is not read; a flow list, items at the key's own indent and a block with no item fail rather than pass unread; CRLF is read | new |
 | `TestCheckSecretTargetsQuadlet` | No `target=`, a bare name and a relative target fail, with LF or CRLF endings | new |
@@ -528,6 +587,7 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | `TestConfigCheck` | Name and target as for a secret, empty content refused, each `CheckInlineText` character refused with the offset only, `Key` on Kubernetes alone | new (R3a) |
 | `TestCheckTargets` | Equal targets across the three lists, a secret or config under a mount, a mount under a secret or config, the root mount, a mount inside a mount allowed, `/data` against `/database`, every problem collected and each error naming both fields by index | new (R3a) |
 | `TestCheckTargetsNoPathEchoed` | No error holds a path | new (R3a) |
+| `TestQuadletTargets` | A container path with whitespace, a quote, a backtick, a backslash (also trailing), `$` or `,` is refused on quadlet for a mount, a secret and a config at its `.target` field with the path not echoed, and taken on compose and Kubernetes; plain paths, `%` and `@` pass | new (R4) |
 
 #### spec_test.go
 
@@ -536,7 +596,7 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | `TestSpecCheckValid` | The fixture passes on compose, quadlet and Kubernetes | new (R3a) |
 | `TestSpecCheckRequired` | An empty identity, name, image, an unset or out-of-range root, each refused on every sink; both root values pass | new (R3a) |
 | `TestSpecCheckField` | One row per field and sink, each changing one field of the fixture and naming the one field refused: the Kubernetes refusals of host name, CPU list, shared memory, ulimits, mounts, network, `Var` and digest, the sink-specific words, and a label key that passes compose and quadlet and is refused on Kubernetes | new (R3a) |
-| `TestSpecCheckDuplicates` | Environment names, `TZ` against `Timezone`, ulimit names, label keys against the digest key and the reserved identity keys, secret and config names (on Kubernetes one Secret with two keys passes and one key twice is refused), and the compose variable namespace | new (R3a) |
+| `TestSpecCheckDuplicates` | Environment names, `TZ` against `Timezone`, ulimit names, label keys against the digest key and the reserved identity keys, secret and config names (on Kubernetes one Secret with two keys passes and one key twice is refused), a Secret and a Config of one name (refused on quadlet at `configs[N].name` naming the secret by index, accepted on compose and Kubernetes), and the compose variable namespace | new (R3a); changed (R4) |
 | `TestSpecCheckCollectsEveryProblem` | Several bad fields give one `errors.Join` in order, `errors.As` reaches a `*FieldError`, and no message holds the marker | new (R3a) |
 | `TestSpecCheckNoTypedNil` | A good spec returns a nil error interface on every sink | new (R3a) |
 | `TestSpecCheckInvalidSink` | A zero, unknown or negative sink is one error and nothing else is checked | new (R3a) |
@@ -607,7 +667,7 @@ environment or file system.
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestUnitQuoted` | `Quoted` writes the bytes of `quadlet.Environment` and `quadlet.Escape`; a newline cannot add a key | `quadlet_test.go` `TestSystemdEnvEscapes`, `TestEscapeWritesControlsAsCEscapes`, `TestEnvironmentIsAlwaysQuoted` (inline copies) |
-| `TestUnitBare` | `%` doubled, quotes and backslashes kept; a line break, another control character, `$` and a bad key refused | new |
+| `TestUnitBare` | `%` doubled, quotes and backslashes kept (a mid-value backslash passes); a line break, another control character, `$`, a trailing backslash and a bad key refused | new; changed (R4) |
 | `TestUnitExtra` | Whitespace, a quote, a backslash or `$` refused with the key named and the value not; a bad key refused and not named | new |
 | `TestUnitSections` | Section order whatever the call order, one blank line, none after the last, `[Service]` always, the header comment first and replaceable | new |
 | `TestUnitCollectsEveryProblem` | Six problems come back joined with no output and no value | new |
@@ -798,8 +858,8 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 | `TestQuadletLinesMatchRenderer` | The posture text is the two lines both tools write, and `quadlet.Posture` is that text | `quadlet_test.go` `TestPostureBytes` (inline copy) |
 | `TestComposeExtraDenied` | Every listed compose key is denied with the sentence of its group, and the exported list holds exactly those keys; `shm_size` and `ulimits` joined the "keys M writes" group in R3b | new; changed (R3b) |
 | `TestComposeExtraAllowed` | A's `entrypoint`, `command` and `tmpfs` (P4) and other keys not on the list pass; the match is exact and lower case; `shm_size` and `ulimits` left this test in R3b | new; changed (R3b) |
-| `TestQuadletExtraDenied` | Every listed quadlet key is denied with the sentence of its group; `ShmSize`, `Ulimit` and `Tmpfs` pass | new |
-| `TestQuadletExtraCase` | Quadlet keys are matched without regard to case | new |
+| `TestQuadletExtraDenied` | Every listed quadlet key is denied with the sentence of its group, `shmsize` and `ulimit` in the "keys M writes" group and `servicename` in its own, `remapusers`, `remapuid`, `remapgid` and `remapuidsize` in the host group; `Tmpfs`, `Exec`, `Entrypoint` and `Notify` pass | new; changed (R4) |
+| `TestQuadletExtraCase` | Quadlet keys are matched without regard to case, `ShmSize`, `ULIMIT` and `ServiceName` included | new; changed (R4) |
 | `TestQuadletExtraKeyGrammar` | A key with `=`, a space, a line break or a control character, or empty, is denied with its own reason and not echoed | new |
 | `TestExtraListsAreFresh` | An edit to a returned list does not change the next call or a lookup | new |
 | `TestCheckedAgainstNamesVersions` | Each list names the engine release it was written against | new |
