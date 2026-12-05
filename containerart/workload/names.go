@@ -24,6 +24,21 @@ func ValidDNSLabel(s string) bool {
 	return true
 }
 
+// ValidDNSSubdomain reports whether s is a DNS-1123 subdomain: lower-case DNS labels
+// (ValidDNSLabel) joined by '.', at most 253 characters in all. It is the grammar of
+// the name of most Kubernetes objects, and of a Secret or config name on Kubernetes.
+func ValidDNSSubdomain(s string) bool {
+	if s == "" || len(s) > 253 {
+		return false
+	}
+	for _, part := range strings.Split(s, ".") {
+		if !ValidDNSLabel(part) {
+			return false
+		}
+	}
+	return true
+}
+
 // CheckName checks the name of a container a tool creates: a DNS label of at most
 // 63 characters. The error does not echo the name, since a refused one may not be
 // one.

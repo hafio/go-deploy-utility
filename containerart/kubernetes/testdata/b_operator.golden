@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pubsubplus-operator-system
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: "regcred"
+  namespace: "pubsubplus-operator-system"
+type: kubernetes.io/dockerconfigjson
+data:
+  ".dockerconfigjson": "eyJhdXRocyI6eyJyZWdpc3RyeS5leGFtcGxlLmNvbSI6eyJ1c2VybmFtZSI6InJlcG8tdXNlciIsInBhc3N3b3JkIjoiQ0hBTkdFLU1FLXJlZ2lzdHJ5IiwiYXV0aCI6ImNtVndieTExYzJWeU9rTklRVTVIUlMxTlJTMXlaV2RwYzNSeWVRPT0ifX19"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pubsubplus-operator-controller-manager
+  namespace: pubsubplus-operator-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pubsubplus-operator-controller-manager
+  namespace: pubsubplus-operator-system
+spec:
+  replicas: 1

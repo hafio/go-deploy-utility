@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-54 test files, 485 test functions. Two are not tests, and both are os/exec
+64 test files, 527 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -46,8 +46,9 @@ helper-process shims that the tests re-execute as a child:
 | runner/runnertest | 1 | 11 |
 | containerart/compose | 4 | 30 |
 | containerart/quadlet | 5 | 37 |
-| containerart/artifacttest | 1 | 12 |
-| containerart/workload | 12 | 65 |
+| containerart/artifacttest | 1 | 14 |
+| containerart/kubernetes | 9 | 36 |
+| containerart/workload | 12 | 67 |
 | containerart/writer | 6 | 32 |
 | podman | 1 | 14 |
 | systemd | 1 | 6 |
@@ -60,7 +61,8 @@ helper-process shims that the tests re-execute as a child:
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
 | internal/posture | 1 | 9 |
-| **Total** | **54** | **485** |
+| internal/libver | 1 | 2 |
+| **Total** | **64** | **527** |
 
 The confirm tests always inject `Options.IsTerminal`. Under `go test` the real
 stdin is `/dev/null`, which counts as a character device, so the default
@@ -469,8 +471,97 @@ An external test package (`quadlet_test`).
 | `TestCheckQuadletKeysBadFloor` | A floor that is not MAJOR.MINOR is an error | new |
 | `TestCheckSecretTargetsCompose` | Relative, missing and short-syntax targets fail; a quoted absolute target passes; a content block is not read; a flow list, items at the key's own indent and a block with no item fail rather than pass unread; CRLF is read | new |
 | `TestCheckSecretTargetsQuadlet` | No `target=`, a bare name and a relative target fail, with LF or CRLF endings | new |
+| `TestCheckKubernetesOwnership` | The five labels in `Identity.Labels` order and the lib annotation (then version when set) are required on every document; a missing, extra, reordered or wrong label or annotation, an empty stream and an unmatched `Kind/name` exemption fail; an exempt document must carry none | new (R5a) |
+| `TestCheckKubernetesOwnershipReadsMetadataOnly` | Label-like and annotation-like text in a block scalar or deeper in a spec is not read as metadata | new (R5a) |
 | `TestAssertReportsWithTheName` | Each Assert fails once, naming and showing the artifact | new |
 | `TestAssertPassesQuietly` | The clean shapes report nothing | new |
+
+### containerart/kubernetes
+
+External test package (`kubernetes_test`). Every refused value is built around
+the marker `hunter2`. The goldens are hand-written and assume an unstamped
+`internal/libver`, so the lib annotation reads `go-deploy-devel`.
+
+#### fixtures_test.go, testdata
+
+Shared fixtures and helpers, no tests. Goldens: `a_secrets`, `a_storage`,
+`b_secrets`, `b_operator`, `b_custom` and `refs`, each `.golden`.
+
+#### manifest_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestRenderGolden` | Each manifest matches its golden byte for byte | new (R5a) |
+| `TestRenderOrderAndJoin` | Documents come out in the order given, joined by `---`, with one final newline | new (R5a) |
+| `TestRenderCollectsEveryProblem` | Problems in several documents are all reported and nothing is rendered | new (R5a) |
+| `TestRenderErrorPrefix` | Each message starts `kubernetes: KIND "NAME": ` | new (R5a) |
+| `TestRenderDuplicates` | The same kind, namespace and name twice is refused, Raw and Custom included | new (R5a) |
+| `TestRenderRefusesNeverEchoesFreeText` | An empty manifest, a bad owner and a nil document are refused, and the marker is never shown | new (R5a) |
+
+#### meta_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestMetaOrder` | name, namespace, labels, annotations in that order | new (R5a) |
+| `TestOwnershipLabels` | The five labels, then the lib and version annotations, then the tool's own | new (R5a) |
+| `TestAnnotations` | Label-key grammar, a repeated key, a bad value and a reserved prefix refused | new (R5a) |
+| `TestUnownedWritesNothing` | An unowned document carries no labels or annotations | new (R5a) |
+| `TestNameRules` | Subdomain, label, service and vendor name rules, and cluster against namespaced scope | new (R5a) |
+
+#### secret_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestSecretDataOnly` | Data only, keys sorted and quoted, values base64 | new (R5a) |
+| `TestSecretRefusals` | An empty name, a bad data key and an oversize value refused | new (R5a) |
+| `TestTLSSecret` | Type `kubernetes.io/tls`, `tls.crt` and `tls.key` | new (R5a) |
+| `TestRegistrySecret` | The dockerconfigjson payload, a named registry, `Unowned`, and a username with a colon refused | new (R5a) |
+| `TestDockerHubKey` | The Docker Hub registry key | new (R5a) |
+
+#### objects_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestNamespace` | Name only, owned labels and annotations | new (R5a) |
+| `TestConfigMap` | Block scalars `|`, `|-` and `|2`, sorted keys, no configs refused | new (R5a) |
+| `TestPersistentVolume` | Cluster scope, Retain, NFS and its refusals | new (R5a) |
+| `TestPersistentVolumeClaim` | `storageClassName: ""`, volume name, access modes, quantity | new (R5a) |
+| `TestService` | Type words, selector, ports, and no name line when none is set | new (R5a) |
+
+#### custom_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestCustomBody` | A custom resource's spec written under `spec`, keys quoted where needed | new (R5a) |
+| `TestCustomRefusesTypedKinds` | The typed kinds, CustomResourceDefinition, ClusterRole and ClusterRoleBinding refused | new (R5a) |
+| `TestCustomGrammar` | apiVersion and kind grammar | new (R5a) |
+| `TestRawText` | A Raw document must start at its own kind and name | new (R5a) |
+| `TestRawInRender` | Raw carries no owner and is joined like the rest | new (R5a) |
+
+#### refs_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestRefsReverseOrder` | Removal order is the reverse of install | new (R5a) |
+| `TestRefsNameOnly` | Name and namespace only, nothing else is checked | new (R5a) |
+| `TestRefsLeavesOutNamespace` | A Namespace, typed or Raw, is left out | new (R5a) |
+| `TestRefsLeavesOutCRD` | A Raw CustomResourceDefinition is left out | new (R5a) |
+| `TestRefsAcceptsEmptySecret` | A Secret with no data is accepted | new (R5a) |
+| `TestRefsClusterWide` | A PersistentVolume has no namespace | new (R5a) |
+| `TestRefsRefusals` | A manifest with nothing left to remove is refused | new (R5a) |
+
+#### objects_list_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestObjects` | Kind, name, namespace, cluster-wide flag and size per document | new (R5a) |
+| `TestObjectLimit` | `ObjectLimit` against a document at and above it | new (R5a) |
+
+#### golden_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestGoldenArtifactChecks` | Every golden passes `artifacttest.CheckKubernetesOwnership` with its unowned exemptions | new (R5a) |
 
 ### containerart/workload
 
@@ -537,6 +628,7 @@ number is echoed on purpose and the tests pin that.
 | `TestValidHostName` | RFC 1123 at the 63 and 253 character limits, underscores and bad labels refused | new |
 | `TestValidTimezone` | IANA names, 14 and 15 character parts, POSIX rule strings refused | new |
 | `TestCheckComposeVar` | The six names and three prefixes refused in any case and named; an invalid name is not echoed | new |
+| `TestValidDNSSubdomain` | Dot-joined DNS labels up to 253 characters; an empty label, a leading or trailing dot, an upper-case letter, an underscore and 254 characters refused | new (R5a) |
 | `TestCheckMountSource` | Absolute paths per sink, `C:\x` accepted and `C:\x:y` refused on compose, quadlet's grammar, Kubernetes refused | new |
 
 #### health_test.go
@@ -587,6 +679,7 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | `TestConfigCheck` | Name and target as for a secret, empty content refused, each `CheckInlineText` character refused with the offset only, `Key` on Kubernetes alone | new (R3a) |
 | `TestCheckTargets` | Equal targets across the three lists, a secret or config under a mount, a mount under a secret or config, the root mount, a mount inside a mount allowed, `/data` against `/database`, every problem collected and each error naming both fields by index | new (R3a) |
 | `TestCheckTargetsNoPathEchoed` | No error holds a path | new (R3a) |
+| `TestValidDataKey` | The Secret and ConfigMap data key grammar, exported in R5a; `.`, `..`, a slash, a space and 254 characters refused | new (R5a) |
 | `TestQuadletTargets` | A container path with whitespace, a quote, a backtick, a backslash (also trailing), `$` or `,` is refused on quadlet for a mount, a secret and a config at its `.target` field with the path not echoed, and taken on compose and Kubernetes; plain paths, `%` and `@` pass | new (R4) |
 
 #### spec_test.go
@@ -864,9 +957,16 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 | `TestExtraListsAreFresh` | An edit to a returned list does not change the next call or a lookup | new |
 | `TestCheckedAgainstNamesVersions` | Each list names the engine release it was written against | new |
 
+### internal/libver, libver_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestUnstampedIsDevel` | An unstamped build annotates `go-deploy-devel` | new (R5a) |
+| `TestStampedValue` | A stamped value is prefixed `go-deploy-` | new (R5a) |
+
 ## Coverage
 
-The last recorded total is 99.8%, from R3b (2026-12-05; R3a was 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.8%, from R4 (2026-12-05; R3b was 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows (`watch/vt_windows.go`) is outside it.

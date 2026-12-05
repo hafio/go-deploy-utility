@@ -6,7 +6,7 @@ no image, no binaries; consumers fetch the tag.
 
 ## Conventions
 
-- Shared code imports no tool type or config, has no globals, registers no flags
+- Shared code imports no tool type or config, has no globals (one exception: the linker-stamped `internal/libver`), registers no flags
   and never calls `os.Exit`. Builders and parsers return `runner.Cmd` values or
   data and never execute. Full rules: docs/developer.md "Rules for shared code".
 - Common artifacts and operations live in the module; customisation and

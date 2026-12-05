@@ -3,11 +3,14 @@ package artifacttest
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/containerart/compose"
 	"github.com/hafio/go-deploy-utility/containerart/quadlet"
+	"github.com/hafio/go-deploy-utility/containerart/workload"
+	"github.com/hafio/go-deploy-utility/internal/libver"
 	"github.com/hafio/go-deploy-utility/internal/posture"
 )
 
@@ -392,6 +395,110 @@ func TestCheckSecretTargetsQuadlet(t *testing.T) {
 	}
 }
 
+// ownerID is the identity the Kubernetes ownership rows stamp: all five labels and a
+// version.
+func ownerID() workload.Identity {
+	return workload.Identity{
+		Tool: "solmq-conn-util", Instance: "primary", Solution: "messaging", DevelopedBy: "professional-services",
+		Version: "1.2.3",
+	}
+}
+
+// ownedDoc is one document as Manifest.Render writes an owned one for id, with the
+// labels and annotations lines a row may change.
+func ownedDoc(kind, name string, labels, annotations []string) string {
+	text := "apiVersion: v1\nkind: " + kind + "\nmetadata:\n  name: " + strconv.Quote(name) + "\n  namespace: \"ns\"\n"
+	text += "  labels:\n"
+	for _, l := range labels {
+		text += "    " + l + "\n"
+	}
+	text += "  annotations:\n"
+	for _, a := range annotations {
+		text += "    " + a + "\n"
+	}
+	return text + "type: Opaque\ndata:\n  \"k\": \"dg==\"\n"
+}
+
+// ownerLines are the label and annotation lines of an owned document for ownerID.
+func ownerLines() (labels, annotations []string) {
+	labels = []string{
+		`"app.kubernetes.io/managed-by": "solmq-conn-util"`,
+		`"services.solace.com/product": "solmq-conn-util"`,
+		`"services.solace.com/solution": "messaging"`,
+		`"services.solace.com/developed-by": "professional-services"`,
+		`"deploy.solace.com/instance": "primary"`,
+	}
+	annotations = []string{
+		`"deploy.solace.com/lib": "` + libver.Annotation() + `"`,
+		`"deploy.solace.com/version": "1.2.3"`,
+		`"solace-util.sha256": "abc"`,
+	}
+	return labels, annotations
+}
+
+// TestCheckKubernetesOwnership: an owned document needs the five labels in Identity.Labels
+// order and the lib annotation first, then the version; a named exemption needs none and
+// must exist; a stream of one document, of several, and of none are read.
+func TestCheckKubernetesOwnership(t *testing.T) {
+	labels, anns := ownerLines()
+	owned := ownedDoc("Secret", "creds", labels, anns)
+	bare := "apiVersion: v1\nkind: Secret\nmetadata:\n  name: regcred\n  namespace: op\ntype: Opaque\n"
+	raw := "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: 'op'\n"
+	swapped := []string{labels[1], labels[0], labels[2], labels[3], labels[4]}
+	three := workload.Identity{Tool: "solmq-conn-util", Instance: "primary"}
+	threeDoc := ownedDoc("Secret", "creds", []string{labels[0], labels[1], labels[4]}, anns[:1])
+
+	for _, c := range []struct {
+		name    string
+		stream  string
+		id      workload.Identity
+		unowned []string
+		want    string
+	}{
+		{"one owned document", owned, ownerID(), nil, ""},
+		{"owned documents joined", owned + "---\n" + ownedDoc("ConfigMap", "cfg", labels, anns), ownerID(), nil, ""},
+		{"three labels and no version", threeDoc, three, nil, ""},
+		{"named exemptions with none", owned + "---\n" + bare + "---\n" + raw, ownerID(),
+			[]string{"Secret/regcred", "Namespace/op"}, ""},
+		{"CRLF is read as LF", strings.ReplaceAll(owned, "\n", "\r\n"), ownerID(), nil, ""},
+		{"missing label", ownedDoc("Secret", "creds", labels[1:], anns), ownerID(), nil, "Secret/creds"},
+		{"labels out of order", ownedDoc("Secret", "creds", swapped, anns), ownerID(), nil, "in that order"},
+		{"solution set but not stamped", threeDoc, ownerID(), nil, "carries the labels"},
+		{"extra label", ownedDoc("Secret", "creds", append(slices.Clone(labels), `"x/y": "z"`), anns), ownerID(), nil,
+			"carries the labels"},
+		{"no lib annotation", ownedDoc("Secret", "creds", labels, anns[1:]), ownerID(), nil, "lib annotation"},
+		{"no annotations at all", ownedDoc("Secret", "creds", labels, nil), ownerID(), nil, "lib annotation"},
+		{"lib annotation of another value", ownedDoc("Secret", "creds", labels,
+			append([]string{`"deploy.solace.com/lib": "go-deploy-v9"`}, anns[1:]...)), ownerID(), nil, "lib annotation"},
+		{"version missing", ownedDoc("Secret", "creds", labels, []string{anns[0]}), ownerID(), nil, "lib annotation"},
+		{"exemption that carries a label", owned, ownerID(), []string{"Secret/creds"}, "named as unowned"},
+		{"exemption that carries an annotation", ownedDoc("Secret", "creds", nil, anns[:1]), ownerID(),
+			[]string{"Secret/creds"}, "1 annotation"},
+		{"exemption that matches nothing", owned, ownerID(), []string{"Secret/other"}, "matches no document"},
+		{"unowned document not named", owned + "---\n" + bare, ownerID(), nil, "Secret/regcred"},
+		{"no document", "\n", ownerID(), nil, "no document"},
+	} {
+		err := CheckKubernetesOwnership(c.stream, c.id, c.unowned...)
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: refused: %v", c.name, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: err = %v, want it to contain %q", c.name, err, c.want)
+		}
+	}
+}
+
+// TestCheckKubernetesOwnershipReadsMetadataOnly: a label under a pod template, a kind
+// line deeper than column 0 and a comment line do not count as the document's own.
+func TestCheckKubernetesOwnershipReadsMetadataOnly(t *testing.T) {
+	labels, anns := ownerLines()
+	doc := "# a comment\n" + ownedDoc("Deployment", "app", labels, anns) +
+		"spec:\n  template:\n    metadata:\n      labels:\n        \"x/y\": \"z\"\n  kind: Other\n"
+	if err := CheckKubernetesOwnership(doc, ownerID()); err != nil {
+		t.Errorf("a pod template's labels were read as the document's: %v", err)
+	}
+}
+
 // recorder stands in for a test so the Assert wrappers' failures can be read.
 type recorder struct {
 	testing.TB
@@ -421,6 +528,11 @@ func TestAssertReportsWithTheName(t *testing.T) {
 			t.Errorf("%s reported %q, want one failure naming and showing the artifact", name, r.errs)
 		}
 	}
+	r := &recorder{TB: t}
+	AssertKubernetesOwnership(r, "the-doc", bad, ownerID())
+	if len(r.errs) != 1 || !strings.HasPrefix(r.errs[0], "the-doc: ") || !strings.Contains(r.errs[0], bad) {
+		t.Errorf("AssertKubernetesOwnership reported %q, want one failure naming and showing the stream", r.errs)
+	}
 }
 
 // TestAssertPassesQuietly: the clean shapes report nothing.
@@ -432,6 +544,8 @@ func TestAssertPassesQuietly(t *testing.T) {
 	AssertQuadletPosture(r, "unitA", unitA())
 	AssertQuadletKeys(r, "unitA", unitA(), "4.5")
 	AssertSecretTargets(r, "unitB", unitB())
+	labels, anns := ownerLines()
+	AssertKubernetesOwnership(r, "secret", ownedDoc("Secret", "creds", labels, anns), ownerID())
 	if len(r.errs) != 0 {
 		t.Errorf("clean artifacts reported %q", r.errs)
 	}

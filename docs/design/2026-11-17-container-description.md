@@ -1,6 +1,12 @@
 # One container description and one writer (consolidation draft)
 
-Status 2026-12-05: R4 shipped `quadlet.Unit`, `quadlet.Setting`, `quadlet.File`, `quadlet.FileMode`
+Status 2026-12-05: R5a shipped the Kubernetes documents (package `containerart/kubernetes`:
+`Manifest`, `Meta`, `Annotation`, `Secret`, `TLSSecret`, `RegistrySecret`, `Namespace`,
+`ConfigMap`, `PersistentVolume`, `PersistentVolumeClaim`, `Service`, `Custom`, `Raw`, `Refs`,
+`Objects` and `ObjectLimit`), `internal/libver`, `workload.ValidDNSSubdomain`, the exported
+`workload.ValidDataKey`, `artifacttest.CheckKubernetesOwnership` and `AssertKubernetesOwnership`,
+and six goldens; marked R5a below. `Deployment`, the other workload kinds, `Template`, `Placement`,
+`Init` and the Kubernetes posture check wait for R5b. R4 shipped `quadlet.Unit`, `quadlet.Setting`, `quadlet.File`, `quadlet.FileMode`
 and `Unit.Render` (package `containerart/quadlet`), the quadlet target and name rules in
 `workload`, the trailing-backslash refusal in `writer.Unit.Bare`, the quadlet deny list edit for
 `shmsize` and `ulimit` (and `servicename`), the release rows for `ReadOnly`, `Tmpfs` and `Pull`,
@@ -369,6 +375,13 @@ const FileMode os.FileMode = 0o600 // Q5
 // Shipped in R4 as written, with `type Setting struct{ Key, Value string }`: a quadlet extra is a
 // text line, not a tree. `Render` writes no file; `File.Name` is `NAME.container`, `File.Service`
 // is `NAME.service`, and `File.Digest` is the SHA-256 of `Content` with the digest label line left out.
+
+// R5a shipped the documents below as the plan wrote them, apart from these names and shapes:
+// `Manifest{Owner workload.Identity, Docs []Doc}` with `Doc` sealed; `Render() ([]byte, error)`;
+// `Refs() ([]byte, error)` and `Objects() ([]Object, error)`; `Meta{Name, Namespace, Annotations
+// []Annotation}`; `Raw{APIVersion, Kind, Name, Namespace, Text}` carries no ownership; a
+// `RegistrySecret` with `Unowned` set carries none. The lib annotation is `go-deploy-` plus
+// `internal/libver` (`go-deploy-devel` unstamped). `Deployment` and its kin are R5b.
 
 package kubernetes
 // Deployment takes the shared description plus what only Kubernetes has.

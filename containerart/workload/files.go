@@ -121,12 +121,7 @@ func checkObjectName(field string, sink Sink, name string) *FieldError {
 		ok = isAlnum(c) || c == '.' || c == '_' || c == '-'
 	}
 	if ok && sink == SinkKubernetes {
-		for _, part := range strings.Split(name, ".") {
-			if !ValidDNSLabel(part) {
-				ok = false
-				break
-			}
-		}
+		ok = ValidDNSSubdomain(name)
 	}
 	if ok {
 		return nil
@@ -135,9 +130,10 @@ func checkObjectName(field string, sink Sink, name string) *FieldError {
 		"Kubernetes also a DNS subdomain of lower-case labels with no '_' (the value is not shown)")
 }
 
-// validDataKey reports whether s is a Secret or ConfigMap key: 1 to 253 letters,
-// digits, '-', '_' and '.', and not "." or "..".
-func validDataKey(s string) bool {
+// ValidDataKey reports whether s is a Secret or ConfigMap key: 1 to 253 letters,
+// digits, '-', '_' and '.', and not "." or "..". Secret.Check and Config.Check hold
+// their Kubernetes key to it, and the Kubernetes documents hold every data key to it.
+func ValidDataKey(s string) bool {
 	if s == "" || len(s) > 253 || s == "." || s == ".." {
 		return false
 	}
@@ -200,7 +196,7 @@ func (s Secret) Check(sink Sink) *FieldError {
 		}
 		return CheckComposeVar(s.EnvVar).At("secret.envVar")
 	case SinkKubernetes:
-		if !validDataKey(s.Key) {
+		if !ValidDataKey(s.Key) {
 			return fail("secret.key", "must name a key of the Secret: 1 to 253 letters, digits, '-', '_' or '.' (the "+
 				"value is not shown); for example password")
 		}
@@ -238,7 +234,7 @@ func (c Config) Check(sink Sink) *FieldError {
 	if f := CheckInlineText(c.Content); f != nil {
 		return f.At("config.content")
 	}
-	if sink == SinkKubernetes && c.Key != "" && !validDataKey(c.Key) {
+	if sink == SinkKubernetes && c.Key != "" && !ValidDataKey(c.Key) {
 		return fail("config.key", "must be a ConfigMap key: 1 to 253 letters, digits, '-', '_' or '.' (the value is "+
 			"not shown); leave it empty to use the basename of the target")
 	}

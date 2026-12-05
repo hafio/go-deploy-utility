@@ -18,6 +18,24 @@ func TestValidDNSLabel(t *testing.T) {
 	}
 }
 
+// TestValidDNSSubdomain: DNS labels joined by '.', with the 63 and 253 character
+// boundaries.
+func TestValidDNSSubdomain(t *testing.T) {
+	label63 := strings.Repeat("a", 63)
+	sub253 := strings.Join([]string{label63, label63, label63, strings.Repeat("a", 61)}, ".")
+	for in, want := range map[string]bool{
+		"a": true, "solace-primary": true, "a.b.c": true, "node-1.example.com": true, "0.a": true, label63: true,
+		sub253: true, sub253 + "a": false,
+		"": false, "A": false, "a.B": false, "a_b": false, ".a": false, "a.": false, "a..b": false, "-a": false,
+		"a-": false, "a.-b": false, "a-.b": false, "a b": false, label63 + "a": false, "a." + label63 + "a": false,
+		"caf\u00e9": false,
+	} {
+		if got := ValidDNSSubdomain(in); got != want {
+			t.Errorf("ValidDNSSubdomain(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
 // TestCheckName: the container name is a DNS label, and the error does not echo it.
 func TestCheckName(t *testing.T) {
 	rows(t, "CheckName", CheckName,

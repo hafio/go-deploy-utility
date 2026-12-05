@@ -34,6 +34,7 @@ may change the API.
 | `execguard`, `envref` | Command allowlist and token checks; environment-name references | available |
 | `runner`, `runner/runnertest` | The command runner seam and its test fake | available |
 | `containerart/compose`, `containerart/quadlet`, `containerart/artifacttest` | Compose and quadlet escaping and quoting, hardening lines, secret wiring, posture checks | available |
+| `containerart/kubernetes`, `internal/libver` | Kubernetes documents (Secret, TLS and registry Secret, Namespace, ConfigMap, volume, claim, Service, custom and raw) with ownership labels and the lib annotation | available |
 | `podman`, `systemd`, `rootless` | Podman and systemd commands, rootless rules, host checks | available |
 | `containercli`, `containercli/inspect`, `watch` | Docker and compose commands, inspect decoding, the watch loop and a variant that collects before it clears | available |
 | `kube`, `kube/rbac`, `kube/nsgate` | kubectl commands, permission probes, the namespace gate | available |

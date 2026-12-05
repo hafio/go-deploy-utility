@@ -1,0 +1,188 @@
+package kubernetes_test
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/hafio/go-deploy-utility/containerart/kubernetes"
+	"github.com/hafio/go-deploy-utility/containerart/workload"
+)
+
+// TestNamespace: the document is the three lines of identity and metadata with the
+// ownership labels and annotations, no body, and no namespace line.
+func TestNamespace(t *testing.T) {
+	got := text(t, one(kubernetes.Namespace{Meta: meta("ns", "")}))
+	want := "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: \"ns\"\n" + ownership(connectorIdentity())
+	if got != want {
+		t.Errorf("Namespace =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestConfigMap: a data key is the Config's Key or else the basename of its Target, the
+// keys are written sorted, text is kept as given in a block scalar (|, |- or |2), a text
+// that would need |+ is a quoted string (P8), '$' is left alone, and Config.Name is not
+// written. Duplicate keys, an unusable basename, a bad config and no config are refused.
+func TestConfigMap(t *testing.T) {
+	cfg := func(name, target, key, content string) workload.Config {
+		return workload.Config{Name: name, Target: target, Key: key, Content: content}
+	}
+	out := text(t, one(kubernetes.ConfigMap{Meta: meta("cm", "ns"), Configs: []workload.Config{
+		cfg("second-name", "/etc/x/other.conf", "custom", "y\n"),
+		cfg("first-name", "/etc/x/app.yml", "", "x"),
+		cfg("kept", "/etc/x/keep", "", "a\n\n"),
+		cfg("indent", "/etc/x/indent", "", " a\nb\n"),
+		cfg("dollar", "/etc/x/dollar", "", "PATH=$HOME:$$\n"),
+	}}))
+	want := "data:\n" +
+		"  \"app.yml\": |-\n    x\n" +
+		"  \"custom\": |\n    y\n" +
+		"  \"dollar\": |\n    PATH=$HOME:$$\n" +
+		"  \"indent\": |2\n     a\n    b\n" +
+		"  \"keep\": " + strconv.Quote("a\n\n") + "\n"
+	if !strings.HasSuffix(out, want) {
+		t.Errorf("the data is not the sorted keys with their blocks:\n%s\nwant it to end with:\n%s", out, want)
+	}
+	for _, name := range []string{"second-name", "first-name", "kept"} {
+		if strings.Contains(out, name) {
+			t.Errorf("Config.Name %s was written:\n%s", name, out)
+		}
+	}
+
+	c := cfg("c", "/etc/x/app.yml", "", "x")
+	for _, r := range []struct {
+		name    string
+		configs []workload.Config
+		want    string
+	}{
+		{"no config", nil, "configs: is empty"},
+		{"same basename", []workload.Config{c, cfg("d", "/opt/app.yml", "", "y")}, "configs[1].key: is the same ConfigMap key as configs[0]"},
+		{"key against basename", []workload.Config{c, cfg("d", "/opt/z", "app.yml", "y")}, "configs[1].key: is the same ConfigMap key"},
+		{"basename is not a key", []workload.Config{cfg("c", "/etc/a b", "", "x")}, "configs[0].key: is empty and the basename"},
+		{"root target", []workload.Config{cfg("c", "/", "", "x")}, "configs[0].key: is empty and the basename"},
+		{"relative target", []workload.Config{cfg("c", "etc/x", "", "x")}, "configs[0].target: "},
+		{"bad key", []workload.Config{cfg("c", "/etc/x", "a b", "x")}, "configs[0].key: "},
+		{"empty content", []workload.Config{cfg("c", "/etc/x", "", "")}, "configs[0].content: "},
+		{"bad name", []workload.Config{cfg("A_b", "/etc/x", "", "x")}, "configs[0].name: "},
+		{"control character", []workload.Config{cfg("c", "/etc/x", "", "a\rb")}, "configs[0].content: "},
+	} {
+		err := refuse(t, r.name, one(kubernetes.ConfigMap{Meta: meta("cm", "ns"), Configs: r.configs}))
+		if !strings.Contains(err.Error(), r.want) {
+			t.Errorf("%s: err = %v, want it to contain %q", r.name, err, r.want)
+		}
+	}
+}
+
+// TestPersistentVolume: cluster-wide, the reclaim policy, access mode and read-only NFS
+// source are stated by M; a bad quantity, server or path is refused; an IPv4 or IPv6
+// server is accepted and a zone is not.
+func TestPersistentVolume(t *testing.T) {
+	pv := func(storage, server, path string) kubernetes.Manifest {
+		return one(kubernetes.PersistentVolume{Meta: meta("pv", ""), Storage: storage, NFSServer: server, NFSPath: path})
+	}
+	out := text(t, pv("500Mi", "nfs1.example.com", "/exports/libs"))
+	want := "spec:\n  persistentVolumeReclaimPolicy: Retain\n  capacity:\n    storage: \"500Mi\"\n  accessModes:\n    - ReadWriteMany\n" +
+		"  nfs:\n    server: \"nfs1.example.com\"\n    path: \"/exports/libs\"\n    readOnly: true\n"
+	if !strings.HasSuffix(out, want) {
+		t.Errorf("the spec is not the constants and the fixture values:\n%s", out)
+	}
+	for _, server := range []string{"10.0.0.5", "fd00::5", "nfs1"} {
+		render(t, pv("1Gi", server, "/x"))
+	}
+	for _, c := range []struct {
+		name string
+		m    kubernetes.Manifest
+		want string
+	}{
+		{"no storage", pv("", "nfs1", "/x"), "storage: "},
+		{"milli storage", pv("2m", "nfs1", "/x"), "storage: "},
+		{"words for storage", pv("big", "nfs1", "/x"), "storage: "},
+		{"no server", pv("1Gi", "", "/x"), "nfsServer: "},
+		{"underscore server", pv("1Gi", "nfs_1", "/x"), "nfsServer: "},
+		{"zoned server", pv("1Gi", "fe80::1%eth0", "/x"), "nfsServer: "},
+		{"relative path", pv("1Gi", "nfs1", "libs"), "nfsPath: must be a clean absolute path"},
+		{"dotted path", pv("1Gi", "nfs1", "/a/../b"), "nfsPath: must be a clean absolute path"},
+		{"trailing slash", pv("1Gi", "nfs1", "/a/"), "nfsPath: must be a clean absolute path"},
+		{"control character in the path", pv("1Gi", "nfs1", "/a\n"+marker), "nfsPath: "},
+		{"no path", pv("1Gi", "nfs1", ""), "nfsPath: "},
+	} {
+		err := refuse(t, c.name, c.m)
+		if !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want it to contain %q", c.name, err, c.want)
+		}
+	}
+}
+
+// TestPersistentVolumeClaim: an empty storageClassName so no class is chosen, the volume
+// name, ReadWriteMany and the request; a bad quantity or volume name is refused.
+func TestPersistentVolumeClaim(t *testing.T) {
+	pvc := func(storage, volume string) kubernetes.Manifest {
+		return one(kubernetes.PersistentVolumeClaim{Meta: meta("claim", "ns"), Storage: storage, VolumeName: volume})
+	}
+	out := text(t, pvc("2Gi", "pv-1"))
+	want := "spec:\n  storageClassName: \"\"\n  volumeName: \"pv-1\"\n  accessModes:\n    - ReadWriteMany\n" +
+		"  resources:\n    requests:\n      storage: \"2Gi\"\n"
+	if !strings.HasSuffix(out, want) {
+		t.Errorf("the spec is not the claim of the fixture:\n%s", out)
+	}
+	for name, c := range map[string]struct {
+		m    kubernetes.Manifest
+		want string
+	}{
+		"no storage":     {pvc("", "pv-1"), "storage: "},
+		"bad storage":    {pvc("1x", "pv-1"), "storage: "},
+		"no volume name": {pvc("1Gi", ""), "volumeName: must name the PersistentVolume"},
+		"upper case":     {pvc("1Gi", "PV"+marker), "volumeName: "},
+	} {
+		err := refuse(t, name, c.m)
+		if !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want it to contain %q", name, err, c.want)
+		}
+	}
+}
+
+// TestService: the type has no default, the selector is sorted and quoted, the port is
+// two numbers with no name line, a stated protocol is upper-cased after them; a bad type,
+// selector or port is refused.
+func TestService(t *testing.T) {
+	svc := func(typ string, sel map[string]string, p workload.Port) kubernetes.Manifest {
+		return one(kubernetes.Service{Meta: meta("svc", "ns"), Type: typ, Selector: sel, Port: p})
+	}
+	sel := map[string]string{"b": "2", "app": "x"}
+	out := text(t, svc("NodePort", sel, workload.Port{Host: "30080", Container: "8080", Protocol: "udp"}))
+	want := "spec:\n  type: NodePort\n  selector:\n    \"app\": \"x\"\n    \"b\": \"2\"\n  ports:\n" +
+		"    - port: 30080\n      targetPort: 8080\n      protocol: UDP\n"
+	if !strings.HasSuffix(out, want) {
+		t.Errorf("the spec is not the fixture's:\n%s", out)
+	}
+	if strings.Contains(out, "      name:") {
+		t.Errorf("the port has a name line:\n%s", out)
+	}
+	if !strings.HasSuffix(text(t, svc("LoadBalancer", sel, workload.Port{Host: "80", Container: "80"})), "      targetPort: 80\n") {
+		t.Errorf("a port with no protocol still wrote one")
+	}
+	p := workload.Port{Host: "80", Container: "80"}
+	for _, c := range []struct {
+		name string
+		m    kubernetes.Manifest
+		want string
+	}{
+		{"no type", svc("", sel, p), "type: is empty"},
+		{"external name", svc("ExternalName", sel, p), `type "ExternalName"`},
+		{"unknown type", svc("Headless"+marker, sel, p), "type: is not a Service type"},
+		{"no selector", svc("ClusterIP", nil, p), "selector: is empty"},
+		{"bad selector key", svc("ClusterIP", map[string]string{"a b " + marker: "x"}, p), "selector.key: "},
+		{"reserved selector key", svc("ClusterIP", map[string]string{"services.solace.com/x": "x"}, p), "selector.key "},
+		{"bad selector value", svc("ClusterIP", map[string]string{"a": "x y " + marker}, p), "selector.value: "},
+		{"no port", svc("ClusterIP", sel, workload.Port{}), "port: "},
+		{"bind address", svc("ClusterIP", sel, workload.Port{IP: "10.0.0.1", Host: "80", Container: "80"}), "port: has a bind address"},
+		{"host range", svc("ClusterIP", sel, workload.Port{Host: "80-81", Container: "80-81"}), "port: is a range"},
+		{"container range", svc("ClusterIP", sel, workload.Port{Host: "80-81", Container: "90-91"}), "port: is a range"},
+		{"port out of range", svc("ClusterIP", sel, workload.Port{Host: "70000", Container: "80"}), "port "},
+	} {
+		err := refuse(t, c.name, c.m)
+		if !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want it to contain %q", c.name, err, c.want)
+		}
+	}
+}

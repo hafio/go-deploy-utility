@@ -32,6 +32,21 @@ func mountsAt(targets ...string) []Mount {
 	return out
 }
 
+// TestValidDataKey: a Secret or ConfigMap key is 1 to 253 letters, digits, '-', '_' and
+// '.', and not "." or "..".
+func TestValidDataKey(t *testing.T) {
+	for in, want := range map[string]bool{
+		"password": true, "tls.crt": true, ".dockerconfigjson": true, "a-b_c.d": true, "123": true, "true": true,
+		"A": true, strings.Repeat("a", 253): true, "...": true, ".a": true,
+		"": false, ".": false, "..": false, strings.Repeat("a", 254): false, "a/b": false, "a b": false, "a:b": false,
+		"a=b": false, "caf\u00e9": false, "a\n": false,
+	} {
+		if got := ValidDataKey(in); got != want {
+			t.Errorf("ValidDataKey(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
 // TestMountCheck: the source per sink, a clean absolute target with no ':', the
 // relabel option, and Kubernetes refusing every mount.
 func TestMountCheck(t *testing.T) {

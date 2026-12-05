@@ -1,7 +1,7 @@
-// Package artifacttest checks rendered compose files and quadlet units for the
-// container posture both tools promise: privileges stated and never widened,
-// quadlet keys within the tool's podman floor, and secrets mounted at absolute
-// paths.
+// Package artifacttest checks rendered compose files, quadlet units and Kubernetes
+// documents for what both tools promise: privileges stated and never widened,
+// quadlet keys within the tool's podman floor, secrets mounted at absolute paths, and
+// the ownership labels and lib annotation on every Kubernetes document that is owned.
 //
 // The Check functions are pure and return one error listing every problem, so
 // their rules are testable without a fake testing.T. The Assert functions wrap
@@ -13,12 +13,15 @@ package artifacttest
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/containerart/compose"
 	"github.com/hafio/go-deploy-utility/containerart/quadlet"
+	"github.com/hafio/go-deploy-utility/containerart/workload"
+	"github.com/hafio/go-deploy-utility/internal/libver"
 )
 
 // Widening returns the spellings that would widen a container's privileges in a
@@ -355,6 +358,136 @@ func unitLines(unit string) []unitLine {
 	return out
 }
 
+// kubeDoc is one document of a Kubernetes stream, read as lines: its kind, its metadata
+// name, and the lines under metadata.labels and metadata.annotations, trimmed.
+type kubeDoc struct {
+	kind, name          string
+	labels, annotations []string
+}
+
+// kubeScalar returns the text of a scalar value: a double-quoted string unquoted, a
+// single-quoted one with its quotes dropped, anything else as it stands.
+func kubeScalar(v string) string {
+	v = strings.TrimSpace(v)
+	if u, err := strconv.Unquote(v); err == nil && strings.HasPrefix(v, `"`) {
+		return u
+	}
+	if len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'' {
+		return v[1 : len(v)-1]
+	}
+	return v
+}
+
+// parseKubeDoc reads the kind, the metadata name and the label and annotation lines of
+// one document. It reads lines, not YAML: the kind at column 0, and under a column-0
+// `metadata:` the name, `labels:` and `annotations:` at indent 2 and their lines below.
+func parseKubeDoc(lines []string) kubeDoc {
+	var d kubeDoc
+	inMeta, section := false, ""
+	for _, l := range lines {
+		switch {
+		case strings.HasPrefix(l, "kind:"):
+			d.kind = kubeScalar(strings.TrimPrefix(l, "kind:"))
+			inMeta, section = false, ""
+		case l == "metadata:":
+			inMeta, section = true, ""
+		case l != "" && l[0] != ' ' && l[0] != '#':
+			inMeta, section = false, ""
+		case inMeta && strings.HasPrefix(l, "    "):
+			switch section {
+			case "labels":
+				d.labels = append(d.labels, strings.TrimSpace(l))
+			case "annotations":
+				d.annotations = append(d.annotations, strings.TrimSpace(l))
+			}
+		case inMeta && len(l) > 2 && strings.HasPrefix(l, "  ") && l[2] != ' ':
+			t := strings.TrimSpace(l)
+			section = ""
+			switch {
+			case strings.HasPrefix(t, "name:"):
+				d.name = kubeScalar(strings.TrimPrefix(t, "name:"))
+			case t == "labels:" || t == "annotations:":
+				section = strings.TrimSuffix(t, ":")
+			}
+		}
+	}
+	return d
+}
+
+// kubeDocs splits a stream at its "---" lines and reads each document that holds a
+// line. A stream ends in a newline, which leaves an empty last piece that is dropped.
+func kubeDocs(stream string) []kubeDoc {
+	var out []kubeDoc
+	var lines []string
+	flush := func() {
+		if strings.TrimSpace(strings.Join(lines, "")) != "" {
+			out = append(out, parseKubeDoc(lines))
+		}
+		lines = nil
+	}
+	for _, l := range strings.Split(strings.ReplaceAll(stream, "\r\n", "\n"), "\n") {
+		if l == "---" {
+			flush()
+			continue
+		}
+		lines = append(lines, l)
+	}
+	flush()
+	return out
+}
+
+// CheckKubernetesOwnership reports every document of a rendered Kubernetes stream that
+// does not carry the ownership of id. An owned document carries, under metadata, the
+// labels app.kubernetes.io/managed-by, services.solace.com/product,
+// services.solace.com/solution and services.solace.com/developed-by (the last two when
+// set) and deploy.solace.com/instance, exactly and in the order id.Labels returns them,
+// and, first among its annotations, deploy.solace.com/lib with the module's lib value
+// (go-deploy-devel on an unstamped build) and, when id.Version is set, the version
+// annotation next. A document named in unowned, as "Kind/name" such as
+// "Secret/regcred" or "Namespace/operator-system" (an unowned image-pull Secret, a
+// vendor document), must carry no label and no annotation, and a name that matches no
+// document is reported. A stream with no document is reported. Labels of a pod template
+// or of a selector are not read: only metadata at indent 2.
+func CheckKubernetesOwnership(stream string, id workload.Identity, unowned ...string) error {
+	docs := kubeDocs(stream)
+	if len(docs) == 0 {
+		return errors.New("the stream holds no document, so there is nothing to check; pass the rendered manifest")
+	}
+	var want, wantAnn []string
+	for _, l := range id.Labels() {
+		want = append(want, strconv.Quote(l.Key)+": "+strconv.Quote(l.Value))
+	}
+	wantAnn = append(wantAnn, strconv.Quote("deploy.solace.com/lib")+": "+strconv.Quote(libver.Annotation()))
+	if id.Version != "" {
+		wantAnn = append(wantAnn, strconv.Quote("deploy.solace.com/version")+": "+strconv.Quote(id.Version))
+	}
+	var errs []error
+	seen := map[string]bool{}
+	for i, d := range docs {
+		who := d.kind + "/" + d.name
+		seen[who] = true
+		switch {
+		case slices.Contains(unowned, who):
+			if len(d.labels) > 0 || len(d.annotations) > 0 {
+				errs = append(errs, fmt.Errorf("document %d (%s) is named as unowned and carries %d label(s) and %d annotation(s); "+
+					"write it with none", i, who, len(d.labels), len(d.annotations)))
+			}
+		case !slices.Equal(d.labels, want):
+			errs = append(errs, fmt.Errorf("document %d (%s) carries the labels %q, want exactly %q in that order; stamp it from "+
+				"Identity.Labels", i, who, d.labels, want))
+		case len(d.annotations) < len(wantAnn) || !slices.Equal(d.annotations[:len(wantAnn)], wantAnn):
+			errs = append(errs, fmt.Errorf("document %d (%s) carries the annotations %q, want %q first; stamp the lib annotation "+
+				"and the version", i, who, d.annotations, wantAnn))
+		}
+	}
+	for _, name := range unowned {
+		if !seen[name] {
+			errs = append(errs, fmt.Errorf("the unowned name %q matches no document of the stream; name it as Kind/name", name))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // AssertAbsent fails the test when the artifact carries any of the tokens, such
 // as Widening() or HostNetwork().
 func AssertAbsent(t testing.TB, name, artifact string, tokens []string) {
@@ -388,6 +521,13 @@ func AssertQuadletKeys(t testing.TB, name, unit, floor string) {
 func AssertSecretTargets(t testing.TB, name, artifact string) {
 	t.Helper()
 	report(t, name, artifact, CheckSecretTargets(artifact))
+}
+
+// AssertKubernetesOwnership fails the test when a document of the stream does not carry
+// the ownership of id, or an unowned one carries any.
+func AssertKubernetesOwnership(t testing.TB, name, stream string, id workload.Identity, unowned ...string) {
+	t.Helper()
+	report(t, name, stream, CheckKubernetesOwnership(stream, id, unowned...))
 }
 
 // report fails the test with the artifact's name, the problems and the artifact.

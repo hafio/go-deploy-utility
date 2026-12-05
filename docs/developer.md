@@ -34,7 +34,11 @@ time, both tools in the same step.
   Seams are function fields or parameters. A golden test's update switch is a
   parameter, never a package flag. The one exception is the parity body in
   `paritydoc`: `go:embed` needs a package-level variable, which stays
-  unexported and is never assigned.
+  unexported and is never assigned. The other is `internal/libver`: the lib
+  annotation names the module version, and only a linker flag
+  (`-X .../internal/libver.value=VERSION`) can stamp it into a build, so it is one
+  unexported package variable, never assigned in code and read through
+  `Annotation()`. An unstamped build reads `devel`.
 - Every text file is LF in the repo and in every checkout (`.gitattributes`),
   because embedded text and notices are compared byte for byte.
 - An error names what failed and the offending value, with secrets masked, and
@@ -70,6 +74,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | R3a | `containerart/workload` | new; plan 2026-11-28 (docs/design/2026-11-28-plan-r3-spec-compose.md), part R3a. `Spec` and its value types (`Identity`, `Label`, `DigestLabel`, `Mount`, `Secret`, `Config`, `EnvVar`, `RootFS`, `Relabel`), `Spec.Check(Sink)` with the cross-field checks, `CheckTargets`, `CheckLabelKey`, `CheckLabelValue`, `ReservedLabelPrefixes`, `Identity.Labels`, and `Image.Check` and `Port.Check`. Data and checks only: no writer, no renderer, no tool imports it yet. Imports stay `execguard`, `envref` and the standard library |
 | R3b | `containerart/compose`, `internal/posture`, `containerart/writer` | new; plan 2026-11-28 (docs/design/2026-11-28-plan-r3-spec-compose.md), part R3b. `compose.File`, `compose.Setting`, `File.Render` and `ValidProject`: one `workload.Spec` in, one `docker-compose.yml` out, built as a `writer` tree in the draft 5.3 order and checked for `SinkCompose`; a service extra is checked against the deny list, and an extra that interpolates is refused with `writer.Interpolates`. `internal/posture`: `shm_size` and `ulimits` join the "keys M writes" group of the compose deny list (D1). The shipped compose helpers stay, each documented as replaced by `File.Render`, until the last adoption step. Six hand-written goldens in `containerart/compose/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `File` yet |
 | R4 | `containerart/quadlet`, `containerart/workload`, `containerart/writer`, `internal/posture`, `containerart/artifacttest` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r4-quadlet.md). `quadlet.Unit`, `Setting`, `File`, `FileMode` and `Unit.Render`: one `workload.Spec` in, one `.container` unit out, written with `writer.Unit` in the 18 positions of the plan and checked for `SinkQuadlet`; a unit extra is checked against the deny list. `File.Digest` is the SHA-256 of the unit without its digest label line, and the unit then carries it as the last label. `workload`: on quadlet a mount, secret or config target holding whitespace, a quote, a backtick, a backslash, `$` or `,` is refused, and a Secret and a Config may not share a name. `writer`: `Bare` refuses a trailing backslash. `internal/posture`: `shmsize` and `ulimit` join the "keys M writes" group of the quadlet deny list (D1), and `servicename` is denied for renaming the generated service; the podman 5.6 keys `remapusers`, `remapuid`, `remapgid` and `remapuidsize` join the host group beside `userns`. `artifacttest`: `ReadOnly`, `Tmpfs` and `Pull` join the release table. The shipped quadlet helpers stay, each documented as replaced by `Unit.Render`, until the last adoption step. Six hand-written goldens in `containerart/quadlet/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `Unit` yet |
+| R5a | `containerart/kubernetes`, `internal/libver`, `containerart/workload`, `containerart/artifacttest`, `kube` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r5-kubernetes.md), part R5a. `kubernetes.Manifest{Owner, Docs}` with `Render`, `Refs` (removal order, Namespace and Raw CustomResourceDefinition left out) and `Objects` (kind, name, namespace, size against `ObjectLimit`); documents `Secret`, `TLSSecret`, `RegistrySecret`, `Namespace`, `ConfigMap`, `PersistentVolume`, `PersistentVolumeClaim`, `Service`, `Custom` and `Raw`, each through the writer's Kubernetes dialect; every problem is collected before any text is built. Owned documents carry the five `Identity.Labels`, the `deploy.solace.com/lib` annotation (`go-deploy-` plus `internal/libver`, `go-deploy-devel` unstamped), the `deploy.solace.com/version` annotation when set, then the tool's own; `Raw` and an unowned `RegistrySecret` carry none. `workload`: `ValidDNSSubdomain`, and `ValidDataKey` exported. `artifacttest`: `CheckKubernetesOwnership` and `AssertKubernetesOwnership`. `kube.NamespaceManifest` is documented as replaced by `kubernetes.Namespace` at the last adoption step. Six hand-written goldens in `containerart/kubernetes/testdata`. Imports `workload`, `writer`, `internal/libver` and the standard library; no tool imports it yet |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -181,6 +186,25 @@ the host is refused by name from `internal/posture`. To add a quadlet key M writ
    change the golden lines it moves (`containerart/quadlet/testdata`): the goldens are
    written by hand and reviewed in the diff, there is no update switch. A golden with
    a digest line needs the hex again: `sha256sum` of the file without that line.
+
+`kubernetes.Manifest` (R5a) is the Kubernetes document writer: `Manifest{Owner,
+Docs}.Render()` checks every document, collects each problem into one `errors.Join`
+(each reads `kubernetes: KIND "NAME": ...`), and only then writes the documents
+with `writer.Join`. It writes no file and runs nothing. To add a Kubernetes document:
+
+1. Add the type in `containerart/kubernetes/objects.go` (or its own file), with a
+   `Meta` field unless it is never owned, and implement the sealed `Doc` through a
+   `docInfo` built by `typed()`: the kind, API version, scope (namespaced, cluster or
+   either) and name rule, a `check` that returns every problem, and a `body` that
+   writes the lines after `metadata`.
+2. Name the object with `nameProblem` and `scopeProblem` so the prefix and the
+   duplicate check stay uniform, and refuse free text with `workload.CheckText`
+   without echoing it.
+3. Add the kind to `typedKinds()` in `custom.go`, so `Custom` cannot spell it.
+4. Add a fixture to `fixtures_test.go`, a row in the type's test file and, where
+   the shape is new, a golden in `containerart/kubernetes/testdata`: the goldens are
+   written by hand and reviewed in the diff, there is no update switch. Give it to
+   `TestGoldenArtifactChecks`, which runs `artifacttest.CheckKubernetesOwnership`.
 
 Notes on the available packages:
 
@@ -294,9 +318,21 @@ Notes on the available packages:
   - absolute secret targets.
 
   A new quadlet key goes into the release table in `quadletKeySince`, with the
-  podman release that introduced it. The Kubernetes spellings
-  (`allowPrivilegeEscalation: true`, `hostNetwork`, `hostPID`, `hostIPC`) stay
-  in solmq-conn-util, the only tool that renders a pod itself.
+  podman release that introduced it. `CheckKubernetesOwnership` (R5a) reads a
+  rendered stream and wants the ownership labels of `Identity.Labels` (three to
+  five) and the lib annotation on every
+  document, except those the caller names as unowned; it reads only the
+  `metadata` block. The Kubernetes posture spellings
+  (`allowPrivilegeEscalation: true`, `hostNetwork`, `hostPID`, `hostIPC`) belong
+  here too, and join in R5b.
+- `containerart/kubernetes` (R5a) renders Kubernetes documents in the writer's
+  Kubernetes dialect and never executes. `Secret` data is written only as sorted,
+  quoted keys with base64 values. `Custom` takes a `writer.Node` spec and refuses
+  the typed kinds and the cluster RBAC kinds; `Raw` is the escape hatch for one
+  vendor document a tool already holds: valid text, no `---` or `...` line, and one
+  `apiVersion` and one `kind` line at column 0 that equal its fields. It carries no
+  ownership. The module stamps the lib annotation itself
+  (`internal/libver`), so a tool sets only `Identity` and its own annotations.
 - `podman`, `systemd` and `rootless` build commands, read answers and check
   facts; they never execute, read a file or read the environment. Every host
   probe is a `runner.Cmd` or a seam parameter (`getenv`, `home`, `isDir`), so a

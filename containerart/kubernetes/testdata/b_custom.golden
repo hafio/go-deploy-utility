@@ -1,0 +1,47 @@
+apiVersion: "pubsubplus.solace.com/v1beta1"
+kind: "PubSubPlusEventBroker"
+metadata:
+  name: "dev-broker"
+  namespace: "solace"
+  labels:
+    "app.kubernetes.io/managed-by": "solace-util"
+    "services.solace.com/product": "solace-util"
+    "services.solace.com/solution": "event-broker"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "dev-broker"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "0.9.0"
+    "solace-util/note": "dev broker"
+spec:
+  image:
+    repository: "registry.example.com/solace-pubsub-standard"
+    tag: "10.26.0.8755"
+    pullPolicy: "IfNotPresent"
+    pullSecrets:
+      - name: "solace-image-pull"
+  adminCredentialsSecret: "solace-admin-secret"
+  redundancy: true
+  updateStrategy: "automatedRolling"
+  podDisruptionBudgetForHA: true
+  systemScaling:
+    "system_scaling_maxconnectioncount": 100
+    "system_scaling_maxqueuemessagecount": 100
+    "messagespool_maxspoolusage": 10000
+    messagingNodeCpu: "2"
+    messagingNodeMemory: "3410Mi"
+  securityContext:
+    runAsUser: 1000001
+    fsGroup: 1000002
+  brokerContainerSecurity:
+    runAsUser: 1000001
+    runAsGroup: 1000002
+  service:
+    type: "LoadBalancer"
+    annotations:
+      "metallb.universe.tf/loadBalancerIPs": "10.0.0.50"
+    ports:
+      - containerPort: 55555
+        name: "tcp-smf"
+        protocol: "TCP"
+        servicePort: 55555

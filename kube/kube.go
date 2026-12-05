@@ -51,7 +51,9 @@ func Delete(base []string, manifest []byte) runner.Cmd {
 
 // NamespaceManifest is the Namespace document both tools write. Apply it on its own,
 // before anything that goes into it. ns must be a DNS-1123 label, since it is written
-// into the YAML as it is.
+// into the YAML as it is. kubernetes.Namespace in containerart/kubernetes replaces it
+// (it adds the ownership labels and annotations), and this function goes at the last
+// adoption step.
 func NamespaceManifest(ns string) ([]byte, error) {
 	if !ValidLabel(ns) {
 		return nil, fmt.Errorf("kube: the namespace %q is not a DNS-1123 label: use lower-case letters, digits "+

@@ -60,8 +60,9 @@ type DigestLabel struct {
 // ReservedLabelPrefixes returns, as a fresh slice, the key prefixes a tool may not
 // use for its own labels: M's three and the prefixes the engines and Kubernetes
 // keep for themselves. A key is refused when it starts with one, in that letter
-// case. The Namespace-only pod-security.kubernetes.io/ waits for the Kubernetes
-// step.
+// case. The Namespace-only pod-security.kubernetes.io/ is not listed: a tool passes no
+// label on a Namespace (kubernetes.Namespace carries the ownership labels only), so the
+// prefix is added when a step gives Namespace tool labels.
 func ReservedLabelPrefixes() []string {
 	return []string{
 		"app.kubernetes.io/managed-by",

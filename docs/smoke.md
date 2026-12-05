@@ -159,6 +159,29 @@ was written against; run each row on the oldest podman each tool supports too (A
 - [ ] `Tmpfs=` extra accepted (`edges.golden`); a description with `%` shows as written in
       `systemctl status`.
 
+## R5: the Kubernetes renderer (not yet run)
+
+`kubernetes.Manifest.Render` has no tool calling it yet (docs/design/2026-12-05-plan-r5-kubernetes.md),
+so these checks apply the goldens in `containerart/kubernetes/testdata` (copy one to a scratch
+directory and edit the namespace) to a real cluster with `kubectl apply --dry-run=server -f`, then
+for real in a scratch namespace. Part R5a only: the Deployment rows come with R5b.
+
+- [ ] `a_secrets.golden`: the three Secrets apply, `kubectl get secret -o yaml` shows the labels
+      and the lib and version annotations, and `type` is `Opaque` and `kubernetes.io/dockerconfigjson`.
+- [ ] `a_storage.golden`: the ConfigMap's `|`, `|-` and `|2` keys read back as written
+      (`kubectl get cm -o jsonpath`); the PersistentVolume has no namespace; the claim with
+      `storageClassName: ""` binds to the volume by `volumeName`; the Service takes its name.
+- [ ] `b_secrets.golden`: a `kubernetes.io/tls` Secret with a real certificate and key is
+      accepted by the API server; the registry Secret pulls an image from a private registry.
+- [ ] `b_operator.golden`: the Raw documents apply as given and carry no ownership labels.
+- [ ] `b_custom.golden`: the custom resource is accepted by a cluster that has the operator's
+      CRD, and the quoted keys under `systemScaling` reach the operator unchanged.
+- [ ] `refs.golden`: `kubectl delete` of the objects in that order removes them without error
+      and leaves the namespace and the CRD in place.
+- [ ] `ObjectLimit` (258048 bytes, `Objects` size): an object just under it applies with
+      `kubectl apply`, and one just over it is refused because its last-applied annotation would
+      pass 262144 bytes (K16).
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

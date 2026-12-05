@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solmq-conn-util"
+    "services.solace.com/product": "solmq-conn-util"
+    "services.solace.com/solution": "messaging"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "primary"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: "solmq-config"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solmq-conn-util"
+    "services.solace.com/product": "solmq-conn-util"
+    "services.solace.com/solution": "messaging"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "primary"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+data:
+  "application.yml": |
+    spring:
+      x: 1
+
+      y: 2
+  "flag": |-
+    on
+  "indented.txt": |2
+      indented first
+    second
+  "status": |
+    #!/bin/sh
+    echo status
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: "solmq-libs-ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solmq-conn-util"
+    "services.solace.com/product": "solmq-conn-util"
+    "services.solace.com/solution": "messaging"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "primary"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+spec:
+  persistentVolumeReclaimPolicy: Retain
+  capacity:
+    storage: "2Gi"
+  accessModes:
+    - ReadWriteMany
+  nfs:
+    server: "nfs1.example.com"
+    path: "/exports/libs"
+    readOnly: true
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: "solmq-libs"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solmq-conn-util"
+    "services.solace.com/product": "solmq-conn-util"
+    "services.solace.com/solution": "messaging"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "primary"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+spec:
+  storageClassName: ""
+  volumeName: "solmq-libs-ns"
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: "2Gi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: "solmq"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solmq-conn-util"
+    "services.solace.com/product": "solmq-conn-util"
+    "services.solace.com/solution": "messaging"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "primary"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+spec:
+  type: ClusterIP
+  selector:
+    "app": "solmq"
+  ports:
+    - port: 8080
+      targetPort: 8080

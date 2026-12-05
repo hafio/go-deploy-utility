@@ -592,6 +592,9 @@ deny list there (`ShmSize` and `Ulimit`).
   approved 2026-12-05 with the owner's answers to its three open points (an empty `Network` writes
   `bridge`; the quadlet target and name rules live in `workload`; the three key releases read
   from podman's source): the quadlet renderer and the unit digest.
+- **Fifth build step**: [2026-12-05-plan-r5-kubernetes.md](2026-12-05-plan-r5-kubernetes.md), part R5a
+  built: the Kubernetes documents, `internal/libver` and the ownership check; part R5b (the workload
+  kinds, `Template`, posture and the Kubernetes branch of `Spec.Check`) is planned in the same note.
 - **E4 and the flatten of ruling 11** are reopened: the owner reviews the flattened layout,
   [../review/2026-11-17-env-layout.md](../review/2026-11-17-env-layout.md), before key
   placement is decided.
