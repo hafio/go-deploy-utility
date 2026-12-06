@@ -16,9 +16,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+	"testing"
 
+	"github.com/hafio/go-deploy-utility/exitcode"
 	"github.com/hafio/go-deploy-utility/runner"
 )
 
@@ -79,7 +82,10 @@ type Reply struct {
 	// Err is returned as the call's error.
 	Err error
 
-	// Code is the exit code Attach returns.
+	// Code is the exit code Attach returns. Run returns a non-zero Code, when Err is
+	// nil, as an exitcode.Exited error, which carries the code in ExitCode() the way
+	// a real *exec.ExitError does, so a test needs no helper process to get one. A
+	// non-nil Err wins.
 	Code int
 }
 
@@ -126,6 +132,9 @@ func (f *Fake) Run(ctx context.Context, c runner.Cmd, stdout, stderr io.Writer) 
 	if r.Stderr != "" && stderr != nil {
 		_, _ = io.WriteString(stderr, r.Stderr)
 	}
+	if r.Err == nil {
+		return exitcode.Exited(c.Argv[0], r.Code)
+	}
 	return r.Err
 }
 
@@ -137,6 +146,13 @@ func (f *Fake) Attach(c runner.Cmd, stdin, stdout, stderr *os.File) (int, error)
 	call := Call{Argv: c.Argv, Env: c.Env, Attach: true}
 	r := f.reply(f.record(call), call)
 	return r.Code, r.Err
+}
+
+// Setup returns a runner.Setup that runs on f and writes to the two given writers, which
+// are passed through as they are (nil discards a stream). It is how a test builds the
+// first argument of a client's New.
+func (f *Fake) Setup(stdout, stderr io.Writer) runner.Setup {
+	return runner.Setup{Runner: f, Stdout: stdout, Stderr: stderr}
 }
 
 // Calls returns a copy of every recorded call, in arrival order.
@@ -169,5 +185,14 @@ func FailOn(sub string, err error) func(int, Call) Reply {
 			return Reply{Err: err}
 		}
 		return Reply{}
+	}
+}
+
+// AssertResult fails t when res did not describe the command argv: the Result a client
+// method returns names the argv that ran, whether the method succeeded or not.
+func AssertResult(t testing.TB, res runner.Result, argv []string) {
+	t.Helper()
+	if !slices.Equal(res.Argv, argv) {
+		t.Errorf("Result.Argv = %q, want %q", res.Argv, argv)
 	}
 }

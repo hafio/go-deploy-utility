@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-71 test files, 578 test functions. Two are not tests, and both are os/exec
+81 test files, 637 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -39,11 +39,12 @@ helper-process shims that the tests re-execute as a child:
 | notice | 1 | 8 |
 | notice/noticetest | 1 | 15 |
 | paritydoc | 1 | 9 |
-| confirm | 3 | 20 |
-| execguard | 1 | 25 |
+| charset | 1 | 7 |
+| confirm | 3 | 21 |
+| execguard | 3 | 29 |
 | envref | 1 | 10 |
-| runner | 2 | 62 |
-| runner/runnertest | 1 | 11 |
+| runner | 6 | 73 |
+| runner/runnertest | 1 | 14 |
 | containerart/compose | 4 | 30 |
 | containerart/quadlet | 5 | 37 |
 | containerart/artifacttest | 1 | 17 |
@@ -60,9 +61,14 @@ helper-process shims that the tests re-execute as a child:
 | kube/rbac | 1 | 7 |
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
+| internal/clientcore | 3 | 33 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **71** | **576** |
+| **Total** | **81** | **635** |
+
+`internal/clientcore` has three files: `core_test.go` and `state_test.go` hold the tests, and
+`export_test.go` holds no test, only the seams the external test package reaches (the clock,
+the terminal test and the two private buffers).
 
 The confirm tests always inject `Options.IsTerminal`. Under `go test` the real
 stdin is `/dev/null`, which counts as a character device, so the default
@@ -162,6 +168,21 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestCheckEmptyAndNil` | Empty input is reported without a panic | new |
 | `TestComposeRoundTrip` | Composed pages pass; a bad notice block is refused | new |
 
+### charset, charset_test.go
+
+External package. The rows of the first four tests come from `execguard.TestExportedCharset`,
+which stays where it is; no test of these names existed in `execguard`.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestIsControl` | C0, DEL and C1 are control characters; the runes either side are not | new (T1), rows from `execguard.TestExportedCharset` |
+| `TestIsControlNEL` | NEL (U+0085) is a control character here (N13) | new (T1) |
+| `TestIsInvisible` | Unicode format characters are invisible; a hair space and NEL are not | new (T1), rows from `execguard.TestExportedCharset` |
+| `TestIsSpace` | The whole Unicode White_Space property, NEL and no-break spaces included | new (T1) |
+| `TestUnsafeChars` | The unsafe set as written, no tilde in it, the two path separators | new (T1), rows from `execguard.TestExportedCharset` |
+| `TestCheckValue` | Plain, leading dash, embedded tilde and a literal U+FFFD pass; empty, control, C1, NEL, whitespace, invisible, invalid UTF-8, a leading tilde and every unsafe character are refused with the rule and offset | new (T1) |
+| `TestCheckValueNoEcho` | Refusals built around `hunter2` name the field and show neither the marker nor the whole input | new (T1) |
+
 ### confirm, terminal_test.go, line_test.go, prompter_test.go
 
 | Test | What it covers | Source |
@@ -186,6 +207,7 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestNotTerminalErrorMessage` | The cause text tools embed | new |
 | `TestIsNotTerminalThroughWrapping` | The check sees through wrapping | new |
 | `TestUnansweredWrapsEOF` | The end-of-input error wraps `io.EOF` | new |
+| `TestNoPromptName` | `NoPromptName` is `no-prompt` and `DefaultNoPromptFlag` is that name with the dashes | new (T1) |
 
 ### execguard, execguard_test.go
 
@@ -222,6 +244,16 @@ keys) stay in B.
 | `TestScopeOmitted` | The allowlist message with and without a scope | new |
 | `TestExportedCharset` | `UnsafeChars`, `PathSeparators`, `IsControl`, `IsInvisible`, `ApproveFlag` | new |
 
+### execguard, charset_test.go, hostpath_test.go
+
+External package. T1 adds the `charset` re-exports and `CheckHostPath`.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestCharsetReexport` | Each re-exported name equals its `charset` twin over the basic plane, `IsControl` on NEL excepted | new (T1) |
+| `TestIsControlNELStaysUntilAdoption` | `execguard.IsControl` still leaves NEL out while `charset.IsControl` includes it; the last adoption step makes them one | new (T1) |
+| `TestCheckHostPath` | Relative, absolute, drive-root, backslash, 8.3 and empty paths pass; a leading tilde, controls, invisible and whitespace characters, invalid UTF-8 and every unsafe character but the backslash are refused with the rule and offset | new (T1) |
+| `TestCheckHostPathNoEcho` | Refusals built around `hunter2` name the field and show neither the marker nor the whole path | new (T1) |
 ### envref, envref_test.go
 
 Neither tool tests its resolver on its own: B through `Load`, A through
@@ -313,6 +345,28 @@ and B `TestLoadSecretRefErrors`.
 | `TestEchoRefusesWhatExecRefuses` | Echo refuses what Exec refuses, a done context included, and prints nothing | new |
 | `TestQuoteEscapesUnprintable` | CR, ESC, DEL, C1, NEL, U+2028, NBSP, zero-width and bidi runes and invalid UTF-8 are Go-escaped; tab stays quoted | new |
 
+`Quote` now calls `DisplayQuote` (T1); `TestQuoteTok` and `TestQuote` keep their rows and names.
+
+### runner, setup_test.go, result_test.go, error_test.go, print_test.go
+
+External package (`runner_test`). The tests of an `Error` that depend on a command having
+run (no stdout, no argument value, stderr kept exact) are in `internal/clientcore`, which
+is where the command runs.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestSetupCheck` | A nil runner and a typed-nil `*os.File` stdout or stderr are refused naming the field; nil writers, a file and a buffer pass | new (T1) |
+| `TestSetupWritersDirect` | A file stays the same `*os.File`, a buffer the same buffer, through `Fake.Setup` and into the recorded call | new (T1) |
+| `TestResultStringMasksEnv` | Env shows as keys with every value masked, a key needing quotes is quoted, no keys prints no env part | new (T1) |
+| `TestResultStringStdinIsACount` | Stdin shows as a byte count, 0 for an empty body, nothing for -1; no argv, and stdin with env | new (T1) |
+| `TestErrorIsKind` | `errors.Is` matches an `Error`'s kind and no other, through wrapping; a plain failure matches none | new (T1) |
+| `TestErrorUnwrapKeepsCause` | `context.Canceled` and a `*fs.PathError` stay reachable through an `Error`; no cause unwraps to nil | new (T1) |
+| `TestErrorExitCodeFeedsChildStatus` | A marked `Error` passes its code through `exitcode.ChildStatus`; unmarked it is a failure; -1 passes nothing | new (T1) |
+| `TestErrorTextForms` | `Op: cause`, `Op: kind` and the op alone | new (T1) |
+| `TestDisplayQuoteIsQuote` | `DisplayQuote` and `Quote` agree on plain, spaced, shell-syntax, tilde, embedded-quote, unprintable and empty tokens | new (T1) |
+| `TestPrintable` | Controls (C0, DEL, C1, NEL, CR, newline) and format characters are dropped, text kept | `inspect.TestPrintable` (containercli/inspect), rows kept, NEL, CR and newline added |
+| `TestPrintableLines` | The same, with newline and tab kept | new (T1) |
+
 ### runner/runnertest, runnertest_test.go
 
 | Test | What it covers | Source |
@@ -328,6 +382,9 @@ and B `TestLoadSecretRefErrors`.
 | `TestFakeScriptMayReadCalls` | A Script may call `Calls` without deadlock | new |
 | `TestFakeConcurrentUse` | Concurrent calls are each recorded once; meaningful under `DEV_RACE=1` | new |
 | `TestCallHasAndString` | `Has` matches inside tokens; `String` quotes as Echo does | new |
+| `TestFakeRunReplyCodeIsExitStatus` | A `Run` reply with a `Code` and no `Err` fails with an error carrying `ExitCode()`, read by `exitcode.ChildStatus`; `Err` wins over `Code`; a zero `Code` succeeds | new (T1) |
+| `TestFakeSetup` | `Setup` passes the fake and the two writers through unchanged, passes `Check`, and the call records the same writers | new (T1) |
+| `TestAssertResult` | A matching `Result` passes; a different argv fails once and shows both | new (T1) |
 
 ### containerart/compose
 
@@ -1024,6 +1081,47 @@ the other check.
 | `TestOccupantsStatefulSetPVCsCount` | A StatefulSet's claims keep the namespace | new; from B `TestRetainedPVCsKeepTheNamespace` |
 | `TestOccupantsOwnershipBlind` | With no owned objects, a deployment's own leftovers count | new |
 | `TestOccupantsRefusesUnreadable` | Empty, blank, not JSON, no items, null items, a single object, an item with no kind or name: each keeps the namespace | new; cases from A `TestNamespaceOccupantsRejectsUnreadableOutput` and B `TestNamespaceContentsErrorMeansOccupied` |
+
+### internal/clientcore, core_test.go, state_test.go
+
+External package (`clientcore_test`); `export_test.go` carries the seams. A rig is a core over
+a fake with two buffers as writers; the clock steps by a fixed amount per reading.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestNewRefusesABadSetupProgramOrEnv` | A nil runner, a typed-nil writer, an empty program and an env entry without `=` are refused with the plain, unmarked error; the entry is not shown | new (T1) |
+| `TestNewUsesTheRealClockAndTerminalTest` | `New` with no seams measures a non-negative `Duration` and keeps stderr for a regular file | new (T1) |
+| `TestActWritesBothStreams` | Both streams reach the writers, the argv is program, flags and args, the `Result` describes it, the writer reaches the runner as it is | new (T1) |
+| `TestActPassesAFileDirect` | A file stdout reaches the runner as that file; a file stderr does only when the terminal test says it is one, else it is piped and kept | new (T1) |
+| `TestAnswerReturnsStdoutOnly` | The answer is stdout's bytes, the stdout writer gets nothing, stderr goes to its writer | new (T1) |
+| `TestAnswerEmptyIsNilNotUnansweredOnARealRun` | A real run that prints nothing is a nil answer and no error | new (T1) |
+| `TestAnswerFailureHasNoAnswer` | A failed command returns no bytes | new (T1) |
+| `TestAnswerUnderEchoIsUnanswered` | Under `Echo`, value or pointer, and behind one or two wrappers that name it through `Unwrap() runner.Runner` (as B's `engine.NoEnv` will at adoption), `Answer` is `ErrUnanswered`, code 0, and the line is printed | new (T1) |
+| `TestAnswerThroughAWrapperIsAnAnswer` | A wrapper around a real runner, and a broken one whose `Unwrap` names itself, still answer: the walk through `Unwrap` is bounded and never hangs | new (T1) |
+| `TestProbeDropsStdout` | The runner is handed no stdout; stderr goes to its writer | new (T1) |
+| `TestStreamKeepsNoCopy` | 8 MiB per stream pass to the writers, which the runner gets as they are; a failure keeps no stderr | new (T1) |
+| `TestSecretNeverReachesAWriterResultOrError` | The marker is returned and is in no writer, `Result`, error text or `Error.Stderr`, on success and failure | new (T1) |
+| `TestSecretBufferZeroed` | `Take` wipes the array, growing wipes the array left behind, an empty buffer gives nil | new (T1) |
+| `TestResultOnFailure` | A failure returns the argv, code, `Duration` and an `Error` with the op and the same code | new (T1) |
+| `TestExitCodeNeverNegativeAfterRun` | A code read from the error, a signalled child and a cancel are never negative; only an error with no exit status is -1 and `ErrNotStarted` | new (T1) |
+| `TestDurationMeasured` | `Duration` is the injected clock's two readings around the runner call, on success and failure | new (T1) |
+| `TestCancelIsNotSuccess` | A cancel wraps the context error with code 1, a plain failure unless bounded, then `ErrTimedOut` that still wraps it | new (T1) |
+| `TestCancelBeforeStartIsNotStarted` | A done context starts nothing: no call, `ErrNotStarted`, code -1, the context's error | new (T1) |
+| `TestStderrTeeBounded` | The last 64 KiB are kept, from several writes and from one large one; the writer gets all | new (T1) |
+| `TestErrorStderrKeptExact` | CRLF, escapes, a bell and invalid UTF-8 are kept byte for byte | new (T1) |
+| `TestStderrTeeSkippedForTerminal` | A stderr file the terminal test accepts is not teed; one it refuses is | new (T1) |
+| `TestErrorTextHasNoStdout` | A marker written to stdout is in no error text or `Error.Stderr`, in `Act`, `Answer` and `Probe` | new (T1) |
+| `TestErrorTextHasNoArgumentValue` | A secret argument, stdin and an env value are in no error text | new (T1) |
+| `TestErrorTextShowsTheLastStderrLineOnlyWithoutAWriter` | Without a stderr writer the last line, cleaned and cut at 512, ends the text; with a writer, for a secret, blank or empty it does not; the exit status stays reachable | new (T1) |
+| `TestWithCopies` | `With` writes elsewhere, leaves the original, shares the `State` | new (T1) |
+| `TestConcurrentCalls` | Sixteen `With` copies at once each get their own output and the shared read runs once; meaningful under `DEV_RACE=1` | new (T1) |
+| `TestClassifyRules` | First matching rule wins, none is a plain failure, rules see code and stderr, a never-started run tries none | new (T1) |
+| `TestRunRefusesControlCharacter` | C0, DEL, C1 and NEL arguments are refused by `Run` and `Output` with no call and nothing shown; spaces and braces pass | new (T1) |
+| `TestRunRefusesEmptyArgs` | No arguments is refused by both with no call | new (T1) |
+| `TestPrecheckRefusals` | A typed-nil stderr set through `With` and a bad per-call env entry start nothing and show nothing of the entry | new (T1) |
+| `TestEnvAndStdinAreDescribedNotKept` | Client env then call env reach the runner; the `Result` has keys and a stdin count and no value; nil stdin is -1, empty is 0 | new (T1) |
+| `TestResultArgvIsACopy` | Editing the `Result`'s argv or the caller's args changes neither the record nor a later `Result` | new (T1) |
+| `TestStateOnce` | One `Once` per key, the zero `State` works, many goroutines run the read once | new (T1) |
 
 ### internal/posture, posture_test.go
 

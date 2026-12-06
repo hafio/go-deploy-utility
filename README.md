@@ -31,7 +31,8 @@ may change the API.
 | `paritydoc` | Canonical `docs/parity.md` body and the check both tools run against it | available |
 | `abbrev` | Short forms for commands, platforms and roles | available |
 | `confirm` | Confirmation prompts for destructive commands | available |
-| `execguard`, `envref` | Command allowlist and token checks; environment-name references | available |
+| `charset` | The character rules (control, invisible and unsafe characters) and the check for a plain value | available |
+| `execguard`, `envref` | Command allowlist and token checks, the host-path check; environment-name references | available |
 | `runner`, `runner/runnertest` | The command runner seam and its test fake | available |
 | `containerart/compose`, `containerart/quadlet`, `containerart/artifacttest` | Compose and quadlet escaping and quoting, hardening lines, secret wiring, posture checks | available |
 | `containerart/kubernetes`, `internal/libver` | Kubernetes documents (Secret, TLS and registry Secret, Namespace, ConfigMap, volume, claim, Service, custom and raw) and the workloads (Deployment, StatefulSet, ReplicaSet, DaemonSet, Job, CronJob, Pod) with hardening stated, ownership labels and the lib annotation | available |

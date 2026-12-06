@@ -8,8 +8,12 @@ import (
 	"os"
 )
 
+// NoPromptName is the bare name a tool registers its no-prompt flag under; both tools
+// spell it this way.
+const NoPromptName = "no-prompt"
+
 // DefaultNoPromptFlag is the flag an error tells the operator to pass.
-const DefaultNoPromptFlag = "--no-prompt"
+const DefaultNoPromptFlag = "--" + NoPromptName
 
 // Form is how strict an answer must be.
 type Form int

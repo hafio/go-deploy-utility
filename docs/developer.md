@@ -29,7 +29,12 @@ time, both tools in the same step.
   change that adds it says why.
 - Packages are ordered leaf first, and the import graph has no cycles.
 - Builders and parsers are pure. They return `runner.Cmd` values or parsed data
-  and never execute. Only code that takes a `runner.Runner` executes.
+  and never execute. Only code that takes a `runner.Runner` executes: the
+  clients, which run one operation, never ask, sleep or retry, never run a
+  second operation after the first unless the method's doc names it (a podman
+  secret create after its remove), and never decide whether a failure is a
+  warning. A client runs only through the `runner.Runner` in the `runner.Setup`
+  the tool hands in.
 - Shared code has no globals, registers no flags and never calls `os.Exit`.
   Seams are function fields or parameters. A golden test's update switch is a
   parameter, never a package flag. The one exception is the parity body in
@@ -38,7 +43,9 @@ time, both tools in the same step.
   annotation names the module version, and only a linker flag
   (`-X .../internal/libver.value=VERSION`) can stamp it into a build, so it is one
   unexported package variable, never assigned in code and read through
-  `Annotation()`. An unstamped build reads `devel`.
+  `Annotation()`. An unstamped build reads `devel`. A client's cached state
+  (the podman version, the pinned context) is per client, behind a pointer and
+  `sync.Once`; it is not a global.
 - Every text file is LF in the repo and in every checkout (`.gitattributes`),
   because embedded text and notices are compared byte for byte.
 - An error names what failed and the offending value, with secrets masked, and
@@ -49,7 +56,9 @@ time, both tools in the same step.
   convenience (waiting for a rollout, offering an emptied namespace for deletion,
   reading state for a better message) degrades to a warning when it is refused
   and never blocks the operation; the operation's own result decides the exit
-  code.
+  code. A client returns a typed `Refused` error for a refused convenience step
+  and the tool turns it into a warning; the module never converts a refusal
+  itself.
 - A lifted test keeps its original name, and [test.md](test.md) records its source.
 
 ## Package layout and build order
@@ -76,6 +85,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | R4 | `containerart/quadlet`, `containerart/workload`, `containerart/writer`, `internal/posture`, `containerart/artifacttest` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r4-quadlet.md). `quadlet.Unit`, `Setting`, `File`, `FileMode` and `Unit.Render`: one `workload.Spec` in, one `.container` unit out, written with `writer.Unit` in the 18 positions of the plan and checked for `SinkQuadlet`; a unit extra is checked against the deny list. `File.Digest` is the SHA-256 of the unit without its digest label line, and the unit then carries it as the last label. `workload`: on quadlet a mount, secret or config target holding whitespace, a quote, a backtick, a backslash, `$` or `,` is refused, and a Secret and a Config may not share a name. `writer`: `Bare` refuses a trailing backslash. `internal/posture`: `shmsize` and `ulimit` join the "keys M writes" group of the quadlet deny list (D1), and `servicename` is denied for renaming the generated service; the podman 5.6 keys `remapusers`, `remapuid`, `remapgid` and `remapuidsize` join the host group beside `userns`. `artifacttest`: `ReadOnly`, `Tmpfs` and `Pull` join the release table. The shipped quadlet helpers stay, each documented as replaced by `Unit.Render`, until the last adoption step. Six hand-written goldens in `containerart/quadlet/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `Unit` yet |
 | R5a | `containerart/kubernetes`, `internal/libver`, `containerart/workload`, `containerart/artifacttest`, `kube` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r5-kubernetes.md), part R5a. `kubernetes.Manifest{Owner, Docs}` with `Render`, `Refs` (removal order, Namespace and Raw CustomResourceDefinition left out) and `Objects` (kind, name, namespace, size against `ObjectLimit`); documents `Secret`, `TLSSecret`, `RegistrySecret`, `Namespace`, `ConfigMap`, `PersistentVolume`, `PersistentVolumeClaim`, `Service`, `Custom` and `Raw`, each through the writer's Kubernetes dialect; every problem is collected before any text is built. Owned documents carry the five `Identity.Labels`, the `deploy.solace.com/lib` annotation (`go-deploy-` plus `internal/libver`, `go-deploy-devel` unstamped), the `deploy.solace.com/version` annotation when set, then the tool's own; `Raw` and an unowned `RegistrySecret` carry none. `workload`: `ValidDNSSubdomain`, and `ValidDataKey` exported. `artifacttest`: `CheckKubernetesOwnership` and `AssertKubernetesOwnership`. `kube.NamespaceManifest` is documented as replaced by `kubernetes.Namespace` at the last adoption step. Six hand-written goldens in `containerart/kubernetes/testdata`. Imports `workload`, `writer`, `internal/libver` and the standard library; no tool imports it yet |
 | R5b | `containerart/kubernetes`, `internal/posture`, `containerart/workload`, `containerart/artifacttest` | new; plan 2026-12-05, part R5b (R5c folded in by the owner). Seven workload documents: `Deployment`, `StatefulSet`, `ReplicaSet`, `DaemonSet`, `Job`, `CronJob` and `Pod`, each a `Meta` plus a shared `Template` (the `workload.Spec` container, init containers, a ConfigMap and its volume, CPU, `Placement`, a TCP liveness probe, mounts, and pod and container extras). Hardening is stated, not inherited: automount off, the seccomp profile, and per container no privilege escalation, not privileged, every capability dropped, a read-only root unless writable, and `runAsNonRoot` whenever a user other than 0 is stated. Secrets are projected volumes with `defaultMode: 0400`; configs mount by `subPath`. `Manifest.Render` also checks across documents: a workload's ConfigMap must be in the manifest, in its namespace, with its keys, and its `Spec.Identity` must be the owner. Names: StatefulSet a DNS label and CronJob a DNS subdomain, each of at most 52; Job a DNS label. `internal/posture`: Kubernetes posture constants and the pod and container deny lists for extras, with `KubernetesCheckedAgainst` (1.30). `workload`: `ValidKubeCPU`, `CheckContainerPath` and Kubernetes-only file checks in `Spec.Check`. `artifacttest`: `CheckKubernetesPosture` and `KubernetesWidening`, and a Pod may carry labels after the five. Ten hand-derived goldens. The R5c row of the plan is part of this one |
+| T1 | `charset`, `internal/clientcore`, `runner`, `runner/runnertest`, `execguard`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T1, with its go-ahead note. `charset`: the character rules and `CheckValue`, `execguard` re-exporting them. `execguard.CheckHostPath`. `runner`: `Setup`, `Result`, `Error` with eight kinds, `DisplayQuote`, `Printable`, `PrintableLines`. `runnertest`: `Fake.Setup`, `AssertResult`, and a `Reply.Code` read by `Run`. `confirm.NoPromptName`. `internal/clientcore`: the executor core every client will share (five stream classes, the bounded stderr tail, the secret buffer that is wiped, `Classify`, per-client `State`). No client yet and no exported name removed or changed; every shipped builder keeps working until the last adoption step |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -83,6 +93,33 @@ B uses it until then. Each tool keeps its own version printing.
 `internal/build` holds the helpers `containercli`, `kube` and `podman` share: the
 argv copy, the non-nil stdin copy, sh single-quoting and the upload script. It is
 internal, so neither tool can import it, and it changes no builder's output.
+
+`internal/clientcore` (T1) is the executor core the clients (T3 onwards) share, so no
+client copies the write, capture, mask, time and classify code. `New(setup, program,
+flags, env)` checks the `Setup`, the program and the env entries once and returns the
+plain error, unmarked. A method builds a `clientcore.Cmd` (args after the program and
+flags, stdin, extra env, its `Rule` list, `Bounded`) and calls one of five classes, which
+fix what happens to the two streams: `Act` (both to the writers, stderr also kept for
+the error), `Answer` (stdout returned, `ErrUnanswered` under `Echo`, also behind a tool's
+wrapper that names the `Runner` it wraps through `Unwrap() runner.Runner`), `Probe` (stdout
+dropped), `Stream` (both to the writers, nothing kept) and `Secret` (stdout returned
+from a private buffer that is wiped, never in a writer, `Result` or error, stderr not
+kept). `Run` and `Output` are `Act` and `Answer` for arguments a tool supplies, refused
+first when empty or holding a control character; they allow spaces and braces. Stderr is
+kept, last 64 KiB, unless the writer is a terminal (capturing needs a pipe and a pipe
+turns progress bars off); the terminal test is `confirm.IsCharDevice` until T2 moves it.
+With no stderr writer, `Error()` ends with the last cleaned stderr line. A result with no
+exit status means the command never started: `-1` and `ErrNotStarted`. `With` returns a
+copy that writes elsewhere and shares the `State`. To add a client method:
+
+1. Write the builder (pure, in the package, taking the client's program and flags) and
+   its parser.
+2. Add the method to the client in the file of its family; pick the stream class and the
+   `Rule` list; wrap the cause with `%w`.
+3. Add its row to the package's `client_test.go` with the fake: argv, what it captures,
+   what goes to each writer, every `Kind`.
+4. Add it to the catalogue table of [test.md](test.md) and, when only a real engine can
+   confirm it, to [smoke.md](smoke.md).
 
 `internal/posture` sits at the module root, not under `containerart`, so that the
 renderers and the top-level `artifacttest` can both import it and no tool can.
@@ -252,9 +289,23 @@ Notes on the available packages:
   wrapper (22 names, case-folded, `.exe` stripped) is never permitted, by either
   route. Leading-`~` expansion stays in each tool; the guard refuses a leading
   `~` it is handed.
-- `execguard.UnsafeChars`, `PathSeparators`, `IsControl` and `IsInvisible` are
-  the one charset definition. A host-path gate derives its own set from them
-  rather than copying it.
+  A client checks its structured words once in `New` (E24); `Run` and `Output`
+  check their arguments with the core's control-character rule (below). `Check`,
+  `Rules`, `Approvals` and `Approve` stay until the last adoption step and go
+  with it.
+- `charset` (T1) is the one charset definition: `IsControl`, `IsInvisible`,
+  `IsSpace`, `UnsafeChars`, `PathSeparators` and `CheckValue`, the check for a
+  plain value written bare (valid UTF-8, not empty, no control, whitespace or
+  invisible character, none of `UnsafeChars`, no leading `~`; a leading `-` and
+  an embedded `~` pass). U+0085 is a control character there. `execguard`
+  re-exports the names under their old spelling until the last adoption step,
+  with one difference kept on purpose: `execguard.IsControl` still leaves NEL to
+  the whitespace check, so no tool changes through `go.work`; the adoption step
+  turns it into a plain re-export. A host-path gate derives its own set from
+  `charset` rather than copying it, or calls `execguard.CheckHostPath`: valid
+  UTF-8, no control, invisible or whitespace character, none of `UnsafeChars`
+  except the backslash, no leading `~` (the tool expands it), an empty path
+  passes, and no message shows the path.
 - `envref.Ref` pairs a secret field with its reference key. `Check` needs no
   environment; `Resolve` takes the lookup seam (`os.LookupEnv`, or nil for a
   command with no environment access). An unset or empty variable is an
@@ -266,6 +317,25 @@ Notes on the available packages:
   helper over `Run`: `Combined` (A's `Run`), `Split` (A's `RunSplit`) and
   `Output` (B's `Output`). Each returns what was captured even when the run
   fails. The package doc maps every old method of both tools.
+- `runner.Setup{Runner, Stdout, Stderr}` is what a client's `New` takes; its
+  `Check` refuses a nil `Runner` and a typed-nil `*os.File`. A real `*os.File`
+  reaches the child as it is; any other writer is piped; nil discards.
+  `runner.Result{Argv, Stdin, EnvKeys, ExitCode, Duration}` describes the last
+  command a method ran and comes back with a failure too: stdin as a byte
+  count (-1 when none), env as keys only, `ExitCode` never negative once a
+  command ran (a signalled child and a cancelled run are 1) and -1 when it
+  never started. `runner.Error{Op, Kind, Stderr, Code, Err}` carries the method,
+  one of eight kinds (`ErrRefused`, `ErrNotFound`, `ErrUnanswered`,
+  `ErrTimedOut`, `ErrUnsupported`, `ErrNoContext`, `ErrPartial`,
+  `ErrNotStarted`; nil for a plain failure), the exact stderr, the exit code and
+  the cause; `errors.Is` matches the kind, `Unwrap` reaches the cause, and
+  `ExitCode()` is what `exitcode.ChildStatus` reads. Its text is `Op: cause`
+  and never holds stdout, an argument value or an env value. `DisplayQuote` is
+  `Quote` under its final name (`Quote` calls it until the last adoption step);
+  `Printable` and `PrintableLines` drop control and format characters, the
+  second keeping newline and tab. `runnertest.Fake.Setup` builds a `Setup`,
+  `AssertResult` checks a `Result`'s argv, and a `Reply.Code` on a `Run` is an
+  `exitcode.Exited` error.
 - `Exec` interrupts a cancelled command and kills it when `Grace` ends (2s by
   default). A cancelled run is an error wrapping `ctx.Err()`, never success. A
   command that exits 0 while a process it started holds its output open

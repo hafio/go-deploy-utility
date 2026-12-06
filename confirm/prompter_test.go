@@ -253,3 +253,14 @@ func TestUnansweredWrapsEOF(t *testing.T) {
 		t.Errorf("Unanswered() = %v, want \"reading input: EOF\" wrapping io.EOF", err)
 	}
 }
+
+// TestNoPromptName: the bare name both tools register and the flag an error names are
+// the same word, one with the dashes.
+func TestNoPromptName(t *testing.T) {
+	if NoPromptName != "no-prompt" {
+		t.Errorf("NoPromptName = %q, want %q", NoPromptName, "no-prompt")
+	}
+	if DefaultNoPromptFlag != "--"+NoPromptName {
+		t.Errorf("DefaultNoPromptFlag = %q, want %q", DefaultNoPromptFlag, "--"+NoPromptName)
+	}
+}

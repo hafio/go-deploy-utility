@@ -215,6 +215,20 @@ supports as well.
 - [ ] A StatefulSet with no `serviceName`: the API server accepts or refuses it at the oldest supported
       release (M leaves the field optional; the apps/v1 type lists it as required).
 
+## T1: the client core (not yet run)
+
+Run on a Linux host with a cluster context for the first row; each row drives `runner.Exec` through the
+core from a scratch program until the first client lands.
+
+- [ ] A bare `kubectl apply -f -` through `Act` with `os.Stdout` and `os.Stderr` shows kubectl's own output
+      live, in order.
+- [ ] `docker compose up -d` through `Act` with a buffer as stderr: the pull progress is piped (no bars)
+      and the compose child still finishes; with `os.Stderr` as a terminal the bars are drawn, and
+      `Error.Stderr` is empty if it fails.
+- [ ] `Exec.Run` of a command that exits 3: `Result.ExitCode` is 3; of one killed by `kill -9`: 1.
+- [ ] A command that exits 0 while a grandchild holds stdout open: the call returns after the grace period
+      with `ExitCode` 0 (runner.go, the held-pipe case).
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

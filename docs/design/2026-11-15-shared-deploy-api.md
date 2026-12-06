@@ -596,6 +596,9 @@ deny list there (`ShmSize` and `Ulimit`).
   built: the Kubernetes documents, `internal/libver` and the ownership check; part R5b (the seven
   workload kinds, `Template`, posture and the Kubernetes branch of `Spec.Check`, with R5c folded in) built
   2026-12-06 and awaiting the owner's gates.
-- **E4 and the flatten of ruling 11** are reopened: the owner reviews the flattened layout,
-  [../review/2026-11-17-env-layout.md](../review/2026-11-17-env-layout.md), before key
-  placement is decided.
+- **E4 and the flatten of ruling 11** were reopened on 2026-11-17. Every key was decided by
+  2026-11-27, and the owner approved the flattened layout,
+  [../review/2026-11-17-env-layout.md](../review/2026-11-17-env-layout.md), on 2026-12-06.
+- **Sixth build step**: [2026-12-06-plan-t-clients.md](2026-12-06-plan-t-clients.md), the
+  clients (T1 to T9), approved 2026-12-06. The breaking tag is v1.0.0, after the clients and
+  one adoption round per tool.

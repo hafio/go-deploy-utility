@@ -88,16 +88,9 @@ func MaskEnv(env []string) string {
 }
 
 // Quote renders a command line for display, one token at a time. Display only: nothing
-// that runs ever goes through it.
-func Quote(name string, args ...string) string {
-	var b strings.Builder
-	b.WriteString(quoteTok(name))
-	for _, a := range args {
-		b.WriteByte(' ')
-		b.WriteString(quoteTok(a))
-	}
-	return b.String()
-}
+// that runs ever goes through it. It is DisplayQuote under its old name, kept until the
+// last adoption step.
+func Quote(name string, args ...string) string { return DisplayQuote(name, args...) }
 
 // quoteTok renders one token. A token with a rune that does not print -- a control
 // character other than tab and newline, an invisible or non-ASCII space rune, invalid

@@ -8,7 +8,9 @@ no image, no binaries; consumers fetch the tag.
 
 - Shared code imports no tool type or config, has no globals (one exception: the linker-stamped `internal/libver`), registers no flags
   and never calls `os.Exit`. Builders and parsers return `runner.Cmd` values or
-  data and never execute. Full rules: docs/developer.md "Rules for shared code".
+  data and never execute. Clients (`containercli`, `podman`, `systemd`, `kube`
+  `Client`) execute one operation each, only through the `runner.Runner` in the
+  `runner.Setup` the tool hands in. Full rules: docs/developer.md "Rules for shared code".
 - Common artifacts and operations live in the module; customisation and
   orchestration stay in the tools (2026-11-15). Standard library first; any
   dependency is pinned exactly with its reason in the change.

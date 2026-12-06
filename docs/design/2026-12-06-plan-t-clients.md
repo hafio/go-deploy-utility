@@ -1,0 +1,1199 @@
+# Plan T: the clients
+
+Approved 2026-12-06 with the recommended answers to the open points, except as the owner ruled:
+open 22 is A (one adoption round per tool, after M is complete); open 17 is not built; open 16
+puts the `--delete-namespace` name in M; the env flatten (road item 9) is decided; the breaking
+tag is v1.0.0, and it comes much later. The rulings are written under each point.
+
+The owner chose the clients as the next build step on
+2026-12-06, after R1 to R5 (the rendering work, all committed; R5b passed its gates the same
+day at 99.9%). The owner also ruled that everything lands before the breaking tag: the clients,
+the atomic generate write (S11 and gdu 7), the new-tool guide and example tool (design note
+9.3 step 3), the renderer adoption into A and B, and items 4 to 11 of
+[../review/2026-11-15-surface-review.md](../review/2026-11-15-surface-review.md) section 6 (item 3
+is R1 to R5, item 2 is the catalogue). This plan details the clients only; "Road to the breaking
+tag" lists the rest in a proposed order.
+
+Sources: the catalogue [2026-11-17-catalogue.md](2026-11-17-catalogue.md) (the spec; "the
+catalogue" below), the design note
+[2026-11-15-shared-deploy-api.md](2026-11-15-shared-deploy-api.md)
+sections 3, 5, 6, 9.3, 10 and 11 (11 wins over 3 to 8, 10 wins over 11), the surface review
+questions N1 to N75 and E18 and E24 (every N answered "ok" 2026-11-18 as recommended, N9 and N10
+reshaped by E24), and the shipped code of `runner`, `runner/runnertest`, `containercli`,
+`containercli/inspect`, `podman`, `systemd`, `rootless`, `kube`, `kube/rbac`, `kube/nsgate`,
+`watch`, `execguard`, `envref`, `exitcode`, `internal/build` and `confirm`, read for this plan.
+Model: [2026-12-05-plan-r5-kubernetes.md](2026-12-05-plan-r5-kubernetes.md). M changes only; no tool
+and no tag changes in any T part.
+
+Executor: a Sonnet agent builds each part, this session reviews the diff, and the owner runs
+every gate (`./scripts/dev.sh all scan`, then `cov`). Each part is approved, built, reviewed and
+gated on its own and ends with the tree green. Every part is additive (settled point 1), so a
+part that fails its gate blocks nothing already shipped.
+
+## Where the tools stand
+
+Both tools already adopted S1 to S9: A merged `adopt-go-deploy-utility` as `53747e5` and B as
+`f89232b`; each go.mod requires `go-deploy-utility v0.1.3`; A has 30 and B 83 Go files that
+import the module, covering runner, execguard, envref, exitcode, confirm, abbrev, notice,
+paritydoc, compose, quadlet, artifacttest, containercli, inspect, podman, systemd, rootless,
+watch, kube, rbac and nsgate. The branch is gone because it was merged. So the adoption question
+is about what comes after S9 (renderers, labels, keys, clients); "Road to the breaking tag" is
+written on that basis.
+
+## Why this step now
+
+Rendering is finished, so the artifacts a tool writes are M's. What each tool still repeats is
+the code that runs one operation: build the command, run it, capture what is parsed, classify a
+refusal, word the error (design note section 2). The tools' own wrappers are large: A's
+`internal/runner/runner.go` is 1214 lines, B's `internal/container/manager.go` and
+`internal/k8s/*.go` are 7027 lines together (18156 with their tests). The catalogue's 71
+operations replace most of it. They are also the part of the breaking tag with the most new
+behaviour (typed errors, writers, a masked `Result`), so they are built first and smoke-checked
+on real engines longest.
+
+## Settled points (decided in the sources; the plan only applies them)
+
+1. **Additive.** Every T part adds a client and leaves the builders and parsers it covers
+   exported and working, each documented as "replaced by `Client.X`", exactly as R3b and R4 left
+   `compose.Quote` and `quadlet.Escape` (docs/developer.md, notes on `containerart/compose`;
+   R3 open 5). They go private at the last adoption step, which is when the tools stop calling
+   them (open 2). Design note 7 point 6 and section 6 say the same: the tools change their call
+   sites in the breaking tag.
+2. **One client per command family, set up once** (section 3.1, ruling 3 as reshaped by E24):
+   `New(s runner.Setup, cfg) (*Client, error)` checks the structured words once and returns
+   its error unwrapped and unmarked (N1), so A keeps its exit 2. A client value is safe for
+   concurrent use; `With(stdout, stderr)` returns a copy for one call and shares cached state
+   (podman version, pinned context) through a pointer behind `sync.Once` (X10). That is state
+   per client, so "no global state" holds.
+3. **Two writers, one answer** (ruling 1): a method with an answer hands its stdout back and
+   writes only stderr; a method that acts writes both. No error text embeds captured stdout.
+   The stream classes ANS, ACT, PRB, STR and SEC of catalogue 2 are fixed per method.
+4. **Errors and result** (ruling 4, N3, N4, N5, N28, X3): `runner.Result{Argv, ExitCode,
+   Duration}` describes the last command a method ran and comes back on failure too; `ExitCode`
+   is never negative after a command ran (a signalled child is 1), -1 means it never started.
+   `runner.Error` carries `Op`, `Kind`, the exact stderr bytes, the code and the cause; the
+   seven kinds of ruling 4 plus two the method tables need (a plain failure, and "never
+   started"; X3).
+5. **Run and Output** on every client (ruling 2): the command gets the client's program,
+   context flags, session environment, writers, result and errors; the module decides nothing
+   about the command (X13).
+6. **Program words** (E24): `kubernetes.cli` is `kubectl` or `oc`; `docker.cli` is `docker` or
+   `nerdctl`; `docker.compose` is `plugin` or `standalone`; contexts are optional; podman and
+   systemd have no command word. The program resolves on PATH by its fixed name through
+   `runner.Resolve`. No `--allow-command`, no free-form command key.
+7. **Output of a command never goes to a log by M.** M writes to the two writers it was given
+   and to nothing else; it prints no line of its own.
+8. **Least privilege** (docs/developer.md "Rules for shared code"): no client escalates, none
+   runs a command to learn something it can read in Go (ruling 7), a probe asks only about what
+   an operation is about to write, and a step taken only for convenience returns a typed error
+   the tool downgrades. Each part states its own rows below.
+9. **Rulings 5, 6, 11 and 13 and the decided-only methods** (`LoadState`, `SecretIDs`,
+   `SecretLabels`, `WhoAmI`, `ListLabelled`, `NamespaceLabels`) are in; `Login` is not (E18).
+
+## Catalogue against the shipped code
+
+Found by reading the catalogue next to the code. Each row gives what the catalogue assumes, what
+the code has, and the correction the plan adopts. Tool call sites are in "What each part changes
+in A and B"; the catalogue's own `A` and `B` line numbers are stale (the tools merged S1 to S9
+after 11-17: A's `Preflight` is now at internal/runner/runner.go:376, not :391; `Kubernetes` at
+:136), so each part's go-ahead re-greps them.
+
+| # | Catalogue says | Code has | Plan adopts |
+| --- | --- | --- | --- |
+| M1 | `runner.Result`, `Setup`, `Error`, seven kinds | none of them; `Runner` is `Run` and `Attach` only (runner/runner.go:123-136) | T1 adds them; `Runner` is unchanged, so the fake and Echo keep working |
+| M2 | `Error` has field `ExitCode` and method `ExitCode()` | Go forbids a field and a method of one name | the field is `Code`; the method `ExitCode()` stays, since `exitcode.ChildStatus` reads `interface{ ExitCode() int }` (exitcode.go:141-152) |
+| M3 | `Echo.W` required (ruling 12), `Quote` becomes `DisplayQuote`, `Exec.Announce` takes the Cmd (N7) | `W` optional, defaulting to stdout (echo.go:25-36); `Quote` (echo.go:92); `Announce(path, args)` (runner.go:100) | T1 adds `DisplayQuote` as the name and keeps `Quote` until adoption; `W` stays optional until the last adoption step, where it becomes required (ruling 12), so every T part stays additive (review); `Announce` keeps its signature until adoption (open 2) |
+| M4 | the fake scripts a failed command's exit code | `Reply.Code` is read by `Attach` only; `Run` returns `Reply.Err` (runnertest.go:75-85, :114-131) | `exitcode.Exited(name, code)` already is an error carrying `ExitCode()` (exitcode.go:105); T1 lets `Reply.Code` on a `Run` return it, so no test needs a helper process to get a code |
+| M5 | builders take no base; the client builds the program from `Config` | every builder takes `base []string`, "the guarded engine argv", and the docs name a wrapper such as `["lima", "nerdctl"]` (containercli.go:6-9) | the client derives its base from `Config` (E24); the builders keep `base`. A wrapper command is gone with the free-form key, as E24 says |
+| M6 | `Engine.Title` exported (N34) | `title()` unexported (containercli.go:35) | T6 exports `Title`, keeps `title` as a thin caller until adoption |
+| M7 | `containercli.Remove` goes (CR-0001) | still exported (containercli.go:154); neither tool calls it | T6 removes it; no tool test names it |
+| M8 | `ComposeUp` and `ComposeDown` run `-p <project>`, take `Env`, `Recreate` | `composeCmd` writes `-f - --project-directory <dir>` and no `-p`; the file always carries `name:` (R3b, C9) (containercli.go:90-114) | the client adds `-p` (gdu 9, G-name) and an options struct as the catalogue says; the old builders stay as they are |
+| M9 | `inspect.Containers` returns an error; `Container.Secrets` has name and ID | returns `(Cmd, ok bool)` (inspect.go:26); `Secrets []string`, names only (inspect.go:66) | T6 adds the client method over a private builder, decodes `Config.Secrets[].ID` into a new `Secret{Name, ID}` slice beside `Secrets`, and keeps `Secrets` until adoption |
+| M10 | `podman.CreateSecret(..., labels Labels)` and `Selector{Product, Instance}` are placeholders because the label design note is not written | R3a shipped `workload.Identity`, `Label`, `Identity.Labels()` (the five keys, labels.go:85), `CheckLabelKey` and `CheckLabelValue`; `CreateSecret(base, name, value, replace, labels ...string)` takes strings (podman.go:65) | the client takes `workload.Identity` and writes `Identity.Labels()`; `ListLabelled` takes the same Identity (open 12) |
+| M11 | `kube.ValidDNSLabel` is a rename of `ValidLabel` and `ValidDNSSubdomain` is added (N59) | both exist in `workload` since R1 and R5a (names.go:13, :30); `kube.ValidLabel` is its own copy of the loop (kube.go:265) | nothing is added to `kube`; clients call `workload.ValidDNSLabel` and `ValidDNSSubdomain`; `kube.ValidLabel` becomes a one-line delegate in T7 (R1 planned it) and is removed at adoption |
+| M12 | N58: the Namespace document lives "in a package under kube" | `kubernetes.Namespace` in `containerart/kubernetes` (R5a), with the ownership labels; `kube.NamespaceManifest` documented as replaced (kube.go:50-56) | N58 is met by R5a; `NamespaceManifest` stays until adoption |
+| M13 | K16: `Apply` checks each document of the stream against the size limit | `ObjectLimit` and `Manifest.Objects` exist (manifest.go:23-27, :369) but read a `Manifest`, and `Apply` gets bytes | a stream scan is needed; it goes in `kubernetes` beside `ObjectLimit` (open 11), and `generate` uses the same scan to warn |
+| M14 | Remove reads names; X18 (CRD) open | `Manifest.Refs` already writes a name-only delete stream in reverse order and leaves out a Namespace and a raw CRD (manifest.go:341-350) | `Delete(refs)` is the remove path for a rendered set; `DeleteNamed` is for names the tool holds; X18 is answered in open 9 |
+| M15 | `rbac.Verdict` is removed (unused) | B calls it (solace-cnt-scripts internal/k8s/preflight.go:120) | `Verdict` stays through T9; `rbac.Run`'s error answers the same three states, and the adoption step moves B (open 14) |
+| M16 | `rbac.Probe.Subresource` and `AllNamespaces` have no non-test caller | B reads `p.AllNamespaces` (preflight.go:79) and A passes an `AllNamespaces` to `kube.Get` | both fields stay; the catalogue's "drop is the owner's" stands. Re-grep for a setter at T9's go-ahead |
+| M17 | `nsgate.Occupants(Listing, Owned)`, `Object` and `Protected` move to `kube` | `Occupants(out string, owned []Object) ([]string, error)`, `Object`, `Protected`, `List`, `DeleteProbe()` all in `nsgate` (nsgate.go:30-93) | T7 adds `kube.Protected` and `kube.Object`, T9 the `Listing` forms; the old ones stay until adoption |
+| M18 | `systemd.State` returns `UnitState`; "unknown" is not Stopped (N46, ruling 13) | `State(out) (string, bool)`, `Stopped("unknown")` is true (systemd.go:49-75) | T3 adds `UnitState` and its methods; the old functions stay until adoption, and adoption fixes the "unknown" reading in the tools |
+| M19 | `rootless.Host`, `UserSession(euid, Host)`, `CheckIDMap(maps, uid, gid) *IDMapError`, `SubIDRefusal`, `LingerFix` | `UserSession(euid, getenv, isDir)` (rootless.go:84), `CheckIDMap(out, file, id, key, value) error` (:230), `ProcLimits` (:184), `HardLimit(procLimits, name)` (:192), `NextFreeRange`, `SubIDFix` exported; the rest do not exist | T5 builds them; the old forms stay until adoption |
+| M20 | `execguard.CheckValue`, `CheckHostPath`, a neutral character package (N11, N12, N14) | not there; `IsControl` leaves U+0085 out (execguard.go:194); `Rules`, `Approvals`, `Approve`, `ApproveFlag` still the token rules E24 removes | T1 adds `CheckValue`, `CheckHostPath` and the package; the token rules stay until adoption (open 7, open 8) |
+| M21 | `NoPromptName` and `NoPromptFlag` in `execguard` (N10) | `confirm.DefaultNoPromptFlag` exists (prompter.go:12) | no second constant in `execguard`; `confirm` gains `NoPromptName` (open 6) |
+| M22 | `kube.Config.ContextFile` "G-host with a leading `~` expanded (gdu 2)" | the module reads no environment or home outside `Host`, and docs/developer.md says tilde expansion stays in each tool, the guard refusing a leading `~` | the tool expands, `New` refuses a leading `~` (N14); catalogue 2.5 corrected |
+| M23 | `Info` answers PRB and carries `EngineHint` | `Info`, `InfoError(engine, base, rootless, out, err)`, `EngineHint` (containercli.go:49-90) | as catalogue; `InfoError`'s `out` parameter goes with the builder at adoption |
+| M24 | `inspect.Printable` moves to `runner.Printable` plus a form keeping newline and tab (N27) | `Printable` in `inspect` (inspect.go:195), and `runner.printable` is a different private test (echo.go:121) | T1 adds `runner.Printable` and `PrintableLines`; `inspect.Printable` delegates until adoption |
+| M25 | the pull classifier needs the policy word list | `workload.ValidPullPolicy(sink, word)` exists (words.go:145) and `ParseImage` and `Image.Check` hold the image grammar | `Pull` calls them; no new image or policy grammar in `containercli` |
+| M26 | gdu 4 grammar table "still to be written" (X11) | R1 and R3a ship: image reference, container name rule (`CheckName`), label value, DNS label and subdomain, time zone, host name, mount source | what is still missing is listed per part: unit name (T3), registry-free kind, verb, resource, selector, context (T7), path operand and `CheckHostPath` (T1), property name (T3) |
+| M27 | `runner.Exec.Run` hands back only an error | confirmed (runner.go:179); `Attach` returns `(int, error)` | clients build the `Result` around `Exec`; `Duration` is measured in the core, not the runner |
+| M28 | tool call-site lines | stale, see above | re-grepped per part |
+| M29 | `Run` and `Output` forbid control characters in args | `Cmd.Check` forbids an empty Argv, an empty program and a bad Env entry only (runner.go:59-72) | the control-character check lives in the core, over `CheckValue`, not in `Cmd.Check` (it would change `Exec` for every tool) |
+| M30 | what R1 to R5 already give the clients | posture, writer, renderers, `Identity`, `libver`, `Refs`, `Objects`, `ObjectLimit`, `kubernetes.Namespace` | clients import `workload` (names, words, labels) and `kubernetes` (size, refs) and nothing else of `containerart`; `writer` and `posture` are not needed |
+
+## The rule change
+
+CLAUDE.md and docs/developer.md say builders and parsers never execute, and only code that
+takes a `runner.Runner` executes. The clients of design note section 3 execute. The sources
+already allow it: section 1 lists "Executors, new" as a fourth kind of shared code; section 5
+lists the edits "if this is accepted" and the owner accepted them on 2026-11-15 (section 7
+points 1 to 8); section 10 ruling 7 reaches further, because host facts are read "in Go", so a
+package that "reads nothing" (docs/developer.md:358-360) now reads files through an injected
+`Host`. Two sentences stay true and are kept: nothing executes without a `runner.Runner` in a
+`Setup` the tool hands in, and the builders and parsers are still pure. What changes is that
+"only code that takes a Runner executes" now has a second kind of code that takes one. The
+edits below are made by T1 (first four) or by the part named; this plan changes none of them.
+
+| Where | Today | New wording |
+| --- | --- | --- |
+| CLAUDE.md:10-11 | "Builders and parsers return `runner.Cmd` values or data and never execute." | "Builders and parsers return `runner.Cmd` values or data and never execute. Clients (`containercli`, `podman`, `systemd`, `kube` `Client`) execute one operation each, only through the `runner.Runner` in the `runner.Setup` the tool hands in. Full rules: docs/developer.md." |
+| docs/developer.md:31-32 | "Builders and parsers are pure. They return `runner.Cmd` values or parsed data and never execute. Only code that takes a `runner.Runner` executes." | "Builders and parsers are pure ... and never execute. Only code that takes a `runner.Runner` executes: the clients, which run one operation, never ask, sleep or retry, never run a second operation after the first unless the method's doc names it (a podman secret create after its remove), and never decide whether a failure is a warning." |
+| docs/developer.md:34-35 (no globals) | "Shared code has no globals ..." | add: "A client's cached state (the podman version, the pinned context) is per client, behind a pointer and `sync.Once`; it is not a global." |
+| docs/developer.md:46-52 (least privilege) | commands, probes, warning on convenience steps | add: "A client returns a typed `Refused` error for a refused convenience step and the tool turns it into a warning; the module never converts a refusal itself." |
+| docs/developer.md:248-254 (`execguard.Check` "is the one command guard") | a tool calls it in every executor right before argv is built with a `Rules` value per field | "A client checks its structured words once in `New` (E24); `Run` and `Output` check their arguments with `execguard.CheckValue`. `Check`, `Rules`, `Approvals` and `Approve` stay until the last adoption step and go with it." |
+| docs/developer.md:265-277 (`runner.Runner`, `Exec`, errors) | "Errors read `argv0: cause` and never carry an argument" | add `Result`, `Error` and the kinds, `Setup`, the writers; `Quote` named `DisplayQuote` |
+| docs/developer.md:278 (`Echo`) | "writes nothing to the command's own streams" | a method that answers returns Unanswered under Echo; `W` becomes required at the last adoption step |
+| docs/developer.md:357-362 (podman, systemd, rootless) | "they never execute, read a file or read the environment ... Every host probe is a `runner.Cmd` or a seam parameter" | "`podman`, `systemd`, `containercli`, `kube` have a client that executes (above). `rootless` reads files and the environment only through the injected `rootless.Host`; every other function is pure." |
+| docs/developer.md:363, 392, 436 ("A podman builder takes `base`", `containercli` and `kube` builders) | builders take the guarded argv | "Until the last adoption step the builders keep `base`; a client builds its own base from its `Config`." |
+| docs/developer.md:365-369 (secrets), :370-377 (`IsActive`), :383-391 (`UserSession`), :441-446 (namespace create), :447-452 (rollout wait), :453-460 (`rbac.CanI`), :461-468 (nsgate) | each tells a tool which builders to chain | each gains the client method that replaces the chain, or is rewritten at the step that removes the builder |
+| docs/developer.md "Package layout and build order" | rows B1 to R5b | rows T1 to T9; `internal/clientcore` and `internal/terminal` named under the layout |
+| package docs: containercli/containercli.go:10, kube/kube.go:13, podman/podman.go:7, systemd/systemd.go:5 | "Nothing here executes: a tool runs the returned Cmd through its runner.Runner." | "The builders and parsers execute nothing: a tool runs a returned Cmd through its runner.Runner, or calls the `Client`, which runs it." |
+| runner/runner.go:2-3 | "Builders return a Cmd; only code that holds a Runner executes one." | add the clients |
+| design note 3.3 rule 4 ("never reads the environment or a file") | superseded by ruling 7 for `rootless` | already overridden by section 10; the catalogue 7 says it is reworded; no edit to the note |
+| README.md package table | no clients | a client row per package |
+| paritydoc/body.md | rules that name each tool's wrapper | the adoption plan's list (parity body edits are item 8 of the review); not edited here |
+
+## Packages and imports (review item 5, for the clients)
+
+New packages: `internal/clientcore` (the shared executor core), `internal/terminal` (terminal
+facts and the attach session), and `charset` (the character rules, open 7). Every other part adds
+files to a package that exists. Imports, each leaf first, no cycles:
+
+| Package | Imports (module) | Added by |
+| --- | --- | --- |
+| `charset` | none | T1 |
+| `exitcode` | none | shipped |
+| `execguard` | `charset` | T1 |
+| `runner` | `exitcode`, `charset`, `execguard` (for `UnsafeChars` in `DisplayQuote`) | T1 |
+| `internal/terminal` | none | T2 |
+| `internal/clientcore` | `runner`, `charset`, `internal/terminal` | T1, T2 |
+| `systemd` | `runner`, `internal/clientcore`, `internal/build` | T3 |
+| `podman` | `runner`, `internal/clientcore`, `containerart/workload` | T4 |
+| `rootless` | `podman` (for `IDMaps`) | T5 |
+| `containercli`, `containercli/inspect` | `runner`, `internal/clientcore`, `workload` | T6 |
+| `kube` | `runner`, `internal/clientcore`, `workload`, `containerart/kubernetes` | T7, T8 |
+| `kube/rbac`, `kube/nsgate` | `kube`, `runner` | T9 |
+
+`rootless` imports `podman` only for the `IDMaps` value (open 12 settles the home of that type);
+`podman` never imports `rootless`. `kube` importing `containerart/kubernetes` (for `ObjectLimit`
+and the stream scan) is the one new link from an operation package to an artifact package;
+`kubernetes` imports nothing of `kube`, so there is no cycle. The alternative (copy the limit)
+is rejected: the K16 number would then live twice.
+
+## Order of parts and why
+
+| Part | Holds | Depends on | Why here |
+| --- | --- | --- | --- |
+| T1 | set-up, `Result`, `Error`, writers, `Run` and `Output`, fake, `execguard` additions | none | every client needs it; rulings 1 to 3 and catalogue 2.1 are the shared conventions |
+| T2 | the attach session, the terminal package, the `Target` interface | T1 | exec and attach are used by two clients and need Windows hand checks; built once |
+| T3 | `systemd.Client` (12 methods) | T1 | smallest client, no secret, no attach: it proves the core on a real shape before the larger ones |
+| T4 | `podman.Client` (9 methods) | T1 | secrets stdin, the SEC class, the version cache and `sync.Once` |
+| T5 | `rootless.Host` and the pure refusals | T4 | ruling 7; `IDMaps` comes from T4; no executor |
+| T6 | `containercli.Client` (21 methods), `inspect` | T1, T2 | engines, compose, pull; uses `Target` |
+| T7 | `kube.Client` part 1: cluster operations | T1 | apply, delete, namespace, scale, rollout, get, logs, pin |
+| T8 | `kube.Client` part 2: pod target, Secret reads, the extras | T2, T7 | exec, upload, copy, `SecretKeys`, `CheckSecretKeys`, `SecretValue`, `ServerVersion`, `Top`, `WhoAmI`, `ListLabelled` |
+| T9 | `rbac.Run`, `nsgate.Read` and the pure gate | T7 | needs `kube.Client`; the namespace gate as a whole (review item 6) |
+
+T1 to T4 are detailed below, in the form of the R5 plan. T5 to T9 are given at the level of
+method tables, tests and smoke rows, with less prose, because the catalogue already carries each
+method's grammar and errors and repeating it here would add nothing; each of them gets a short
+"settled at its go-ahead" section when it starts, the way R5b did, after the plan is checked
+against the code of the part before it.
+
+Two splits the owner may fold (open 1): T7 with T8 (60 percent of kube is in T7) and T3 with
+T4.
+
+## The core (`internal/clientcore`) and what T1 adds to `runner`
+
+Four clients would otherwise copy the same 150 lines: write the writers, capture, mask, time,
+classify. They are written once, privately, so no tool imports them and no client can drift.
+
+```go
+package runner // public, T1
+
+type Setup struct {
+	Runner Runner    // required
+	Stdout io.Writer // nil discards; a real *os.File goes direct, a buffer is piped
+	Stderr io.Writer
+}
+func (s Setup) Check() error // a nil Runner, a typed-nil *os.File (CheckRun's rule)
+
+type Result struct {
+	Argv     []string // argv as run; stdin and env described by Stdin and EnvKeys (open 5)
+	Stdin    int      // byte count of Cmd.Stdin, -1 when none
+	EnvKeys  []string // Cmd.Env keys; values are never kept
+	ExitCode int      // >= 0 after a command ran (a signal is 1); -1 never started
+	Duration time.Duration
+}
+func (r Result) String() string // DisplayQuote of Argv, "<<< (N bytes on stdin)", "(env: K=***)"
+
+type Error struct {
+	Op     string // the method, "podman secret create"
+	Kind   error  // one of the vars below, nil for a plain failure
+	Stderr string // exact bytes (N28), empty when streamed or when the writer was a terminal
+	Code   int    // exit code, -1 never started
+	Err    error  // the cause, usually *exec.ExitError, ctx.Err()
+}
+func (e *Error) Error() string  // "Op: cause"; never stdout, never an argument value
+func (e *Error) Unwrap() error  // Err, so errors.Is(err, context.Canceled) holds
+func (e *Error) Is(t error) bool // t == e.Kind
+func (e *Error) ExitCode() int  // Code, for exitcode.ChildStatus (N4)
+
+var ( // each is a plain sentinel; no text carries a value
+	ErrRefused, ErrNotFound, ErrUnanswered, ErrTimedOut, ErrUnsupported,
+	ErrNoContext, ErrPartial, ErrNotStarted error
+)
+
+func DisplayQuote(name string, args ...string) string // Quote under its final name (N7)
+func Printable(s string) string      // inspect.Printable's rule (N27)
+func PrintableLines(s string) string // the same, keeping newline and tab
+```
+
+```go
+package clientcore // internal, T1
+
+type Core struct { /* runner, writers, program, flags, env, shared *state */ }
+
+func New(s runner.Setup, program string, flags, env []string) (Core, error)
+func (c Core) With(stdout, stderr io.Writer) Core
+func (c Core) Shared() *State            // the pointer clients hang their cache on
+
+// The five stream classes. op names the method for the error; every one returns the Result
+// of the command it ran, on failure too, and wraps the cause with %w.
+func (c Core) Act(ctx context.Context, op string, k Cmd) (runner.Result, error)    // ACT
+func (c Core) Answer(ctx context.Context, op string, k Cmd) ([]byte, runner.Result, error) // ANS
+func (c Core) Probe(ctx context.Context, op string, k Cmd) (runner.Result, error)  // PRB
+func (c Core) Stream(ctx context.Context, op string, k Cmd) (runner.Result, error) // STR
+func (c Core) Secret(ctx context.Context, op string, k Cmd) ([]byte, runner.Result, error) // SEC
+
+type Cmd struct { Args []string; Stdin []byte; Env []string }
+func Classify(err error, stderr string, kinds ...Rule) *runner.Error
+type Rule struct { Kind error; Match func(code int, stderr string) bool }
+```
+
+Behaviour the core fixes, once:
+
+- `Act` passes both writers to `Runner.Run`; when a writer is a buffer or any non-`*os.File` the
+  runner pipes it. Stderr is also teed into a bounded buffer (64 KiB, the tail kept) for
+  `Error.Stderr`, unless that writer is a character device, where the tee would turn a live
+  terminal into a pipe and lose the engine's progress bars (open 3).
+- `Answer` returns stdout bytes (a copy, non-nil when the command ran, nil when it printed
+  nothing) and sends stderr to the writer; `Probe` drops stdout; `Stream` keeps no copy at all;
+  `Secret` keeps stdout in a private buffer it zeroes after returning the copy, never gives it to
+  a writer, `Result` or error, and never tees stderr into `Error.Stderr` (a failed secret read's
+  stderr names the Secret and the key, not the value, but the tee is cheap to leave out).
+- Under `runner.Echo` a command prints and returns nil with no stdout; `Answer` then returns
+  `ErrUnanswered`, never a parsed empty answer ("a read answers nothing", ruling 12 keeps Echo
+  for tests only).
+- `Result.Duration` is measured around `Runner.Run`; `Result.ExitCode` is read through
+  `errors.As` for `interface{ ExitCode() int }`, so it works for `*exec.ExitError` and for the
+  fake's `exitcode.Exited`; a cancelled run is `Code` 1 with `ErrTimedOut` only when the
+  method says it is bounded (the delete family and `RolloutStatus`), else a plain error
+  wrapping `ctx.Err()`.
+- `Error.Kind` is set by the method's `Rule` list (refused when stderr holds `Forbidden`
+  `kube.Forbidden`'s two phrases, not found on `NotFound`, ...); the core knows none of them.
+- Control characters: `Run` and `Output` reject an argument holding one through
+  `execguard.CheckValue` before any command starts (M29); an empty argument list is refused.
+
+### T1 files and names
+
+`runner`: `setup.go` (`Setup`, `Setup.Check`), `result.go` (`Result`, `Result.String`),
+`error.go` (`Error`, the eight sentinels), `print.go` (`DisplayQuote`, `Printable`,
+`PrintableLines`). `runner/echo.go`: `Quote` stays and calls `DisplayQuote`; `W` stays optional
+(review: making it required is a break, so it moves to the last adoption step with the other
+removals). `runnertest`: `Reply.Code` read by `Run`
+too; `Fake.Setup(stdout, stderr)` returns a `runner.Setup`; `AssertResult(t, res, argv)`.
+
+`charset` (open 7): `IsControl`, `IsInvisible`, `UnsafeChars`, `PathSeparators` and
+`CheckValue(field, v string) error`, with U+0085 now a control character (N13: `IsControl`
+today leaves it to the whitespace check, execguard.go:194). In M nothing newly fails:
+`execguard`'s token check already refuses a NEL as whitespace and `workload` adds U+0085 itself
+(workload.go:147). The tools call `execguard.IsControl` in their own checks (A
+internal/validate/validate.go; B internal/config/artifactvalues.go, hostpath.go, validate.go);
+where such a check allows whitespace, a NEL newly fails once the tool pins the tag. N13 decided
+the change; the adoption plan lists each such check (review). `execguard` re-exports each name
+(constants and one-line functions) so no tool changes
+yet, and gains `CheckHostPath(field, p string) error` (N14; a leading `~` refused, since the
+tool expands it) beside `Check`. `confirm`: `NoPromptName = "no-prompt"`.
+
+`internal/clientcore`: `core.go`, `state.go` (the pointer and `sync.Once` helper),
+`classify.go`, `capture.go` (bounded tail buffer, secret buffer with zeroing).
+
+Names: about 24 exported (`runner` 14, `charset` 6, `execguard` 1, `confirm` 1, `runnertest` 2).
+
+#### What goes private, and when
+
+Nothing in T1 goes private. `runner.Combined`, `Split` and `Output` go private at adoption (N2),
+`runner.Quote` is renamed there, `Echo.W` becomes required there (ruling 12), `execguard.Rules`,
+`Approvals`, `Approve`, `ApproveFlag` and the
+token and binary checks go there too (E24, open 8).
+
+#### T1 tests
+
+External packages, markers as in R3 to R5: a refusal row is built around `hunter2` and asserts
+the message holds neither it nor the whole input, except for names the method echoes.
+
+- `runner/setup_test.go`: `TestSetupCheck` (nil runner, typed-nil `*os.File` stdout and stderr,
+  both nil writers accepted); `TestSetupWritersDirect` (an `*os.File` is passed as the same
+  value to the fake; a buffer is passed as a buffer).
+- `runner/result_test.go`: `TestResultStringMasksEnv` (keys, `***`, no value);
+  `TestResultStringStdinIsACount`; `TestResultArgvIsACopy`.
+- `runner/error_test.go`: `TestErrorIsKind` (`errors.Is(err, ErrRefused)` and not the others);
+  `TestErrorUnwrapKeepsCause` (`context.Canceled`, `*exec.ExitError`);
+  `TestErrorExitCodeFeedsChildStatus` (wrapped by `exitcode.ChildExit`);
+  `TestErrorTextHasNoStdout`; `TestErrorTextHasNoArgumentValue`; `TestErrorStderrKeptExact` (CRLF,
+  control characters and all).
+- `runner/print_test.go`: `TestDisplayQuoteIsQuote` (every row of the existing quote table,
+  lifted names `TestQuote*` kept in `echo_test.go` and extended); `TestPrintable` and
+  `TestPrintableLines` (lifted from `inspect.TestPrintable`, same rows plus newline and tab).
+- `runner/echo_test.go`: the existing Echo tests keep their names; `TestEchoWRequired` comes with
+  the adoption step that makes `W` required.
+- `runnertest/runnertest_test.go`: `TestFakeRunReplyCodeIsExitStatus` (`ExitCode()` is read by
+  `exitcode.ChildStatus` on a marked error); `TestFakeSetup`.
+- `internal/clientcore/core_test.go`: `TestActWritesBothStreams`; `TestAnswerReturnsStdoutOnly`
+  (nothing on the stdout writer, stderr on the stderr writer);
+  `TestAnswerEmptyIsNilNotUnansweredOnARealRun`; `TestAnswerUnderEchoIsUnanswered`;
+  `TestProbeDropsStdout`; `TestStreamKeepsNoCopy`
+  (a large stream, no retained bytes); `TestSecretNeverReachesAWriterResultOrError` (marker in the
+  stdout, absent from every writer, the `Result`, the error text and `Error.Stderr`);
+  `TestSecretBufferZeroed`; `TestResultOnFailure` (the result comes back with the error);
+  `TestExitCodeNeverNegativeAfterRun` (a signalled child is 1; -1 only when the runner never
+  started); `TestDurationMeasured` (an injected clock seam, not `time.Now`: `Core` takes a
+  `func() time.Time` in its unexported constructor); `TestCancelIsNotSuccess` (wraps
+  `ctx.Err()`); `TestStderrTeeBounded` (tail kept at 64 KiB); `TestStderrTeeSkippedForTerminal`
+  (a `*os.File` that `terminal.IsTerminal` says is one; the seam is injected); `TestWithCopies`
+  (the original is unchanged; the shared pointer is the same); `TestConcurrentCalls` (run with
+  `-race` by the owner: `DEV_RACE=1`); `TestClassifyRules` (first matching rule wins; none gives
+  a plain error); `TestRunRefusesControlCharacter` and `TestRunRefusesEmptyArgs` (and the fake
+  shows no call was made).
+- `charset/charset_test.go`, lifted: `TestIsControl*`, `TestIsInvisible`, `TestUnsafeChars`
+  from `execguard`, kept by name; new `TestIsControlNEL`, `TestCheckValue` (empty, control,
+  invisible, invalid UTF-8, a leading `-` accepted, `~` accepted mid-value),
+  `TestCheckValueNoEcho`.
+- `execguard/execguard_test.go`: `TestCharsetReexport` (every re-exported name equals its
+  `charset` twin); `TestCheckHostPath` (relative, absolute, a Windows drive root, a leading `~`
+  refused, a control character refused, no path echoed); `TestIsControlNELChanged`.
+- `confirm/prompter_test.go`: `TestNoPromptName`.
+
+Coverage: floor 99.9%. Every new statement is reached by the rows above; a branch no test reaches
+is not written.
+
+#### docs/test.md rows (T1)
+
+A section per new package with every test and its source (`new`, or the lifted name and file:
+`inspect.TestPrintable`, `execguard.TestIsControl*`); the changed `runner`, `execguard`,
+`confirm` and `runnertest` rows; summary counts; the Coverage line after the owner reports the
+total.
+
+#### T1 docs
+
+docs/developer.md: the rule edits of "The rule change" (first six rows), the T1 build-table row,
+`clientcore` under the package layout with an "add a client method" walkthrough:
+
+1. Write the builder (pure, in the package, taking the client's program and flags) and its
+   parser.
+2. Add the method to the client in the file of its family; pick the stream class and the `Rule`
+   list; wrap the cause with `%w`.
+3. Add its row to the package's `client_test.go` with the fake: argv, what it captures, what
+   goes to each writer, every `Kind`.
+4. Add it to the catalogue table of docs/test.md and, when only a real engine can confirm it, to
+   docs/smoke.md.
+
+CLAUDE.md:10-11 as above. README: the `charset` row. docs/consuming.md: nothing.
+
+#### T1 smoke (not yet run)
+
+- [ ] A bare `kubectl apply -f -` through `Act` with `os.Stdout` and `os.Stderr` shows kubectl's
+      own output live, in order.
+- [ ] `docker compose up -d` through `Act` with a buffer as stderr: the pull progress is piped
+      (no bars, as N6 expected) and the compose child still finishes; with `os.Stderr` as a
+      terminal the bars are drawn (open 3's reason).
+- [ ] `Exec.Run` of a command that exits 3: `Result.ExitCode` is 3; of one killed by `kill -9`:
+      1.
+- [ ] A command that exits 0 while a grandchild holds stdout open: the call returns after the
+      grace period with `ExitCode` 0 (runner.go:143-148).
+
+#### T1 least privilege
+
+T1 runs nothing and reads nothing but what the runner is handed. `Setup` has no field for a
+command, so a tool cannot widen what runs; the core never builds a program name, the client
+does, from a closed list.
+
+### T1 settled at its go-ahead (2026-12-06)
+
+The T1 text was checked against the shipped code of `runner` (including `echo.go`),
+`runner/runnertest`, `execguard`, `confirm`, `containercli/inspect`, `exitcode` and `watch`, and
+against A and B by grep. What T1 builds on is there: `exitcode.Exited` is an error with
+`ExitCode()`, `Cmd.Check`, `CheckRun` and `CheckAttach` are the shared preconditions, and the fake
+records the writers it was handed. Nothing found needs an owner decision (no public name beyond
+the plan, no break of A or B, no ruling contradicted); every point below is settled in the build.
+
+1. **The terminal seam (open 13).** `internal/terminal` is T2, so T1's core takes the test of
+   "is this writer a live terminal" as a seam, `func(*os.File) bool`, and its default is
+   `confirm.IsCharDevice`, the shipped function, moved nowhere. `internal/clientcore` therefore
+   imports `confirm` in T1 (the import table gains that row); T2 swaps the default for
+   `terminal.IsTerminal` and drops the import. `/dev/null` is a character device, so a stderr
+   writer that is the null device is not teed either, which loses nothing.
+   `TestStderrTeeSkippedForTerminal` injects the seam and needs no real terminal.
+2. **`runner.Error` (M2).** The field is `Code`; the method `ExitCode()` returns it, which is what
+   `exitcode.ChildStatus` reads.
+3. **`Echo.W` stays optional.** The plan says why (making it required breaks every tool); it is
+   required at the last adoption step. No Echo change in T1 except that `Quote` calls
+   `DisplayQuote`.
+4. **The clock seam is unexported.** `clientcore.New` uses `time.Now`; an unexported constructor
+   takes the clock and the terminal seam, and a test-only `export_test.go` hands it to the external
+   test package. No clock appears in any public signature.
+5. **`execguard.IsControl` keeps its old answer for U+0085 in T1.** The plan has `execguard`
+   re-export `IsControl` with the NEL change and a `TestIsControlNELChanged`. That changes the
+   behaviour of an exported name that both tools call (`execguard.IsControl` in A's
+   `validate.go` and B's `hostpath.go`, `validate.go` and `artifactvalues.go`) and breaks the
+   shipped `TestExportedCharset`, which pins U+0085 as not a control character; settled point 1
+   says T1 is additive. So `charset.IsControl` has U+0085 (N13) and `execguard.IsControl` stays a
+   wrapper that excludes it; the other four names are plain re-exports. `TestIsControlNELChanged`
+   becomes `TestIsControlNELStaysUntilAdoption` (execguard says false, charset says true), and the
+   adoption step turns the wrapper into a re-export, which is the one-line change N13 listed.
+6. **`CheckValue` has one home and is not the argument check.** The plan says `charset` in the
+   file list and `execguard.CheckValue` in M20, the rule table and the core text. It is in
+   `charset` only (the name count, "execguard 1", agrees); `execguard` gains `CheckHostPath` alone.
+   `CheckValue` is N11's bare-value check: valid UTF-8, no control, whitespace or invisible
+   character, none of `UnsafeChars`, a leading `~` refused, an empty value refused, a leading `-`
+   and an embedded `~` accepted. `Run` and `Output` cannot use it on their arguments, because an
+   argument legitimately holds spaces and braces (`--format {{.Name}}`, a JSONPath), so the core's
+   argument check (M29) is its own private rule: an empty list and a control character (the
+   `charset.IsControl` set) are refused, and nothing else. `charset` has six names as the plan
+   counts: `IsControl`, `IsInvisible`, `IsSpace` (N11 asks for the whitespace test to be exported),
+   `UnsafeChars`, `PathSeparators`, `CheckValue`.
+7. **`CheckHostPath`'s rule.** The plan names the tests only. It follows A and B's shared
+   behaviour: valid UTF-8, no control, no invisible character, no whitespace, none of
+   `UnsafeChars` except the backslash, a leading `~` refused; an empty path passes (B's rule: the
+   mandatory-field check owns it); a colon passes (N14: the renderer decides). No message shows the
+   path.
+8. **No `TestIsControl*`, `TestIsInvisible` or `TestUnsafeChars` exists in `execguard`.** Its one
+   charset test is `TestExportedCharset`, which stays where it is. The three `charset` tests are
+   new, their rows taken from it, and test.md says so.
+9. **Where three `runner` tests live.** `runner` has no constructor for a `Result` and an `Error`
+   cannot know what a command wrote (the core fills both), so `TestResultArgvIsACopy`,
+   `TestErrorTextHasNoStdout`, `TestErrorTextHasNoArgumentValue` and `TestErrorStderrKeptExact`
+   are tested in `clientcore`, not in `runner`; `runner/error_test.go` has `TestErrorTextForms`
+   for the text shapes instead.
+10. **The core's call shape.** `Act` and the other classes take only `(ctx, op, Cmd)`, yet the
+    `Rule` list and the bounded flag (`ErrTimedOut`) belong to the method. The internal `Cmd`
+    gains `Rules []Rule` and `Bounded bool`; the signatures stay as the plan has them. `Classify`
+    stays a free function the core calls. The core also gets `Run` and `Output` (the plan's
+    `TestRunRefuses...` rows need something to call; clients forward to them): both check the
+    arguments (point 6) and then take the `Act` and `Answer` paths.
+11. **Never started.** After `Runner.Run` fails the core reads `ExitCode()` through `errors.As`; a
+    code at or below 0 becomes 1. An error with no exit status and a context that is done is a
+    cancelled run (code 1). Any other error with no exit status means the command never started
+    (a missing binary, a refused call, a bad argument): code -1 and `ErrNotStarted`. A context
+    already done before the call is `ErrNotStarted` too and the runner is not called. `ErrTimedOut`
+    is set only when the `Cmd` is `Bounded`.
+12. **`Answer` and an empty stdout.** The core paragraph says both "non-nil when the command ran"
+    and "nil when it printed nothing"; the test name (`...EmptyIsNil...`) settles it: nil when
+    nothing was printed, else a copy.
+13. **Open 4 without a new field.** `Error()` shows the last non-empty line of the cleaned stderr
+    only when `Setup.Stderr` is nil. The core does it by wrapping that line into `Error.Err`
+    (`cause: line`), cleaned by `PrintableLines` and cut at 512 characters, so `runner.Error`
+    keeps the five fields of the plan and `errors.Is` still reaches the cause. A secret call never
+    does.
+14. **`inspect.Printable` is not touched.** The M24 row says it delegates; the T1 file list does not
+    touch `inspect`, and `inspect` imports `runner` first in T6 (import table). `runner.Printable`
+    drops `charset.IsControl` and `charset.IsInvisible` runes, which is the set of
+    `unicode.IsControl` and category Cf that `inspect.Printable` drops, so T6's delegation
+    changes no output.
+15. **"First four" and "first six".** The rule-change intro says T1 makes the first four edits;
+    the T1 docs line and the owner's brief say the first six. Six are made: CLAUDE.md,
+    developer.md "builders and parsers are pure", "no globals", "least privilege", the
+    `execguard.Check` paragraph (reworded: `Run` and `Output` check arguments with the core's own
+    control-character rule, point 6) and the `runner.Runner` paragraph. The Echo paragraph, the
+    podman/systemd/rootless paragraph and the package docs wait for the part that needs them.
+16. **`Fake.Run` and `Reply.Code`.** A non-nil `Reply.Err` still wins; `Code` makes an
+    `exitcode.Exited` error only when `Err` is nil and `Code` is not 0. Both tools' tests set
+    `Code` only on replies used by `Attach` (B `internal/engine/runner_test.go`), so they see no
+    change.
+17. **Counts.** The plan's "about 24 exported names" counts types, variables, constants and
+    functions, not methods: `runner` 14 (`Setup`, `Result`, `Error`, 8 sentinels, `DisplayQuote`,
+    `Printable`, `PrintableLines`), `charset` 6, `execguard` 1, `confirm` 1, `runnertest` 2
+    (`Fake.Setup`, `AssertResult`).
+18. **Echo behind a wrapper (review).** B hands every holder but one a runner wrapped in
+    `engine.NoEnv`, so a type switch on `runner.Echo` alone would miss a dry run and `Answer`
+    would return an empty answer. The core walks through any `Runner` with an
+    `Unwrap() runner.Runner` method (at most 16 steps, so a wrapper that names itself cannot
+    hang a call). No exported name is added. At adoption B's `noEnv` and `redirect` gain that
+    method, and B's `engine.IsEcho` can go.
+
+## T2: the attach session, the terminal and the `Target` interface
+
+#### Files and names
+
+`internal/terminal`: `terminal.go` (`IsTerminal(*os.File) bool`, the char-device test `confirm`
+and `watch` each carry today), `console_windows.go` and `console_other.go` (`EnableVT(*os.File)
+func()`, which sets the Windows console mode and returns the restore; a no-op elsewhere),
+`interrupt.go` (`CatchInterrupt() func()`, installs a `signal.Notify` sink for `os.Interrupt` so
+Ctrl-C reaches the child on the shared terminal and not the tool, and returns the removal).
+`watch/vt_windows.go` and `confirm.IsCharDevice` delegate to it (pure refactor; their tests keep
+their names; open 13).
+
+`runner`: `AttachOptions{Stdin, TTY bool; In, Out, Err *os.File}`, `LogOptions{Follow, Timestamps,
+Previous bool; Tail int; Since time.Duration}` and:
+
+```go
+// Target is one container, pod or container-in-pod. containercli and kube bind it.
+type Target interface {
+	Exec(ctx context.Context, argv ...string) (Result, error)
+	ExecOutput(ctx context.Context, stdin []byte, argv ...string) ([]byte, Result, error)
+	Attach(o AttachOptions, argv ...string) (Result, error)
+	Upload(ctx context.Context, dest string, body []byte, mkdir bool) (Result, error)
+	CopyTo(ctx context.Context, local, dest string) (Result, error)
+	CopyFrom(ctx context.Context, remote, local string) (Result, error)
+	Logs(ctx context.Context, o LogOptions) (Result, error)
+}
+```
+
+`clientcore`: `Core.Attach(op string, k Cmd, o runner.AttachOptions) (runner.Result, error)`:
+checks `o` (a terminal without input is refused, N57; `In`, `Out`, `Err` all set), calls
+`terminal.EnableVT`, `CatchInterrupt`, `Runner.Attach`, restores both, builds the `Result` with
+the child's code, returns a nil error for a session that ran (ruling 5); only a session that
+never ran is an error (`ErrNotStarted`).
+
+Names: about 10.
+
+#### Tests
+
+- `internal/terminal/terminal_test.go`: `TestIsTerminalFile` (a regular file, a pipe, the null
+  device, a char device path where one exists; skipped where none does);
+  `TestEnableVTReturnsRestore` (Windows file only; other platforms assert the no-op);
+  `TestCatchInterruptRestores` (a signal sent to the process during the catcher is swallowed,
+  and after the restore the default is back; uses `os/signal`'s `Reset` view through a seam).
+- `watch/watch_test.go`, `confirm/prompter_test.go`: lifted tests keep their names and pass with
+  the delegation unchanged.
+- `internal/clientcore/attach_test.go`: `TestAttachSuccessCarriesCode` (code 7 is `Result.
+  ExitCode` 7 and a nil error); `TestAttachRefusesTTYWithoutStdin`;
+  `TestAttachRefusesMissingFile`; `TestAttachNeverStartedIsErrNotStarted`;
+  `TestAttachRestoresInterruptAndConsole` (both
+  seams called in order and restored even on a panic-free error); `TestAttachNoContext` (the
+  runner never interrupts: the fake sees no context).
+- `runner/target_test.go`: `TestTargetIsImplementedByFakeBoundTypes` is in T6 and T8; here only
+  `TestAttachOptionsZero`.
+
+Coverage floor 99.9%; the Windows file is compiled by the Windows gate only, and its statements
+are covered by the Windows run the owner makes (the same arrangement as `watch/vt_windows.go`).
+
+#### docs, smoke, least privilege
+
+docs/test.md rows for `internal/terminal`, `clientcore` Attach, the changed `watch` and
+`confirm` rows. docs/developer.md: the `Target` paragraph, the attach rule (a session that ran
+is a success whose code the tool returns; only the tool chooses `exitcode.ChildExit`).
+
+- [ ] Attach `docker exec -it`, `podman exec -it` and `kubectl exec -it` to a shell on Linux; type
+      Ctrl-C inside: the shell sees it, the tool does not exit; `exit 5` returns `Result.
+      ExitCode` 5.
+- [ ] The same on Windows Terminal and `cmd.exe`: colours and line editing work (console mode
+      set), and the mode is back after the session.
+- [ ] A session whose terminal is closed under it ends with a code, not a hang.
+
+Least privilege: Attach installs a signal sink and sets a console mode for the call and
+restores both; it escalates nothing.
+
+## T3: `systemd.Client`
+
+Twelve operations (catalogue 2.4), none new except `LoadState`, `Show`, `Linger`. Config:
+
+```go
+type Config struct { User bool; Env []string } // Env = rootless.Session.Env(), as []string
+func New(s runner.Setup, c Config) (*Client, error) // Setup.Check, each Env entry KEY=VALUE
+func (c *Client) With(stdout, stderr io.Writer) *Client
+
+func (c *Client) DaemonReload(ctx) (runner.Result, error)                  // ACT
+func (c *Client) Start(ctx, unit string) (runner.Result, error)            // ACT; Stop, Restart
+func (c *Client) State(ctx, unit string) (UnitState, runner.Result, error) // ANS
+func (c *Client) LoadState(ctx, unit string) (string, runner.Result, error)
+func (c *Client) NRestarts(ctx, unit string) (int, runner.Result, error)
+func (c *Client) Show(ctx, unit string, o ShowOptions, props ...string) (map[string]string,
+	runner.Result, error)
+func (c *Client) Linger(ctx, uid int) (string, runner.Result, error)
+func (c *Client) EnableLinger(ctx) (runner.Result, error)
+func (c *Client) Run(ctx, args []string, o RunOptions) (runner.Result, error)
+func (c *Client) Output(ctx, args []string, o RunOptions) ([]byte, runner.Result, error)
+
+type UnitState string // "active", "reloading", "inactive", "failed", "activating", ...
+func (s UnitState) Active() bool  // active or reloading
+func (s UnitState) Stopped() bool // inactive or failed; "unknown" is NOT stopped (ruling 13)
+type ShowOptions struct{ System bool } // System drops --user
+type RunOptions struct{ Stdin []byte }
+func ValidUnit(unit string) error // M26: no leading '-', no control, no whitespace, <= 255
+func ValidProperty(p string) error // [A-Za-z0-9]+
+```
+
+`State`: `systemctl is-active` exits non-zero for every state but active, so the method reads
+stdout and ignores the exit code on purpose (docs/developer.md:370-377); it returns `ErrUnanswered`
+when nothing was printed, never a state word (ruling 13). `LoadState` and `NRestarts` are wrappers
+over `Show`, so `systemctl show <unit> --property=NRestarts --value` has one builder.
+`EnableLinger` names no user (the doc says why), `Linger` says on `ErrUnanswered` that the host
+needs logind.
+
+Builders and parsers: `Systemctl`, `DaemonReload`, `Start`, `Stop`, `Restart`, `IsActive`,
+`State`, `NRestarts`, `ParseNRestarts`, `ShowLinger`, `EnableLinger`, `ParseLinger` go private at
+the last adoption step; `Active` and `Stopped` become the methods of `UnitState` there (the old
+functions would keep "unknown" as stopped, so adoption must move each caller, not alias).
+
+Files: `systemd/client.go`, `state.go`, `show.go`, `linger.go`, `grammar.go`.
+
+#### Tests (`systemd/client_test.go`, `state_test.go`, ...)
+
+- `TestNewChecksEnv` (a non-KEY=VALUE entry is refused without printing it); `TestNewNilRunner`.
+- `TestDaemonReloadUserAndSystem`, `TestStartStopRestartArgv` (`--user` placement, unit last),
+  `TestStartRefusesBadUnit` (a leading `-`, a control character, whitespace: no command runs).
+- `TestStateReadsStdoutIgnoresExit` (exit 3 with `inactive` is `Stopped`, nil error);
+  `TestStateEmptyIsUnanswered` (never a state word); `TestStateUnknownIsNotStopped`;
+  `TestUnitStateActive` (active, reloading true, activating false); lifted names
+  `TestSystemctlNRestarts` (A, internal/runner/runner_test.go:1624) kept.
+- `TestNRestartsParses` (`3\n`; empty and `abc` are `ErrUnanswered`, replacing the `known` bool);
+  `TestLoadStateWrapsShow`; `TestShowDecodesProperties` (`K=V` lines, a value holding `=`);
+  `TestShowSystemDropsUser`; `TestShowEmptyManagerUnit` (unit "" is `--property=Version`);
+  `TestShowNothingPrintedIsUnanswered`; `TestShowRefusesBadProperty`.
+- `TestLingerReadsYesNo`; `TestLingerNegativeUIDRefused`;
+  `TestLingerUnansweredCarriesLogindHint`; `TestEnableLingerArgv`; `TestEnableLingerFailure` (kind
+  plain failure, the cause kept).
+- `TestSessionEnvOnEveryCommand` (each fake call carries the Env); `TestRunOutput` (args after
+  the program and `--user`, control character refused).
+- `TestNeverEscalates` (no argv starts with `sudo`, `doas` and the rest of execguard's 22: the
+  program is `systemctl` or `loginctl` in every row).
+- `TestErrorsNameOpAndNoValue`.
+
+A's `TestEnsureLinger` (internal/runner/runner_test.go:463) is not lifted: the sequence it tests
+stays in the tool; only the two methods it calls move.
+
+#### docs/test.md, smoke, docs
+
+Rows for the `systemd` client files. docs/developer.md: the `systemd` client rule (State reads
+stdout alone; "unknown" is not stopped; `Show` has `System`), package doc edit.
+
+- [ ] `State` on a real unit in each state (active, inactive, failed, activating) and on a unit
+      that does not exist: the word is returned (todo item 9; systemd source exit codes 5, 3, 4
+      are not run on a host); `Stop` of an unloaded unit exits 5 (from systemd's source, not run
+      on a host): the row records the code and the stderr phrase before `NotFound` is mapped.
+- [ ] `Show` of `Version` with `System` true works for a user without privileges, and
+      `user@<uid>.service` limits are read (B limits.go:182-190).
+- [ ] `Linger` and `EnableLinger` on a host without logind: `Unanswered` carries the hint, no
+      escalation attempted.
+- [ ] `NRestarts` on a unit that has restarted twice: 2.
+
+Least privilege: `EnableLinger` may be refused by polkit; it returns a plain failure and the
+tool warns (convenience); `Show` with `System` reads the system manager as the caller, never as
+root; no `--machine` or `sudo`.
+
+## T4: `podman.Client`
+
+Nine operations. Config `{Env []string}`; the program is `podman` (local only, E24); Env entries
+KEY=VALUE are the session environment on every command (N38); the version is read once on the
+first use of `CreateSecret` or `SecretMatches`, through a `sync.Once` on the shared pointer;
+an unanswered read counts as below 4.7 (a degrade, the replace path then uses remove-then-create).
+
+```go
+func New(s runner.Setup, c Config) (*Client, error)
+func (c *Client) CreateSecret(ctx, name string, value []byte,
+	id workload.Identity) (runner.Result, error)
+func (c *Client) RemoveSecrets(ctx, names ...string) (runner.Result, error) // none given: no-op
+func (c *Client) SecretMatches(ctx, name string, value []byte) (bool, runner.Result, error)
+func (c *Client) SecretLabels(ctx) (map[string]Labels, runner.Result, error)
+func (c *Client) SecretIDs(ctx, names ...string) (map[string]string, runner.Result, error)
+func (c *Client) IDMap(ctx) (IDMaps, runner.Result, error)
+func (c *Client) Unshare(ctx, argv ...string) (runner.Result, error)
+func (c *Client) Run(...) / Output(...)
+type IDMaps struct{ UID, GID string }  // "0:1 1:65536 " as podman prints them
+type Labels map[string]string          // as read back; the pure compare is Owned(l, id)
+func Owned(l Labels, id workload.Identity) bool // product and instance equal (gdu 16)
+```
+
+`CreateSecret`: at 4.7 or later, `secret create --replace --label k=v ... <name> -` once; below,
+`secret rm --ignore <name>` then `secret create ...`; a failed create after the remove leaves the
+secret gone until the next deploy and the error says so; the value is on stdin only, as a non-nil
+copy, never in `Result` (the `Result` of the last command shows `<<< (N bytes on stdin)`). Labels
+are `id.Labels()` checked with `CheckLabelKey` and `CheckLabelValue` for `SinkQuadlet` (open 12),
+because a label goes on argv, which any local user can read: no secret-derived value is ever
+written as a label (docs/developer.md:~430). `name` is `ValidName` (the engine grammar) plus the
+store-name rule. `SecretMatches` returns (false, result, nil) for absent, unreadable, different
+and below 4.7, class SEC, so the stored value reaches no writer, `Result` or error; it asks
+`secret inspect --showsecret --format {{.SecretData}} <name>` only at 4.7 or later.
+
+`SecretLabels`: `secret ls --format {{.Name}}` then one `secret inspect --format` for all names
+(`ls` cannot filter on a label); `ErrPartial` when `inspect` exits non-zero because a name vanished
+between the two commands, with the names it did return. `SecretIDs`: `secret inspect --format
+<name,ID> <names...>`; `ErrNotFound` for a missing name (counts as changed), `ErrPartial` for
+several. `IDMap`: one `podman info` call with the two templates (N42); an empty answer is an
+answer (rootful reports none); rootless callers only (the tool's condition). `Unshare`: `podman
+unshare <argv...>`, a non-zero exit is a plain failure with its code (B reads any error as "not
+writable").
+
+Builders and parsers: `Version`, `SupportsReplace`, `CreateSecret`, `SecretData`,
+`SecretMatches`, `RemoveSecrets`, `IDMap` go private at the last adoption step; the `ok` bool of
+`RemoveSecrets` and the `gid bool` of `IDMap` go there. `QuadletDir`, `SystemQuadletDir` stay
+(N48). `Version` leaves the public catalogue for good (ruling 13), so a tool must stop calling
+it; both tools call it (A runner.go:480 region, B manager.go:627-631), which is why it cannot
+go private before adoption.
+
+Files: `podman/client.go`, `secret.go`, `labels.go`, `idmap.go`, `version.go` (the once).
+
+#### Tests
+
+- `client_test.go`: `TestNewChecksEnv`; `TestEnvOnEveryCommand`; `TestRunOutputProgram`.
+- `secret_test.go`, lifted names from A's `internal/runner/runner_test.go` and B's
+  `internal/container/manager_test.go`, kept:
+  `TestPodmanSecretCreateRemovesThenCreatesValueOnStdin` (:794),
+  `TestPodmanSecretCreateReplacesInOneCall` (:829),
+  `TestPodmanSecretCreateSkipsCreateWhenRmFails` (:871),
+  `TestPodmanSecretCreateReportsCreateFailure` (:885),
+  `TestPodmanSecretRemoveBatchesNames` (:909), `TestPodmanSecretRemoveNoNamesIsNoop` (:924),
+  `TestPodmanSecretRemoveReportsFailure` (:948); `TestPodmanSecretCreateRejectsUnsafeCommand`
+  and `...RemoveRejectsUnsafeCommand` are NOT lifted (the unsafe command no longer reaches M:
+  E24). New: `TestCreateSecretVersionReadOnce` (two creates, one `version` call; `With` shares
+  the cache); `TestCreateSecretUnansweredVersionFallsBack`; `TestCreateSecretLabelsAreIdentity`
+  (five and three labels, order); `TestCreateSecretRefusesBadLabelValue` (no command runs);
+  `TestCreateSecretValueNeverOnArgv` (marker absent from every argv and from `Result.String`);
+  `TestCreateSecretFailureMessageSaysSecretGone`; `TestSecretMatchesSame` (stdout `v\n`);
+  `TestSecretMatchesDifferentAbsentBelow47IsFalseNilError`; `TestSecretMatchesValueNeverLeaks`
+  (SEC: marker in the stored value absent from writers, result, error);
+  `TestSecretMatchesBelow47RunsNothing`.
+- `labels_test.go`: `TestSecretLabelsDecodes`; `TestSecretLabelsPartial` (inspect exits 1:
+  `ErrPartial`, the rows read so far); `TestOwned` (product and instance compare, a third-party
+  secret is not owned); `TestSecretIDs`.
+- `idmap_test.go`: lifted `TestPodmanIDMap` (A :512) kept; `TestIDMapEmptyIsAnAnswer`;
+  `TestIDMapUnanswered`.
+- `unshare_test.go`: `TestUnshareArgv`; `TestUnshareExitCodeInResult`; `TestUnshareRefusesEmpty`.
+- `TestNeverEscalates`; `TestErrorsNameOpAndNoValue`.
+
+#### docs, smoke, least privilege
+
+docs/test.md rows; docs/developer.md: the `podman` client paragraph and the secrets bullet
+rewritten ("the client picks replace or remove-then-create").
+
+- [ ] 4.7 and a pre-4.7 host: `CreateSecret` twice leaves one secret with the labels; a `secret
+      ls` shows UPDATED.
+- [ ] `SecretMatches` after `CreateSecret` is true; after changing the value false; on 4.6 false
+      with no `--showsecret` run (no error on stderr).
+- [ ] `SecretLabels` and `Owned` against a secret created by hand with no labels.
+- [ ] `IDMap` one-call template on podman (N42), rootless and rootful; the output matches `podman
+      info` by hand.
+- [ ] `Unshare` `test -w` on a bind source owned by a mapped uid.
+- [ ] A remote podman machine (macOS or Windows): `CreateSecret` works, the quadlet path does
+      not apply.
+
+Least privilege: rootless by default (the tool passes the rule); no `sudo`; a failed version read
+degrades to the remove-first path; `SecretMatches` never reads a value it was not asked to
+compare; the secret value is never a label.
+
+## T5 to T9 (less detail, see "Order of parts")
+
+### T5: `rootless.Host` and the pure refusals (ruling 7, catalogue 5)
+
+Files: `rootless/host.go` (`Host{ReadFile, Stat, Getenv, LookupID}`, `OSHost()`, `SubIDs`,
+`RuntimeDir`, `AccountName`, `HardLimit`), `refusal.go` (`SubIDRefusal`, `CheckIDMap(maps,
+uid, gid) *IDMapError`, `LingerFix(user)`, `IDMapError`), and `UserSession(euid, h Host)`.
+Reads: `/etc/subuid`, `/etc/subgid`, `/proc/self/limits`, a `stat` of the runtime directory,
+`os/user`. No `sh`, `test`, `cat` or `id` child (N40, N44). `NextFreeRange` and `SubIDFix` go
+private (N41), `ProcLimits` goes (N44), `HardLimit` becomes a `Host` method; the old forms stay
+until adoption. Unchanged and pure: `Decide`, `Session.Env`, `Session.String`, `CheckLinger`,
+`ParseLimit`, `LimitText`, `CheckCore`.
+
+Tests: lifted and kept by name from B `internal/container/rootless_test.go`:
+`TestCheckIDMappingRefusesAnUnmappedRunUser`, `TestCheckIDMappingPassesGidZeroWithAnEmptyGIDMap`,
+`TestCheckIDMappingSkipsNamedRunUser`, `TestCheckIDMappingRefusesWhenNothingIsAllocated`,
+`TestSuggestSubIDRangeAvoidsExistingAllocations`, `TestSuggestSubIDRangeSaysWhenItIsGuessing`,
+`TestIDMappingErrProposesTheNextFreeBlock`, `TestCheckLingerRefusesWhenDisabled`. New:
+`TestHostSubIDsUnreadableSetsReadableFalse`, `TestHostRuntimeDirMissingIsNotAnError`,
+`TestHostRuntimeDirStatErrorReturned`, `TestAccountNameFallsBackToNumber` (N40),
+`TestHostHardLimitReadsProcSelfLimits`, `TestUserSessionNoNeedToRepairOnNegativeEuid`,
+`TestSubIDRefusalRangeSizedFromLargerOfUIDAndGID` (N41), `TestCheckIDMapErrorType`,
+`TestLingerFixNamesTheAccount`, `TestHostNeverTouchesTheMachine` (every test host is injected).
+Smoke: a number in the linger fix line on a host whose account is not in /etc/passwd (N40, X15);
+`/proc/self/limits` on a container host; `user@<uid>.service` runtime dir missing after `su`.
+Least privilege: reads only what the invoking user can read; an unreadable file is a fact
+(`readable=false`), never a failure that blocks.
+
+### T6: `containercli.Client` and `inspect` (catalogue 2.2)
+
+Methods: `Info` (PRB, `EngineHint` in the message), `List` (label filter, ANS, `Row`, `SafeNames`),
+`Inspect` (ANS, `ErrNotFound` for one missing name, `ErrPartial` for several, N29),
+`InspectImage`, `Stats`, `ComposeUp` and `ComposeDown` (`-p`, options struct, env masked, M8),
+`ComposeVersion` (`ErrUnsupported` carrying B's hint, X8), `Start`, `Stop`, `Restart`, `Logs`
+(Tail count, Since duration, Previous refused with `ErrUnsupported` before any run, N32 N33),
+`Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom`, `Pull` (X20, E18), `Run`, `Output`;
+`Client.Container(name) runner.Target`. `Config{Engine, CLI, Compose, Context, Rootless, Env}`
+checked in `New` (E24): Engine Docker or Podman; CLI `docker` or `nerdctl` for Docker (open 18);
+Compose `plugin` or `standalone`; a Context on standalone compose refused (open 10). `Engine.Title`
+exported (M6), `CheckName` added (the DNS-label rule, delegating to `workload.CheckName`'s
+grammar, N30), `containercli.Remove` removed (M7). `Pull` classifies login, image, unreachable
+from the engine's stderr (the classifier is a pure function over text, tested with captured
+messages) and applies the word of `workload.ValidPullPolicy` for the sink: `always` pulls;
+`missing` and compose's `if_not_present` (its other spelling of `missing`) inspect the image
+first and pull only when it is absent; `never` pulls nothing and stops when the image is absent;
+`newer`, `daily`, `weekly` and `every_<d>` pull nothing and leave the engine to decide (open 20;
+review: the draft had `if_not_present` pulling nothing). No login is attempted; the message names
+`<engine> login <registry>`.
+Docker Hub's "denied" names both causes.
+
+`inspect`: `Decode` stays; `Container.Secrets` gains `[]Secret{Name, ID}` (M9); the private
+`Containers` builder; a new `Image{RepoDigests, Entrypoint, Cmd}` decoder.
+
+Tests, lifted names kept: from A `TestPreflightDockerArgvIsInfo` (:1081),
+`TestPreflightPodmanArgvIsInfo`, `TestPreflightFailureWrapsPlatformHint`,
+`TestPreflightFailureDropsControlCharactersFromEngineOutput`, `TestEngineInspectJSONArgv`,
+`TestEngineInspectJSONNoNamesIsAnErrorAndRunsNothing`,
+`TestEngineInspectJSONFailureNamesTheTargets`,
+`TestEngineImageInspectJSONArgv`, `TestEngineStatsArgv`, `TestExecArgvPerPlatform`,
+`TestExecArgvRefusesAnEmptyCommand`, `TestExecArgvRefusesATTYWithoutStdin`; from B
+`TestTransportExecArgs`, `TestTransportUpload`, `TestTransportUploadQuotesDest`,
+`TestTransportEchoHidesUploadBody`, `TestInspectContainerArgv`, `TestInspectDecodesPartialOutput`,
+`TestManagerDeployDockerFeedsComposeOnStdin`. New rows per method: argv, writers, every kind,
+`TestNewRefusesWordsOutsideTheirList`, `TestPullClassifiesLoginImageUnreachable`,
+`TestPullMissingInspectsFirst`, `TestPullNeverStopsWhenAbsent`, `TestPullNoLoginEver`,
+`TestPullHubDeniedNamesBothCauses`, `TestComposeUpEnvMaskedInResult`, `TestComposeUpProjectFlag`,
+`TestContainerTargetIsATarget` (compile-time `var _ runner.Target`),
+`TestLogsPreviousRefusedBeforeAnyRun`, `TestListLabelFilterMatchesInGo`,
+`TestInspectPartialListsMissing`,
+
+Smoke (X15): missing-name `inspect` exit code on docker 24+ and podman (N29); piped compose and
+pull output (N6); `stats` template on both engines; `image inspect` on a local-only image;
+`Pull` of a private image refused, of a wrong tag, with the registry down; compose plugin
+missing; `nerdctl` as Docker (open 18). Least privilege: engine calls only, no `sudo`, no `docker
+login`, no `--config`; `ComposeVersion` and `Info` are PRB probes whose refusal is the tool's
+warning.
+
+### T7: `kube.Client` part 1 (catalogue 2.5)
+
+Methods: `Pin` (Context given: it wins, nothing runs; else `config current-context`; `ErrNoContext`
+returns the unpinned receiver), `Apply` (stdin, K16 scan, open 11), `Delete` (stdin,
+`--ignore-not-found --timeout`, `ErrTimedOut`, refuses a CRD or Namespace document in the stream,
+open 9), `NamespaceState`, `NamespaceLabels`, `DeleteNamespace` (refuses `kube.Protected`),
+`DeleteNamed` (refuses `namespace` and `customresourcedefinition`, open 9), `Scale`,
+`RolloutRestart`, `RolloutStatus` (`time.Duration`, zero is `RolloutTimeout`, X7), `Get`, `Logs`,
+`Run`, `Output`, `MissingNamespace`. `Config{CLI, ContextFile, Context}` (a leading `~` refused,
+M22). Grammar added in `kube`: `ValidKind`, `ValidVerb`, `ValidResource`, `ValidSelector`,
+`ValidContext` (M26); `kube.Protected` and `kube.Object` (M17); `ValidLabel` delegates (M11).
+`Get` refuses a `secret`/`secrets` read unless `-o name` (open 15). Types: `NamespaceState` with
+`NamespaceUnknown` as the zero value (N50) returned with its typed error.
+
+Tests, lifted by name: A `TestKubernetesDeployApplyOnStdin` (:177), B `TestApplyOnStdin`,
+`TestReplicasStop`, `TestRestartPodWarnsWhenTheRolloutWaitIsRefused` (policy part stays in the
+tool), `TestDeployBrokerApply`; new: `TestPinWins`, `TestPinCurrentContext`,
+`TestPinNoContextReturnsReceiver`, `TestPinRefusesBadContextName`,
+`TestNewRefusesNamespaceFlagInContext`,
+`TestApplySizeRefusalNamesObjectAndSize`, `TestApplyNoNamespaceFlag`, `TestDeleteTimeout`,
+`TestDeleteRefusesCRDAndNamespace`, `TestDeleteNamedRefusesNamespaceAndCRD`,
+`TestDeleteNamespaceProtected`, `TestRolloutStatusZeroIsDefault`, `TestRefusedKindFromForbidden`,
+`TestGetRefusesSecretJSON`, `TestNamespaceStateUnknownWithTypedError`, `TestEmptyAnswerIsAbsent`.
+Smoke: `Pin` inside a pod (kubectl in a pod); a Forbidden delete maps to `Refused`; timed out
+delete continues in the cluster; `Delete(Refs())` of a deployed set (K3, R5's smoke row).
+Least privilege: `Apply` needs only apply; the size scan is local; `RolloutStatus` and
+`RolloutRestart` refusals are `Refused`, the tool's warning (parity rule 16).
+
+### T8: `kube.Client` part 2
+
+Methods: `Pod{Namespace, Name, Container}` target and `Client.Pod(Pod) runner.Target`, `Exec`,
+`ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom`, `SecretKeys` (names only, SEC-safe
+template), `CheckSecretKeys` (open 14), `SecretValue` (SEC, jsonpath, base64 decoded in M),
+`ServerVersion`, `Top`, `WhoAmI` (`ErrRefused`, `ErrUnsupported` before 1.28), `ListLabelled`
+(`ErrPartial` when kubectl prints some kinds and exits 1, kind folded: `deployment.apps/x` equals
+Deployment). Tests lifted: B `TestTransportExecArgs` pattern for kube, `TestLogs`; A
+`TestKubernetesTopArgv`, `TestKubernetesTopWithoutMetricsAPIWraps`; new `TestSecretKeysNamesOnly`,
+`TestSecretValueNeverLeaks`, `TestCheckSecretKeysMissingNamesKeysOnly`,
+`TestListLabelledPartialReturnsNoNames`, `TestWhoAmIRefusedUnsupported`. Smoke: `SecretKeys`
+template, namespace templates (N49, N56), `top` on a cluster with no metrics API, `exec` of a
+command exiting 1
+versus a pod unreachable (same status, no `NotFound` promised). Least privilege: `SecretKeys`
+and `SecretValue` need `get secrets`; refusal is `Refused`, a warning where the tool chooses.
+
+### T9: `rbac.Run` and `nsgate.Read`
+
+`rbac.Run(ctx, kc *kube.Client, p Probe) (runner.Result, error)` returns `*RefusedError` (also
+`errors.Is(err, runner.ErrRefused)`, N61), `ErrUnanswered` with the login hint, or
+`ErrNoContext`; the PRB class. `nsgate.Read(ctx, kc, ns) (Listing, runner.Result, error)` lists
+every kind of `api-resources --verbs=list --namespaced -o name` with a metadata-only template
+(Secret and ConfigMap values never leave kubectl, N49), `ErrPartial` when `api-resources` or one
+kind is refused (the tool then keeps the namespace with a warning, the shipped gate rule);
+`Occupants(Listing, Owned) []Object`, `DeleteProbe(ns)` (N51), the pure gate function (N54, open
+16). Tests lifted from B `TestNamespaceOccupants*` (kept by name) and
+`TestPreflightRefusalIsARefusedError`; new `TestReadMetadataOnly`, `TestReadPartialKeepsNamespace`,
+`TestRunDeniedIsRefusedBothWays`. Smoke: the metadata template on a cluster with CRs,
+`can-i delete namespaces/<ns>`.
+Least privilege: reads only what the gate needs to decide whether to ask; any refusal keeps the
+namespace.
+
+## Open points for the owner
+
+Each has a recommendation and its reason. None is decided silently.
+
+1. **Executor split and fold.** T7 and T8 as two parts, T3 and T4 as two parts (recommended).
+   Reason: kube is 27 of 71 operations; R5b was the largest review so far at 29 names. Fold T7 and
+   T8 only if the owner wants one kube gate.
+2. **When the builders go private.** At the last adoption step, as R3 open 5 did (recommended).
+   Reason: both tools call every builder today (A 14 files of `runner`, B 38; `kube` 7 and 17), so
+   making one private in M breaks them through `go.work` at once. The alternative (private at
+   each T part) forces a tool commit per part and makes the tools' tests fail between parts. The
+   price: each builder's doc says "replaced by Client.X" for the whole build.
+3. **Stderr capture against a live terminal.** Tee stderr into `Error.Stderr` only when the
+   writer is not a character device (recommended). Reason: capturing needs a pipe, which turns off
+   docker's
+   pull progress bars and `kubectl rollout status` redraw; a terminal operator already saw the text.
+   Cost: `Error.Stderr` is empty in that one case, said in its doc. Alternative: always tee (loses
+   the live terminal), never tee (loses `Forbidden` detection).
+4. **`Error()` text and stderr (X12).** Include the last non-empty line of cleaned stderr in
+   `Error()` only when `Setup.Stderr` is nil (recommended). Reason: no repeat for a tool that
+   printed it, no loss for one that discards it. Alternative: never include (a tool that
+   discards stderr loses today's `<cmd>: <output>`), always include (repeated text).
+5. **What `Result` holds.** `Argv`, `Stdin` count and `EnvKeys` as fields (recommended), `String()`
+   renders the Echo form. Reason: the catalogue says "stdin as a byte count, env values masked" in
+   `Argv`, which would put a non-token in an argv slice a test could execute. Alternative: the
+   catalogue's three fields only, with the description folded into `Argv`.
+6. **Where the no-prompt pair lives (N10).** `confirm.NoPromptName`, beside the existing
+   `confirm.DefaultNoPromptFlag` (recommended). Reason: it exists; `execguard` is the command
+   guard and N10 removed `--allow-command` from it.
+7. **The character package (N12).** A new public `charset` with `execguard` re-exporting until
+   adoption (recommended). Reason: 26 tool lines call `execguard.IsControl`, `UnsafeChars`,
+   `PathSeparators` (grep of both tools); a move now breaks them. Alternative: leave the rules in
+   `execguard` and make `runner` import it (it already does for `UnsafeChars`): simpler, but then
+   `runner` depends on the command rules E24 removes.
+8. **What of `execguard` goes with E24 (X19).** At the last adoption step: `Rules`, `Approvals`,
+   `Approve`, `ApproveFlag`, `Check` and its token, binary and flag-shape code (recommended: all
+   of it); stays: `CheckValue`, `CheckHostPath`, the character rules. Reason: a closed word list
+   cannot name an escalator, so the 22-name ban has nothing left to guard; the sources list only
+   the keys that go, not the code. Alternative: keep `Check` for `Run`'s program (no: the
+   program is the fixed word).
+9. **CRDs in a remove (X18) and `DeleteNamed`.** `DeleteNamed` refuses `customresourcedefinition`
+   and `namespace` (START-class); `Delete` refuses a stream holding either kind, scanning `kind:` at
+   column 0 with the K16 splitter (recommended). Reason: K4 says a CRD is never deleted, K9 refuses
+   a Namespace in a stream, and `Refs` already leaves both out; the client should not be the
+   place they sneak back in. Alternative: refuse in the tool only.
+10. **Compose `standalone` with a context (X21).** Refuse the combination in `New` until a smoke
+    row proves `docker-compose` takes the context (recommended). Reason: not verified from the
+    sources, and a silent ignore would run against the wrong engine.
+11. **K16 scan home (M13).** `kubernetes.Objects(stream []byte)` style scan in `kubernetes`,
+    exported for `generate` to warn, called by `kube.Client.Apply` (recommended). Reason:
+    `ObjectLimit` is
+    there, and `kube` importing `kubernetes` adds no cycle. Alternative: a private copy in `kube`
+    and the exported check in `kubernetes`: two scans.
+12. **`podman.IDMaps` and secret labels (M10, M19).** `IDMaps` lives in `podman`, `rootless`
+    imports `podman` (recommended); `CreateSecret` and `ListLabelled` take `workload.Identity`
+    and check labels for `SinkQuadlet` (recommended). Reason: one source of the five keys;
+    A and B pass what they pass to the renderers. Alternative: `[]workload.Label`, which lets a
+    tool write a label no renderer writes.
+13. **The terminal facts (N16).** Move `watch`'s VT code and `confirm.IsCharDevice` into
+    `internal/terminal`, both delegating (recommended). Reason: one definition; the three copies are
+    each right but would drift. Cost: a pure refactor of shipped, tested code.
+14. **`CheckSecretKeys` and a refused read.** Return a `Refused` error and let the tool warn
+    (recommended). Reason: ruling 4 and design 3.3 rule 2 say a refusal is never turned into a
+    warning by M; the catalogue says "REF is a warning and does not block (least privilege)",
+    which is the tool's policy, not M's. Also `rbac.Verdict` (M15): keep it through T9, drop at
+    adoption with the mapping nil/`RefusedError`/`ErrUnanswered`.
+15. **Refuse a Secret read through `Get` (X9).** Yes: `Get` refuses `secret` and `secrets` unless
+    `-o name` (recommended). Reason: `SecretKeys` and `SecretValue` are the safe forms and ruling
+    1 keeps stdout from the writer only for methods that answer; `Get` with `-o json` returns raw
+    bytes to the tool. Risk: a call site in the tools reads one that way (grep at T7's go-ahead).
+16. **The namespace gate's question table (N54, review item 6).** The pure gate function takes the
+    table as data; T9 builds only the function and its tests, with the table rows the shipped gate
+    already has (protected, occupants, probe, prompt). Whether `generate`'s warning and the owner's
+    `--delete-namespace` flag name (review item 4) change the rows is not decided; settle before T9.
+    Ruled 2026-12-06: the flag name belongs to M as common behaviour. T9 adds
+    `nsgate.DeleteNamespaceName = "delete-namespace"`, mirroring `confirm.NoPromptName`. M
+    registers no flag, so each tool registers it under that name, and the gate's refusal names
+    both flags from M's constants. Whether `generate`'s warning changes the rows is settled in
+    T9's go-ahead note.
+17. **Root deploying for a rootless user (review item 11).** Settle before T3 to T5 are approved.
+    Ruled 2026-12-06: not built, and no `Config` field is added. Neither tool's env file has a
+    setting for it. Both refuse root without `rootful: true` and tell the operator to run as the
+    rootless user (A and B docs/configuration.md, the `rootful` row). At adoption, A's "not
+    built yet" becomes "not supported". The reason given below was too strong: adding a field
+    to a struct does not break callers under Go's compatibility rules, so if the feature is
+    wanted after v1.0.0 it can come in a minor release.
+    The recorded later step needs a way to run podman and `systemctl --user` as another user,
+    which every such mechanism (`sudo -u`, `runuser`, `machinectl shell`) conflicts with the
+    no-escalation rule and with `execguard`'s 22-name ban; `systemctl --machine=<user>@.host` is the
+    one that is not an escalator. If it is wanted, `systemd.Config` gains a field and `podman`
+    needs one. Reason to ask now: a `Config` field added after the tag is a break.
+18. **nerdctl (X14).** `Engine` stays Docker or Podman, `CLI` picks the program; nerdctl runs as
+    Docker with its own program name and a `Title` of `nerdctl` (recommended: draft of the
+    catalogue). Alternative: a third `Engine` value, which would add a branch to every engine
+    switch.
+19. **Remote docker engine (X17).** Add `containercli.Client.Endpoint(ctx) (string, Result,
+    error)` reading the selected context's host (docker only; podman is local), so each tool can
+    refuse a bind-mount source (recommended). Reason: the flatten review needs the check in both
+    tools and no M piece reads it. Alternative: the tool over `Output`.
+20. **Pull policy words (X20).** `missing` and compose's `if_not_present` behave alike; `newer`,
+    `daily`, `weekly`, `every_<d>` pull nothing and let the engine decide; the switch lives in M
+    (recommended). Reason: the sources list only these words and M owns the word list.
+21. **Catalogue section 7's remaining X points** answered as the catalogue drafts them: X1 (`Target`
+    includes `Logs`, with `LogOptions` common and the namespace and container in the bound value;
+    recommended), X2, X3, X4, X5, X7 (`Duration`), X8, X10, X13, X16, with one change: X13's control
+    check goes in the core and not in `Cmd.Check` (M29). X11 is closed by M26.
+
+## Docs edits across the whole plan
+
+docs/developer.md (rules table above, build-table rows T1 to T9, layout, five walkthroughs),
+CLAUDE.md (one sentence), README (package rows), docs/test.md per part, docs/smoke.md (a "T" section
+per
+part, "not yet run"), package docs (four sentences), the catalogue (a status line that T shipped
+and the mismatch table, M1 to M30, as its corrections), the design note section 11 (a pointer to
+this plan, as R5 did) and docs/todo.md (items 2, 4, 6, 7 and 12 note the T part that carries them).
+No change to the parity body here.
+
+## Road to the breaking tag
+
+Facts: M is at v0.1.3 (tags v0.1.0 to v0.1.3). The next tag is the breaking one, v1.0.0 (owner
+2026-12-06; the owner tags it, never an agent), and it comes much later. A v1 tag keeps the
+module path. After it, a break needs the path `github.com/hafio/go-deploy-utility/v2`, so every
+removal must land before v1.0.0. Both tools merged S1 to S9 and pin v0.1.3 on main ("Where the
+tools stand"). Status words: decided (the owner ruled), drafted (a design text exists, not
+built), not designed.
+
+| # | Piece | Repo | Status |
+| --- | --- | --- | --- |
+| 1 | Review and approval of this plan, with open points 1 to 22 | M | decided (approved 2026-12-06) |
+| 2 | Review item 11: root for a rootless user (open 17); item 4 leftovers (version reader, `--delete-namespace` flag owner); item 6 gate table (open 16) | M, then A and B docs | decided 2026-12-06: open 17 not built, the flag name in M (open 16); the version reader is R5a's `internal/libver`; the rest of the gate rows at T9's go-ahead |
+| 3 | T1, T2 (set-up, writers, Run and Output, attach) | M | drafted here |
+| 4 | T3 to T9 (the clients) | M | drafted here (T3, T4 detailed; T5 to T9 less) |
+| 5 | S11 and gdu 7: one atomic write for every `generate` output and installed file (temp file, rename, mode by umask, symlink refused), checked on Windows (review item 9) | M, used by A and B | decided as to behaviour (S11, todo 7); package name and Windows rename not designed |
+| 6 | gdu 5 (one diff helper beside `artifacttest`), gdu 8 (a test-catalogue gate) and gdu 13 (the watch loop ends on a usage error) | M | drafted in docs/todo.md items 5, 8, 13; output shapes open |
+| 7 | Review item 5: package inventory and import graph for everything proposed | M | drafted for T in this plan; for R1 to R5 in their plans; one merged table not written |
+| 8 | Review item 10: sweep of both tools for parallel code (B `internal/output`, the two `examples` packages, the `generate` writer); decides the `output` package | A and B read-only, then M | not designed; the `output` package waits on the output-model decision (docs/developer.md) |
+| 9 | The flatten of the env file (gdu 19, E1 to E25, ruling 11): [../review/2026-11-17-env-layout.md](../review/2026-11-17-env-layout.md); every key decided by 2026-11-27 (docs/todo.md item 19) | A and B | decided (the owner approved the layout 2026-12-06); building it is part of 11 |
+| 10 | Review item 8: the three edit lists (parity body, docs/developer.md and package docs, docs/test.md and smoke rows); this plan gives the second and third for the clients | M, A and B docs | partly drafted (this plan); parity body list not designed |
+| 11 | Adoption plan for A and B, one round per tool (open 22), drafted after this plan's approval (renderer adoption, labels, config keys, clients, builders private, the removals M3, M7, M12, M15, M17 and the `execguard` rules) | A and B, M plan | not designed |
+| 12 | Renderer adoption: `compose.File`, `quadlet.Unit`, `kubernetes.Manifest`, the lib annotation stamped in each tool's `build` task, `Identity`, goldens changed once | A, B | decided (design note section 8, 10); steps not designed |
+| 13 | Client adoption: both tools replace their wrappers with the clients; builders go private (open 2) | A, B | decided (design note section 6); steps not designed |
+| 14 | Review item 7 and design note 9.3 step 3: the new-tool guide and the example tool as a nested module, gated how (every dev-script task runs on `./...` from the root) | M | scope not designed; the example needs the final API, so it follows 4 and 12 |
+| 15 | `docs/parity.md` in both tools through `paritydoc.Check`; `scripts/dev-all.sh pin v1.0.0` | M, A, B | decided (docs/consuming.md); body edits not designed |
+| 16 | Real-engine smoke rows (S7 to S9, R3 and R4, R5, T): all parked "not yet run"; the owner is reminded before any tag | M, A, B hosts | drafted, not run |
+| 17 | The tag: `dev-all.sh regen all scan cov` green in all three, `GOWORK=off ./scripts/dev.sh full` on a clean checkout, then the owner tags, then `resolve`, then `GOWORK=off all scan`, then merge | M, A, B | decided (docs/consuming.md) |
+
+Proposed order: 1, 2 (before T3 is approved), 3, then 4 in the part order; 5 to 8 run beside 4 (they
+share no file with it) and finish before 11; 9 must be decided before 11 because the renderers
+and clients take each tool's config and map it once (docs/todo.md, order of work); 10 and 7 are
+written once 4 is built; 11 after 8, 9 and 10; 12 and 13 together after 4, in one round per tool
+(open point 22 below); 14 after 4 and 12; 15 to 17 last. Pieces 12 and 13 touch different
+files (artifact producers, and execution wrappers), so within the round they can run in either
+order.
+
+### Open point 22: when each tool adopts
+
+Because S1 to S9 are done, the options are:
+
+- A: one adoption round after M is complete (renderers, labels, clients, keys): one
+  `adopt-go-deploy-utility` branch per tool, one smoke round, one set of golden changes. This is
+  design note section 6 answer 4 read literally.
+- B: two rounds on one branch per tool, renderers and labels and keys first (they need only R1 to
+  R5, all built), clients second, one merge and one tag after both.
+- C: adopt the renderers now, tag them as v0.2.0, and the clients as v0.3.0.
+
+The double churn of adopting in two rounds is smaller than it looks. A tool adopted the builders
+in S4 to S9, and the clients replace those wrappers once whichever round they land in; no new
+builder is proposed, so nothing is adopted now that later goes private. The renderers touch
+the artifact producers (A `internal/dockergen`, `podmangen`, `render`, `deploy`, `yamlwriter`; B
+`internal/render`) and the clients touch the executors (A `internal/runner`, B `internal/container`
+and `internal/k8s`); the two meet only where a rendered byte string is handed to `ComposeUp`,
+`Apply` or `CreateSecret`, a few call sites. The cost of B is a second round of review and smoke on
+real engines, which the smoke list needs anyway; its gain is that renderer smoke can start now,
+while T is being built, and a bug in the artifacts is found before the clients depend on them. C
+contradicts the owner's "everything before the new tag" and the design note's one tag, so it is
+listed and not recommended.
+
+Recommendation: B. Reason: the same two weeks of owner smoke time are used in parallel with the T
+parts instead of after them; labels change every artifact once (so each service restarts once, as
+section 6 wants); and nothing is adopted twice. A is acceptable if the owner prefers one review of
+each tool. Whichever is chosen, one tag, one merge and `go.work` until the tag exists
+(docs/consuming.md): the tools link to this checkout, so no intermediate tag is needed.
+
+Ruled 2026-12-06: A. Each tool gets one adoption round, on a new `adopt-go-deploy-utility`
+branch cut from main, once M is complete (T9 gated, with pieces 5 to 8 and 10). Renderers,
+labels, keys and clients land together, with one smoke round and one set of golden changes per
+tool. No piece of A or B changes before then.
+
+### What "ready" means per tool
+
+For A (solmq-conn-util) and B (solace-util), each on its `adopt-go-deploy-utility` branch, cut again
+from main (the merged one is gone):
+
+- `./scripts/dev-all.sh regen all scan cov` green against the untracked `go.work`, with the
+  `toolchain` line copied in (docs/consuming.md), and `GOWORK=off` green once the tag is
+  published.
+- `docs/parity.md` carries the pinned body below its own notice and passes `paritydoc.Check`.
+- Its goldens changed exactly once, in the renderer step: the labels, hardening lines, key
+  order and digest of R3 to R5; a second change means a step was split wrong.
+- Its coverage total stated against the last recorded one, with the cause of any drop (docs/
+  developer.md "Adoption order").
+- Its smoke rows run and recorded under "Runs" in docs/smoke.md, with host and versions.
+- Its env layout migrated to the flattened keys with strict decoding (A needs CR-0046 first, E2),
+  `--allow-command` and the three `command` keys gone, and the `-ldflags -X .../libver.value`
+  stamp in its `build` task.
+- No import of a builder that has gone private, no use of `compose.Quote`, `quadlet.Escape` and the
+  other helpers listed in docs/developer.md as replaced.
+
+For M: `GOWORK=off ./scripts/dev.sh full` green on a clean checkout and on Windows, coverage at or
+above the last recorded total, every `docs/test.md` row present, `docs/smoke.md` rows run or
+explicitly parked by the owner, builders private, the replaced helpers removed, `docs/developer.md`
+and the package docs matching the code.
+
+### The ordering constraint
+
+docs/consuming.md fixes the order and this plan keeps it: a tool links to M through the untracked
+`go.work` (a `replace` of every version of the module to this checkout, so the `require` line can
+name the coming tag before it exists), `go mod tidy` cannot run until the tag exists, and a pushed
+tag is public at once and kept permanently by the module proxy (a bad one is fixed forward with a
+new patch tag and a `retract`). So both tools must pass all gates against the checkout before M is
+tagged; `dev-all.sh pin v1.0.0` runs before, `resolve` after. The T parts are written to keep this
+true: every part ends green for M and for each tool on main, because nothing is removed from a
+public name until the last adoption step.
+
+## What each part changes in A and B
+
+Read-only look at the call sites. T parts change no tool; the list says what adoption will do, and
+confirms each method has a caller.
+
+- Both: `runner.Combined`, `Split`, `Output`, `Quote` (A `internal/runner/runner.go`, 14 imports of
+  `runner`; B 38) move to `client.Run`, `Output` and `DisplayQuote`; `execguard.Rules`, `Approvals`
+  and `Approve` go (A has 14 `execguard` imports, B 7).
+- systemd (A runner.go state and linger, B `internal/container/manager.go`, `rootless.go`,
+  `inspect.go`): every method has a caller except `LoadState` (decided only, gdu 9).
+- podman: A and B both call `CreateSecret`, `RemoveSecrets`, `SecretMatches`, `IDMap`; `SecretIDs`
+  and `SecretLabels` have no caller until gdu 10 and 16 are adopted; `Unshare` is B's.
+- containercli: `Info`, `List`, `Inspect`, `Logs`, `Exec`, `Upload`, `ComposeUp`, `ComposeDown`
+  both; `InspectImage`, `Stats` A only; `CopyTo`, `CopyFrom`, `ComposeVersion` B only; `Pull` both.
+- kube: `Apply`, `Delete`, `NamespaceState`, `DeleteNamespace`, `Scale`, `RolloutStatus`, `Get`,
+  `Logs`, `Exec`, `Upload` both; `Top` A only; `SecretValue`, `ServerVersion` B only; `Pin` both
+  (new for A, gdu 11); `WhoAmI`, `ListLabelled`, `NamespaceLabels`, `DeleteNamed` after the
+  decided items land.
+- Catalogue lines `A` and `B` are re-grepped at each part's go-ahead (M28).
+- `rbac.Verdict` has a B caller (M15); `rbac.Probe.AllNamespaces` has a B reader (M16).
+- B's `NoEnv` and `IsEcho` wrap the runner; the clients take a `Setup.Runner`, so B passes its
+  wrapper, and `runner.Echo` is seen through it once B's `noEnv` and `redirect` gain
+  `Unwrap() runner.Runner` (T1 go-ahead point 18).
+
+## Executor and order of work per part
+
+1. The agent reads this plan's part, the catalogue entries it cites and the code of the part
+   before it, and writes a short "settled at its go-ahead" note for the owner (the form of R5b's)
+   before building, listing any mismatch the code shows.
+2. It writes the tests first for every new branch, then the code, then the docs rows.
+3. This session reviews the diff against the part's list, the rule edits and the least-privilege
+   rows.
+4. The owner runs `./scripts/dev.sh all scan` and `cov` and reports the total; the next part
+   starts only on a green tree and the owner's go-ahead.
+
+No agent runs a gate, a build, a test or a tool; none commits, pushes or tags.
+
+## Verification (the owner runs them)
+
+Per part: `./scripts/dev.sh all scan`, then `./scripts/dev.sh cov` and report the total (floor
+99.9%, the R5b total in docs/test.md). Before the tag: `./scripts/dev-all.sh regen all scan cov`,
+`GOWORK=off ./scripts/dev.sh full` on a clean checkout, `.\scripts\dev.ps1 full` on Windows, the
+smoke rows of every part, and the checklist of "What ready means".

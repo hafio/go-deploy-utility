@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/hafio/go-deploy-utility/exitcode"
 	"github.com/hafio/go-deploy-utility/runner"
 )
 
@@ -252,5 +256,83 @@ func TestCallHasAndString(t *testing.T) {
 	}
 	if got := (Call{}).String(); got != "" {
 		t.Errorf("empty Call String = %q", got)
+	}
+}
+
+// TestFakeRunReplyCodeIsExitStatus: a Run whose Reply has a Code and no Err fails with an
+// error that carries the code in ExitCode(), as a real *exec.ExitError does, so
+// exitcode.ChildStatus reads it off a marked error; a scripted Err wins over a Code, and
+// a zero Code is success.
+func TestFakeRunReplyCodeIsExitStatus(t *testing.T) {
+	boom := errors.New("boom")
+	f := &Fake{Script: Seq(Reply{Code: 3}, Reply{Code: 3, Err: boom}, Reply{})}
+	ctx := context.Background()
+
+	err := f.Run(ctx, cmd("kubectl", "get"), nil, nil)
+	if err == nil || err.Error() != "kubectl: exit status 3" {
+		t.Fatalf("Run with Code 3 = %v, want %q", err, "kubectl: exit status 3")
+	}
+	if code, ok := exitcode.ChildStatus(exitcode.ChildExit(err)); code != 3 || !ok {
+		t.Errorf("ChildStatus = %d, %v; want 3, true", code, ok)
+	}
+	if exitcode.Code(err) != exitcode.Failure {
+		t.Errorf("an unmarked Code error is exit %d, want %d", exitcode.Code(err), exitcode.Failure)
+	}
+	if err := f.Run(ctx, cmd("kubectl", "get"), nil, nil); !errors.Is(err, boom) {
+		t.Errorf("Run with Code and Err = %v, want the scripted Err", err)
+	}
+	if err := f.Run(ctx, cmd("kubectl", "get"), nil, nil); err != nil {
+		t.Errorf("Run with the zero Reply = %v, want nil", err)
+	}
+}
+
+// TestFakeSetup: Setup hands the Fake and the two writers to a client unchanged, the
+// result passes Setup.Check, and a call through it is recorded with the same writers.
+func TestFakeSetup(t *testing.T) {
+	f := &Fake{}
+	_, stdout, _ := files(t)
+	var stderr bytes.Buffer
+	s := f.Setup(stdout, &stderr)
+	if s.Runner != runner.Runner(f) || s.Stdout != io.Writer(stdout) || s.Stderr != io.Writer(&stderr) {
+		t.Errorf("Setup = %+v, want the Fake and the two writers as given", s)
+	}
+	if err := s.Check(); err != nil {
+		t.Errorf("Setup.Check() = %v, want nil", err)
+	}
+	if err := s.Runner.Run(context.Background(), cmd("podman", "info"), s.Stdout, s.Stderr); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if c := f.Calls()[0]; c.Stdout != io.Writer(stdout) || c.Stderr != io.Writer(&stderr) {
+		t.Errorf("recorded writers = %v, %v; want the Setup's", c.Stdout, c.Stderr)
+	}
+	if z := f.Setup(nil, nil); z.Stdout != nil || z.Stderr != nil || z.Check() != nil {
+		t.Errorf("Setup(nil, nil) = %+v, want nil writers that pass Check", z)
+	}
+}
+
+// recorder stands in for a test so AssertResult's failures can be read.
+type recorder struct {
+	testing.TB
+	errs []string
+}
+
+func (r *recorder) Helper() {}
+
+func (r *recorder) Errorf(format string, args ...any) {
+	r.errs = append(r.errs, fmt.Sprintf(format, args...))
+}
+
+// TestAssertResult: a Result for the argv passes; a different argv fails once and shows
+// both.
+func TestAssertResult(t *testing.T) {
+	want := []string{"podman", "secret", "ls"}
+	r := &recorder{TB: t}
+	AssertResult(r, runner.Result{Argv: want}, want)
+	if len(r.errs) != 0 {
+		t.Errorf("a matching Result failed: %q", r.errs)
+	}
+	AssertResult(r, runner.Result{Argv: []string{"podman", "info"}}, want)
+	if len(r.errs) != 1 || !strings.Contains(r.errs[0], `"info"`) || !strings.Contains(r.errs[0], `"secret"`) {
+		t.Errorf("a different argv reported %q, want one failure showing both", r.errs)
 	}
 }

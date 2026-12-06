@@ -5,9 +5,11 @@ top-level image block, the env.yaml key tree as it is today (read from the yaml 
 structs) and as it would be after the decided rules (ruling 11 flatten, E1 camelCase, E3, E5,
 E6, E7 grammar, E8, E9, E11). Placements still open in the questions file are shown with the
 proposal and marked "# open: E<n>". The owner reopened the flatten itself (2026-11-17): every
-placement below is up for review, decided or not. Updated 2026-11-18 with E16 to E24 and the
-Secrets reach: the free-form `command` keys give way to the structured `cli` keys (E24),
-`quadletDir` and `baseDir` go (E19, E20), both tools get `readOnlyRoot` (E21), Kubernetes
+placement below is up for review, decided or not. Every key was decided by 2026-11-27
+(docs/todo.md item 19), and the owner approved the flattened layout on 2026-12-06. Updated
+2026-11-18 with E16 to E24 and the Secrets reach: the free-form `command` keys give way to the
+structured `cli` keys (E24), `quadletDir` and `baseDir` go (E19, E20), both tools get
+`readOnlyRoot` (E21), Kubernetes
 identity takes B's pod and container fields in both tools (E22), and every image key is a
 full block (E23). A = solmq-conn-util, B = solace-util. Keys that exist only to refuse a removed
 key by name (A: timezone, secrets, stores, mount-path, quadlet, mode, image under a platform;
