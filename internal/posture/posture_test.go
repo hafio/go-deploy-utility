@@ -221,3 +221,130 @@ func TestCheckedAgainstNamesVersions(t *testing.T) {
 			posture.ComposeCheckedAgainst, posture.QuadletCheckedAgainst)
 	}
 }
+
+// TestKubernetesLines: the posture text is relative to the line that holds its first key,
+// and the lines are the layout of A's Deployment.
+func TestKubernetesLines(t *testing.T) {
+	if want := "automountServiceAccountToken: false\n"; posture.KubernetesAutomountLine != want {
+		t.Errorf("KubernetesAutomountLine = %q, want %q", posture.KubernetesAutomountLine, want)
+	}
+	want := "securityContext:\n  allowPrivilegeEscalation: false\n  privileged: false\n  capabilities:\n    drop:\n      - ALL\n"
+	if posture.KubernetesContainerLines != want {
+		t.Errorf("KubernetesContainerLines = %q, want %q", posture.KubernetesContainerLines, want)
+	}
+	if want := "seccompProfile:\n  type: RuntimeDefault\n"; posture.KubernetesSeccompLines != want {
+		t.Errorf("KubernetesSeccompLines = %q, want %q", posture.KubernetesSeccompLines, want)
+	}
+}
+
+// kubernetesPodGroups lists the keys of each group of the pod deny list by name.
+func kubernetesPodGroups() []group {
+	return []group{
+		{own, []string{
+			"containers", "initContainers", "volumes", "securityContext", "automountServiceAccountToken", "restartPolicy",
+			"imagePullSecrets", "nodeSelector", "affinity", "tolerations",
+		}},
+		{host, []string{
+			"hostNetwork", "hostPID", "hostIPC", "hostUsers", "shareProcessNamespace", "ephemeralContainers", "nodeName",
+			"runtimeClassName", "priorityClassName", "serviceAccountName", "serviceAccount", "schedulerName",
+			"resourceClaims", "resources", "os", "schedulingGates", "activeDeadlineSeconds", "priority",
+		}},
+	}
+}
+
+// kubernetesContainerGroups lists the keys of each group of the container deny list by name.
+func kubernetesContainerGroups() []group {
+	return []group{
+		{own, []string{
+			"name", "image", "imagePullPolicy", "command", "args", "resources", "securityContext", "ports", "env",
+			"volumeMounts", "livenessProbe", "readinessProbe", "startupProbe",
+		}},
+		{files, []string{"envFrom"}},
+		{host, []string{"volumeDevices", "lifecycle", "restartPolicy"}},
+	}
+}
+
+// checkKubernetesGroups asserts every key of the groups is denied by lookup with the
+// sentence of its group, and that keys holds exactly those keys.
+func checkKubernetesGroups(t *testing.T, name string, groups []group, lookup func(string) (string, bool), keys []string) {
+	t.Helper()
+	var all []string
+	for _, g := range groups {
+		for _, k := range g.keys {
+			got, denied := lookup(k)
+			if !denied || got != g.reason {
+				t.Errorf("%s(%q) = %q, %v; want %q, true", name, k, got, denied, g.reason)
+			}
+			all = append(all, k)
+		}
+	}
+	slices.Sort(all)
+	slices.Sort(keys)
+	if !slices.Equal(all, keys) {
+		t.Errorf("%s keys = %v, want %v", name, keys, all)
+	}
+}
+
+// TestKubernetesPodExtra: every pod key is denied with the sentence of its group, the
+// list holds nodeSelector and affinity beside the keys M writes, a key outside it passes,
+// the match is exact and case sensitive, and an empty key is denied without echoing.
+func TestKubernetesPodExtra(t *testing.T) {
+	checkKubernetesGroups(t, "KubernetesPodExtra", kubernetesPodGroups(), posture.KubernetesPodExtra,
+		posture.KubernetesPodExtraKeys())
+	for _, k := range []string{"terminationGracePeriodSeconds", "dnsPolicy", "hostname", "HostNetwork", "hostnetwork", marker} {
+		if reason, denied := posture.KubernetesPodExtra(k); denied {
+			t.Errorf("KubernetesPodExtra(%q) denied (%q), want it to pass", k, reason)
+		}
+	}
+	reason, denied := posture.KubernetesPodExtra("")
+	if !denied || reason == "" {
+		t.Errorf("KubernetesPodExtra(empty) = %q, %v; want it denied with a reason", reason, denied)
+	}
+}
+
+// TestKubernetesContainerExtra: every container key is denied with the sentence of its
+// group, a key outside it passes, the match is case sensitive, and an empty key is denied.
+func TestKubernetesContainerExtra(t *testing.T) {
+	checkKubernetesGroups(t, "KubernetesContainerExtra", kubernetesContainerGroups(), posture.KubernetesContainerExtra,
+		posture.KubernetesContainerExtraKeys())
+	for _, k := range []string{"workingDir", "terminationMessagePath", "tty", "Image", "ENV", marker} {
+		if reason, denied := posture.KubernetesContainerExtra(k); denied {
+			t.Errorf("KubernetesContainerExtra(%q) denied (%q), want it to pass", k, reason)
+		}
+	}
+	if reason, denied := posture.KubernetesContainerExtra(""); !denied || reason == "" {
+		t.Errorf("KubernetesContainerExtra(empty) = %q, %v; want it denied with a reason", reason, denied)
+	}
+}
+
+// TestKubernetesKeys: a caller's edit to a returned Kubernetes list does not change the
+// next call or a lookup.
+func TestKubernetesKeys(t *testing.T) {
+	p := posture.KubernetesPodExtraKeys()
+	first := p[0]
+	p[0] = marker
+	if posture.KubernetesPodExtraKeys()[0] != first {
+		t.Error("KubernetesPodExtraKeys shares its slice between calls")
+	}
+	if _, denied := posture.KubernetesPodExtra(first); !denied {
+		t.Errorf("KubernetesPodExtra(%q) changed after a caller edited the list", first)
+	}
+	c := posture.KubernetesContainerExtraKeys()
+	first = c[0]
+	c[0] = marker
+	if posture.KubernetesContainerExtraKeys()[0] != first {
+		t.Error("KubernetesContainerExtraKeys shares its slice between calls")
+	}
+	if _, denied := posture.KubernetesContainerExtra(first); !denied {
+		t.Errorf("KubernetesContainerExtra(%q) changed after a caller edited the list", first)
+	}
+}
+
+// TestKubernetesCheckedAgainst: the Kubernetes lists name the release they were written
+// against, with a version number.
+func TestKubernetesCheckedAgainst(t *testing.T) {
+	v := posture.KubernetesCheckedAgainst
+	if !strings.Contains(v, "Kubernetes") || !strings.ContainsAny(v, "0123456789") || !strings.Contains(v, ".") {
+		t.Errorf("KubernetesCheckedAgainst = %q, want Kubernetes named with a version such as 1.30", v)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/hafio/go-deploy-utility/containerart/quadlet"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/internal/libver"
+	"github.com/hafio/go-deploy-utility/internal/posture"
 )
 
 // Widening returns the spellings that would widen a container's privileges in a
@@ -31,8 +32,8 @@ import (
 // of both tools' lists, keeping the broader spelling where they differed, plus the
 // podman flags that can ride a quadlet PodmanArgs= line.
 //
-// Host networking is not in it (see HostNetwork), and neither are Kubernetes
-// spellings. Each call returns a new slice.
+// Host networking is not in it (see HostNetwork), and neither are the Kubernetes
+// spellings (see KubernetesWidening). Each call returns a new slice.
 func Widening() []string {
 	return []string{
 		"privileged: true", "--privileged", "Privileged=true",
@@ -446,8 +447,10 @@ func kubeDocs(stream string) []kubeDoc {
 // annotation next. A document named in unowned, as "Kind/name" such as
 // "Secret/regcred" or "Namespace/operator-system" (an unowned image-pull Secret, a
 // vendor document), must carry no label and no annotation, and a name that matches no
-// document is reported. A stream with no document is reported. Labels of a pod template
-// or of a selector are not read: only metadata at indent 2.
+// document is reported. A stream with no document is reported. The labels must be
+// exactly those, except on a `kind: Pod`, whose labels must begin with them and may go
+// on with the pod's own. Labels of a pod template or of a selector are not read: only
+// metadata at indent 2.
 func CheckKubernetesOwnership(stream string, id workload.Identity, unowned ...string) error {
 	docs := kubeDocs(stream)
 	if len(docs) == 0 {
@@ -466,15 +469,21 @@ func CheckKubernetesOwnership(stream string, id workload.Identity, unowned ...st
 	for i, d := range docs {
 		who := d.kind + "/" + d.name
 		seen[who] = true
+		// A Pod is the pod itself: its metadata carries its tool labels after the
+		// ownership labels, so only the first ones are read there.
+		got := d.labels
+		if d.kind == "Pod" && len(got) > len(want) {
+			got = got[:len(want)]
+		}
 		switch {
 		case slices.Contains(unowned, who):
 			if len(d.labels) > 0 || len(d.annotations) > 0 {
 				errs = append(errs, fmt.Errorf("document %d (%s) is named as unowned and carries %d label(s) and %d annotation(s); "+
 					"write it with none", i, who, len(d.labels), len(d.annotations)))
 			}
-		case !slices.Equal(d.labels, want):
-			errs = append(errs, fmt.Errorf("document %d (%s) carries the labels %q, want exactly %q in that order; stamp it from "+
-				"Identity.Labels", i, who, d.labels, want))
+		case !slices.Equal(got, want):
+			errs = append(errs, fmt.Errorf("document %d (%s) carries the labels %q, want exactly %q in that order (a Pod may "+
+				"carry its own labels after them); stamp it from Identity.Labels", i, who, d.labels, want))
 		case len(d.annotations) < len(wantAnn) || !slices.Equal(d.annotations[:len(wantAnn)], wantAnn):
 			errs = append(errs, fmt.Errorf("document %d (%s) carries the annotations %q, want %q first; stamp the lib annotation "+
 				"and the version", i, who, d.annotations, wantAnn))
@@ -486,6 +495,149 @@ func CheckKubernetesOwnership(stream string, id workload.Identity, unowned ...st
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// KubernetesWidening returns the spellings that would widen a pod's privileges: privilege
+// escalation or a privileged container, a writable root or a root user turned back on,
+// the host's network, pid, ipc and user namespaces, host paths and ports, an unconfined
+// profile and the capability SYS_ADMIN. Each call returns a new slice. Host networking is
+// also in HostNetwork, for the compose and quadlet spellings.
+func KubernetesWidening() []string {
+	return []string{
+		"allowPrivilegeEscalation: true", "privileged: true", "runAsNonRoot: false", "readOnlyRootFilesystem: false",
+		"hostNetwork", "hostPID", "hostIPC", "hostUsers", "shareProcessNamespace", "hostPath", "hostPort",
+		"SYS_ADMIN", "unconfined", "procMount",
+	}
+}
+
+// indentOf returns the number of leading spaces of a line.
+func indentOf(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
+
+// pad returns n spaces.
+func pad(n int) string { return strings.Repeat(" ", n) }
+
+// indented returns the lines of block, which is newline-terminated, each with n spaces in
+// front.
+func indented(block string, n int) []string {
+	lines := strings.Split(strings.TrimSuffix(block, "\n"), "\n")
+	for i, l := range lines {
+		lines[i] = pad(n) + l
+	}
+	return lines
+}
+
+// CheckKubernetesPosture reports a rendered Kubernetes workload that does not state its
+// privileges. It reads lines, at the depth it finds: the line `containers:` at indent n
+// opens a pod spec whose lines sit at n, so a Deployment (n = 6), a CronJob (n = 10) and a
+// bare Pod (n = 2) are read by one rule. In that pod spec the line
+// `automountServiceAccountToken: false` must appear once at n, and the `securityContext:`
+// at n must appear once and end with posture.KubernetesSeccompLines indented by n+2.
+// Each item of `containers:` and `initContainers:` (a "- " at n+2) must hold one
+// `securityContext:` at n+4 whose block begins with posture.KubernetesContainerLines
+// indented by n+4; the container block goes on with the lines that vary. A block is counted
+// by its first line, as CheckComposePosture does, so an adjacent second copy is caught. A
+// stream with no `containers:` line is reported. A Raw vendor document is not passed to
+// it: its text is not M's.
+func CheckKubernetesPosture(artifact string) error {
+	lines := strings.Split(strings.ReplaceAll(artifact, "\r\n", "\n"), "\n")
+	var errs []error
+	pods := 0
+	for i, l := range lines {
+		if strings.TrimLeft(l, " ") != "containers:" {
+			continue
+		}
+		pods++
+		errs = append(errs, checkPod(lines, i, indentOf(l))...)
+	}
+	if pods == 0 {
+		errs = append(errs, errors.New("the artifact holds no containers: list, so there is no pod to check; pass the rendered workload"))
+	}
+	return errors.Join(errs...)
+}
+
+// checkPod checks the pod spec whose containers: line is lines[at], at indent n. The pod spec
+// is the run of lines around that line that sit at indent n or deeper.
+func checkPod(lines []string, at, n int) []error {
+	lo, hi := at, at
+	for lo > 0 && (lines[lo-1] == "" || indentOf(lines[lo-1]) >= n) {
+		lo--
+	}
+	for hi+1 < len(lines) && (lines[hi+1] == "" || indentOf(lines[hi+1]) >= n) {
+		hi++
+	}
+	spec := lines[lo : hi+1]
+	var errs []error
+	auto := strings.TrimSuffix(posture.KubernetesAutomountLine, "\n")
+	if c := countLine(spec, pad(n)+auto); c != 1 {
+		errs = append(errs, fmt.Errorf("line %d: want %q exactly once in the pod spec at indent %d, got %d; state it, never inherit it", at+1, auto, n, c))
+	}
+	sec := pad(n) + "securityContext:"
+	if c := countLine(spec, sec); c != 1 {
+		errs = append(errs, fmt.Errorf("line %d: want the pod's securityContext exactly once at indent %d, got %d", at+1, n, c))
+	} else {
+		want := indented(posture.KubernetesSeccompLines, n+2)
+		var block []string
+		for _, l := range spec[slices.Index(spec, sec)+1:] {
+			if l == "" || indentOf(l) <= n {
+				break
+			}
+			block = append(block, l)
+		}
+		if len(block) < len(want) || !slices.Equal(block[len(block)-len(want):], want) {
+			errs = append(errs, fmt.Errorf("line %d: the pod's securityContext must end with posture.KubernetesSeccompLines indented by %d", at+1, n+2))
+		}
+	}
+	for j := lo; j <= hi; j++ {
+		if lines[j] == pad(n)+"containers:" || lines[j] == pad(n)+"initContainers:" {
+			errs = append(errs, checkContainers(lines, j, hi, n)...)
+		}
+	}
+	return errs
+}
+
+// countLine counts the lines equal to want.
+func countLine(lines []string, want string) int {
+	c := 0
+	for _, l := range lines {
+		if l == want {
+			c++
+		}
+	}
+	return c
+}
+
+// checkContainers checks every item of the list that opens at lines[open], at indent n, and
+// ends no later than lines[last]. An item starts at a "- " line at indent n+2.
+func checkContainers(lines []string, open, last, n int) []error {
+	var errs []error
+	list := strings.TrimSuffix(strings.TrimSpace(lines[open]), ":")
+	want := indented(posture.KubernetesContainerLines, n+4)
+	var item []string
+	first := 0
+	check := func() {
+		at := slices.Index(item, want[0])
+		switch c := countLine(item, want[0]); {
+		case c != 1:
+			errs = append(errs, fmt.Errorf("line %d: a container of the %s list must carry its securityContext exactly once at indent %d, got %d; write posture.KubernetesContainerLines", first+1, list, n+4, c))
+		case len(item)-at < len(want) || !slices.Equal(item[at:at+len(want)], want):
+			errs = append(errs, fmt.Errorf("line %d: the securityContext of a container of the %s list is incomplete or out of order; it must begin with posture.KubernetesContainerLines", first+1, list))
+		}
+	}
+	for j := open + 1; j <= last; j++ {
+		l := lines[j]
+		if l != "" && indentOf(l) <= n {
+			break
+		}
+		if indentOf(l) == n+2 && strings.HasPrefix(l[n+2:], "- ") {
+			if item != nil {
+				check()
+			}
+			item, first = nil, j
+		}
+		item = append(item, l)
+	}
+	check()
+	return errs
 }
 
 // AssertAbsent fails the test when the artifact carries any of the tokens, such
@@ -521,6 +673,13 @@ func AssertQuadletKeys(t testing.TB, name, unit, floor string) {
 func AssertSecretTargets(t testing.TB, name, artifact string) {
 	t.Helper()
 	report(t, name, artifact, CheckSecretTargets(artifact))
+}
+
+// AssertKubernetesPosture fails the test when a workload of the stream does not state its
+// posture at its depth.
+func AssertKubernetesPosture(t testing.TB, name, stream string) {
+	t.Helper()
+	report(t, name, stream, CheckKubernetesPosture(stream))
 }
 
 // AssertKubernetesOwnership fails the test when a document of the stream does not carry

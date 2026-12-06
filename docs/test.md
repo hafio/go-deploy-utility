@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-64 test files, 527 test functions. Two are not tests, and both are os/exec
+71 test files, 578 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -46,9 +46,9 @@ helper-process shims that the tests re-execute as a child:
 | runner/runnertest | 1 | 11 |
 | containerart/compose | 4 | 30 |
 | containerart/quadlet | 5 | 37 |
-| containerart/artifacttest | 1 | 14 |
-| containerart/kubernetes | 9 | 36 |
-| containerart/workload | 12 | 67 |
+| containerart/artifacttest | 1 | 17 |
+| containerart/kubernetes | 16 | 73 |
+| containerart/workload | 12 | 71 |
 | containerart/writer | 6 | 32 |
 | podman | 1 | 14 |
 | systemd | 1 | 6 |
@@ -60,9 +60,9 @@ helper-process shims that the tests re-execute as a child:
 | kube/rbac | 1 | 7 |
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
-| internal/posture | 1 | 9 |
+| internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **64** | **527** |
+| **Total** | **71** | **576** |
 
 The confirm tests always inject `Options.IsTerminal`. Under `go test` the real
 stdin is `/dev/null`, which counts as a character device, so the default
@@ -471,10 +471,13 @@ An external test package (`quadlet_test`).
 | `TestCheckQuadletKeysBadFloor` | A floor that is not MAJOR.MINOR is an error | new |
 | `TestCheckSecretTargetsCompose` | Relative, missing and short-syntax targets fail; a quoted absolute target passes; a content block is not read; a flow list, items at the key's own indent and a block with no item fail rather than pass unread; CRLF is read | new |
 | `TestCheckSecretTargetsQuadlet` | No `target=`, a bare name and a relative target fail, with LF or CRLF endings | new |
-| `TestCheckKubernetesOwnership` | The five labels in `Identity.Labels` order and the lib annotation (then version when set) are required on every document; a missing, extra, reordered or wrong label or annotation, an empty stream and an unmatched `Kind/name` exemption fail; an exempt document must carry none | new (R5a) |
+| `TestCheckKubernetesOwnership` | The five labels in `Identity.Labels` order and the lib annotation (then version when set) are required on every document; a missing, extra, reordered or wrong label or annotation, an empty stream and an unmatched `Kind/name` exemption fail; an exempt document must carry none; a Pod may carry more labels after the five, a controller may not | new (R5a); changed (R5b) |
 | `TestCheckKubernetesOwnershipReadsMetadataOnly` | Label-like and annotation-like text in a block scalar or deeper in a spec is not read as metadata | new (R5a) |
-| `TestAssertReportsWithTheName` | Each Assert fails once, naming and showing the artifact | new |
-| `TestAssertPassesQuietly` | The clean shapes report nothing | new |
+| `TestAssertReportsWithTheName` | Each Assert fails once, naming and showing the artifact | new; changed (R5b) |
+| `TestAssertPassesQuietly` | The clean shapes report nothing | new; changed (R5b) |
+| `TestCheckKubernetesPosture` | Per pod spec: the automount line at its depth, the pod security context ending with seccomp, and one container security context beginning with the container lines in every `containers` and `initContainers` item; a missing, doubled, shifted, incomplete or misplaced block fails, the first of two containers in one list included, and a stream with no `containers:` line is reported; two documents are read separately | new (R5b) |
+| `TestCheckKubernetesPostureDepths` | A hand-written Deployment, CronJob and Pod pass at depths 6, 10 and 2 and fail with the block shifted by two | new (R5b) |
+| `TestKubernetesWidening` | Every Kubernetes widening token is caught in a document carrying it and none appears in a clean one; each call returns a new slice | new (R5b) |
 
 ### containerart/kubernetes
 
@@ -485,13 +488,16 @@ the marker `hunter2`. The goldens are hand-written and assume an unstamped
 #### fixtures_test.go, testdata
 
 Shared fixtures and helpers, no tests. Goldens: `a_secrets`, `a_storage`,
-`b_secrets`, `b_operator`, `b_custom` and `refs`, each `.golden`.
+`b_secrets`, `b_operator`, `b_custom` and `refs` (R5a), then `a_deployment_full`,
+`a_deployment_minimal`, `a_deployment_image_user`, `edges_deployment`, `statefulset`,
+`replicaset`, `daemonset`, `job`, `cronjob` and `pod` (R5b), each `.golden`. R5b goldens
+were derived by hand from the plan tables, not from the builder.
 
 #### manifest_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestRenderGolden` | Each manifest matches its golden byte for byte | new (R5a) |
+| `TestRenderGolden` | Each of the sixteen manifests matches its golden byte for byte, twice, with the right number of documents | new (R5a); changed (R5b) |
 | `TestRenderOrderAndJoin` | Documents come out in the order given, joined by `---`, with one final newline | new (R5a) |
 | `TestRenderCollectsEveryProblem` | Problems in several documents are all reported and nothing is rendered | new (R5a) |
 | `TestRenderErrorPrefix` | Each message starts `kubernetes: KIND "NAME": ` | new (R5a) |
@@ -561,7 +567,81 @@ Shared fixtures and helpers, no tests. Goldens: `a_secrets`, `a_storage`,
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestGoldenArtifactChecks` | Every golden passes `artifacttest.CheckKubernetesOwnership` with its unowned exemptions | new (R5a) |
+| `TestGoldenArtifactChecks` | Every golden passes `artifacttest.CheckKubernetesOwnership` with its unowned exemptions; each of the ten workload goldens also passes `CheckKubernetesPosture`, carries no `KubernetesWidening()` token and no `defaultMode: 400` | new (R5a); changed (R5b) |
+
+#### deployment_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestDeploymentGolden` | The four Deployment goldens each hold one apps/v1 Deployment with the owner's labels | new (R5b) |
+| `TestPostureBytes` | The smallest Deployment carries the posture lines at the depth of its pod spec, byte for byte | new (R5b) |
+| `TestDeploymentLineOrder` | Pod spec, container and Deployment spec keys come in the order of the plan tables | new (R5b) |
+| `TestDeploymentZeroValues` | Every optional field at its zero value writes no line | new (R5b) |
+| `TestDeploymentRestart` | An empty word and `Always` write no line; `Never`, `OnFailure` and an unknown word are refused | new (R5b) |
+| `TestDeploymentReplicasAndSelector` | Replicas below 1, an empty selector, a bad selector key or value and a label repeating a selector key | new (R5b) |
+| `TestDeploymentErrorPrefix` | `kubernetes: Deployment "NAME": field` and `errors.As` reaches the `*workload.FieldError` and the `*writer.Error` | new (R5b) |
+| `TestDeploymentCollectsEveryProblem` | Replicas, selector, a Spec problem and the CPU are reported together | new (R5b) |
+| `TestDeploymentRefusesNeverEchoesFreeText` | The marker in an env value, label, image tag, selector, node selector, init command, health token, extra key, toleration, pull secret and ConfigMap name is refused and never shown | new (R5b) |
+
+#### pod_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestTemplateConfigRefusals` | ConfigMap and volume required with configs and refused without; each name checked; the volume name unique | new (R5b) |
+| `TestTemplateVolumeRefusals` | A volume name that is no label, repeats or equals a Secret volume; a bad claim | new (R5b) |
+| `TestTemplateMountRefusals` | Unknown volume, relative path, repeated path, a Secret directory and a config target | new (R5b) |
+| `TestTemplateCPUAndLiveness` | The CPU quantity and each liveness bound; a valid probe is written and a zero delay writes no line | new (R5b) |
+| `TestPlacementRefusals` | Pull secrets, node selector, every toleration branch and an affinity the writer refuses; `Equal` is written for an empty operator | new (R5b) |
+| `TestPlacementRunAs` | A stated 0:0 writes `runAsUser` and `fsGroup` | new (R5b) |
+| `TestTolerationSecondsZero` | A stated 0 is written | new (R5b) |
+| `TestInitRefusals` | Identity, bad Spec, the seven fields with no init form, a command token, repeated container name and unknown mount volume; a bad Template identity reported once | new (R5b) |
+| `TestExtras` | Empty, denied, repeated and writer-refused keys on both lists; extras are written last, a denied key alone is echoed | new (R5b) |
+| `TestSecretVolumesProjected` | Secrets of one volume are one projected volume with `defaultMode: 0400` bare and one source per Secret | new (R5b) |
+| `TestSecretFailingItsCheckIsLeftOut` | A Secret that fails its own check is reported at its field and declares no volume or directory, so a mount at its directory is not refused too | new (R5b) |
+| `TestInitEnv` | An init container writes its own `env:` list, `TZ` first, `$` doubled, before `containers:` | new (R5b) |
+
+#### statefulset_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestStatefulSetOptionalFields` | No `serviceName` or claim when unset; the order of service name, template and claims; a claim with no class writes no `storageClassName` | new (R5b) |
+| `TestStatefulSetRefusals` | Service name, each claim field, a repeated claim or one named like a placement, Secret or config volume, a restart word, replicas, selector, an unknown mount volume | new (R5b) |
+| `TestStatefulSetName` | A DNS label of at most 52 | new (R5b) |
+| `TestStatefulSetClaimMountable` | A mount may name a claim template | new (R5b) |
+
+#### workloads_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestReplicaSetAndDaemonSet` | Replicas on a ReplicaSet and none on a DaemonSet; shared refusals; no `restartPolicy` | new (R5b) |
+| `TestPod` | `spec` is the pod spec, restart words as stated, labels after the ownership labels | new (R5b) |
+| `TestPodLabelsRefused` | A label repeating an ownership key and a bad label value | new (R5b) |
+
+#### jobs_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestJobRunPolicy` | Nil writes nothing, a stated 0 is written, a negative is refused on both kinds | new (R5b) |
+| `TestJobRestartAndHealth` | OnFailure and Never pass; empty, Always and unknown are refused; Health is refused on both kinds | new (R5b) |
+| `TestJobLiveness` | A liveness probe is written on a Job | new (R5b) |
+| `TestJobName` | A Job name is a DNS label; a CronJob name a DNS subdomain of at most 52 | new (R5b) |
+| `TestCronJobSchedule` | Five fields and the seven macros pass; empty, control character, time zone prefix, wrong shape and a stray character are refused and never shown | new (R5b) |
+| `TestCronJobConcurrency` | The three policies are written, empty writes none, another is refused | new (R5b) |
+| `TestCronJobShape` | `jobTemplate` nesting, the pod spec at depth ten, template metadata only with labels | new (R5b) |
+
+#### cross_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestCrossDocumentConfigMap` | A workload's ConfigMap must be in the manifest, in its namespace, with its keys; neither an unclean ConfigMap nor an unclean workload is reported twice | new (R5b) |
+| `TestCrossDocumentIdentity` | A Spec identity that differs from the owner is refused; a failed owner adds no second report | new (R5b) |
+| `TestWorkloadPodLabelsInMetadata` | A controller's Spec labels sit in the template, not in its metadata | new (R5b) |
+
+#### kinds_golden_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestKindGoldens` | The six goldens of the other kinds: bytes, kind, ownership, posture at depths 6, 10 and 2, and the facts each fixture was built for | new (R5b) |
 
 ### containerart/workload
 
@@ -618,6 +698,7 @@ number is echoed on purpose and the tests pin that.
 | `TestValidServiceType` | The three types, `ExternalName` with its own sentence, a wrong case, the empty word as an error, and the marker not echoed | new (R2) |
 | `TestValidNetwork` | The words of each sink, the empty word, and Kubernetes refusing every word | new |
 | `TestWordListsAreFresh` | The word lists, including the Kubernetes kinds, restart words, quantity suffixes, pull words and Service types, are built per call and cannot be changed through a returned slice | new (R2 adds the new lists) |
+| `TestValidKubeRestartEmptyPerKind` | An empty restart word is refused for a Job and a CronJob with the sentence that the API refuses its default for this kind, and accepted for the other five kinds | new (R5b) |
 
 #### names_test.go
 
@@ -652,6 +733,7 @@ number is echoed on purpose and the tests pin that.
 | `TestValidMemory` | E12: the Kubernetes quantity grammar. `512Mi`, `2G`, `1.5Gi`, `129e6` and `4096` pass; `512m`, `1m`, `5u`, `5n`, `Mi`, `1Ti5`, an empty value and the marker are refused | new (R2) |
 | `TestValidMemoryKubernetesRefusesBareM` | A bare `m`, `u` or `n` is refused with the message that says to write Mi or M, not m | new (R2) |
 | `TestValidCPUSet` | Lists and ranges; backwards ranges, empty items and spaces refused | new |
+| `TestValidKubeCPU` | A whole or fractional CPU count and a millicpu value pass; an empty, signed, exponent, over-long, all-zero or malformed value is refused with the field `cpu` and never shown | new (R5b) |
 
 #### fixtures_test.go
 
@@ -681,6 +763,7 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | `TestCheckTargetsNoPathEchoed` | No error holds a path | new (R3a) |
 | `TestValidDataKey` | The Secret and ConfigMap data key grammar, exported in R5a; `.`, `..`, a slash, a space and 254 characters refused | new (R5a) |
 | `TestQuadletTargets` | A container path with whitespace, a quote, a backtick, a backslash (also trailing), `$` or `,` is refused on quadlet for a mount, a secret and a config at its `.target` field with the path not echoed, and taken on compose and Kubernetes; plain paths, `%` and `@` pass | new (R4) |
+| `TestCheckContainerPath` | A clean absolute path with no `:` passes; a relative, unclean, colon or control-character path is refused naming the field it was given, never shown | new (R5b) |
 
 #### spec_test.go
 
@@ -695,6 +778,7 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | `TestSpecCheckInvalidSink` | A zero, unknown or negative sink is one error and nothing else is checked | new (R3a) |
 | `TestSpecCheckNeverEchoesFreeText` | The marker in an environment name or value, an image part, config content, a label key or value, a host name, an identity value, a secret or mount path, a health token, a time zone, a memory value or a port is in no message | new (R3a) |
 | `TestSpecCheckFieldPaths` | `identity.tool`, `pullPolicy`, `env["NAME"]`, `secrets[1].target` and `health.startPeriod`, while a direct call keeps `pull-policy`, `shm-size` and `env` | new (R3a) |
+| `TestSpecCheckKubernetesFiles` | On Kubernetes only: a container port with a bind address or a range, a config key empty with an invalid basename or repeated, secrets of one volume in two directories, two volumes in one directory and a secret directory equal to a config target are refused at their own field; each row passes compose and quadlet where it is valid there | new (R5b) |
 
 ### containerart/writer
 
@@ -956,6 +1040,11 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 | `TestQuadletExtraKeyGrammar` | A key with `=`, a space, a line break or a control character, or empty, is denied with its own reason and not echoed | new |
 | `TestExtraListsAreFresh` | An edit to a returned list does not change the next call or a lookup | new |
 | `TestCheckedAgainstNamesVersions` | Each list names the engine release it was written against | new |
+| `TestKubernetesLines` | The Kubernetes posture constants (automount line, container lines, seccomp lines) are written relative and exactly as the plan states them | new (R5b) |
+| `TestKubernetesPodExtra` | Every pod deny-list key is denied with the sentence of its group (ten keys M writes, eighteen that reach the host); an empty key is denied as an empty key; keys off the list pass and the match is exact | new (R5b) |
+| `TestKubernetesContainerExtra` | Every container deny-list key is denied with the sentence of its group (the thirteen keys M writes, `envFrom`, and the host keys); `workingDir` and `stdin` pass | new (R5b) |
+| `TestKubernetesKeys` | The exported key lists hold exactly the denied keys and a returned list is a fresh copy | new (R5b) |
+| `TestKubernetesCheckedAgainst` | `KubernetesCheckedAgainst` names Kubernetes 1.30 | new (R5b) |
 
 ### internal/libver, libver_test.go
 
@@ -966,7 +1055,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.8%, from R4 (2026-12-05; R3b was 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from R5b (2026-12-06; R5a was 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows (`watch/vt_windows.go`) is outside it.

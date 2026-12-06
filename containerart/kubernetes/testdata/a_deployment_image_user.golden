@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "solmq-img"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solmq-conn-util"
+    "services.solace.com/product": "solmq-conn-util"
+    "services.solace.com/solution": "messaging"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "primary"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      "app": "solmq"
+  template:
+    metadata:
+      labels:
+        "app": "solmq"
+        "solace-connector/le-mode": "standalone"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: "solmq"
+          image: "solace/connector:1.2.3"
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - containerPort: 8080

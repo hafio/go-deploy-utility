@@ -10,7 +10,7 @@ import (
 	"github.com/hafio/go-deploy-utility/containerart/writer"
 )
 
-// TestRenderGolden: each of the six fixtures is written to its file byte for byte, twice
+// TestRenderGolden: each of the sixteen fixtures is written to its file byte for byte, twice
 // to the same bytes, the stream ends in exactly one LF, has LF line ends, and holds one
 // "---" line between its documents and none before the first or after the last.
 func TestRenderGolden(t *testing.T) {

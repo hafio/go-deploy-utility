@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "migrate"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solace-util"
+    "services.solace.com/product": "solace-util"
+    "services.solace.com/solution": "event-broker"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "dev-broker"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "0.9.0"
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        "solace-util/job": "migrate"
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: "migrate"
+          image: "solace/migrate:1.0"
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 15

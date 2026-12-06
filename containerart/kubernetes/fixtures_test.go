@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hafio/go-deploy-utility/containerart/kubernetes"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
@@ -28,8 +30,14 @@ type golden struct {
 	refs    bool
 }
 
-// goldens lists the six fixtures in the order of the golden table of the R5 plan.
+// goldens lists the sixteen fixtures in the order of the golden tables of the R5 plan: the
+// six of R5a, the four Deployments and the six other kinds.
 func goldens() []golden {
+	return slices.Concat(storageGoldens(), deploymentGoldens(), kindGoldens())
+}
+
+// storageGoldens lists the six fixtures of R5a.
+func storageGoldens() []golden {
 	return []golden{
 		{name: "a_secrets", m: fixtureASecrets(), docs: 3},
 		{name: "a_storage", m: fixtureAStorage(), docs: 5},
@@ -47,6 +55,12 @@ func operatorUnowned() []string {
 		"Namespace/" + operatorNS, "Secret/regcred",
 		"ServiceAccount/pubsubplus-operator-controller-manager", "Deployment/pubsubplus-operator-controller-manager",
 	}
+}
+
+// workload reports whether the golden holds a workload document, which carries the pod
+// posture: it is one of the ten of R5b.
+func (g golden) workload() bool {
+	return slices.ContainsFunc(slices.Concat(deploymentGoldens(), kindGoldens()), func(w golden) bool { return w.name == g.name })
 }
 
 // output writes the golden's stream: Refs for the refs fixture, Render for the rest.
@@ -413,3 +427,267 @@ func idx(ls []string, prefix string) int {
 
 // errLines returns the messages of a joined error, one per line.
 func errLines(err error) []string { return strings.Split(err.Error(), "\n") }
+
+// deploymentGoldens lists the four Deployment fixtures in the order of the R5b golden table.
+func deploymentGoldens() []golden {
+	return []golden{
+		{name: "a_deployment_full", m: fixtureADeployment(), docs: 2},
+		{name: "a_deployment_minimal", m: fixtureAMinimal(), docs: 1},
+		{name: "a_deployment_image_user", m: fixtureAImageUser(), docs: 1},
+		{name: "edges_deployment", m: fixtureEdges(), docs: 2},
+	}
+}
+
+// kindGoldens lists the six fixtures of the other workload kinds, one document each.
+func kindGoldens() []golden {
+	return []golden{
+		{name: "statefulset", m: fixtureStatefulSet(), docs: 1},
+		{name: "replicaset", m: fixtureReplicaSet(), docs: 1},
+		{name: "daemonset", m: fixtureDaemonSet(), docs: 1},
+		{name: "job", m: fixtureJob(), docs: 1},
+		{name: "cronjob", m: fixtureCronJob(), docs: 1},
+		{name: "pod", m: fixtureBarePod(), docs: 1},
+	}
+}
+
+// runAs states a uid and gid, for a fixture.
+func runAs(uid, gid uint32) workload.RunAs {
+	r, f := workload.RunAsIDs(uid, gid)
+	if f != nil {
+		panic(f)
+	}
+	return r
+}
+
+// podSpec is a Spec with the required fields only: the identity, a name, an image with a
+// tag, and a read-only root.
+func podSpec(id workload.Identity, name, repository, tag string) workload.Spec {
+	return workload.Spec{Identity: id, Name: name, Image: workload.Image{Repository: repository, Tag: tag}, Root: workload.RootReadOnly}
+}
+
+// okSpec is the Spec of the smallest valid pod of the connector's identity.
+func okSpec() workload.Spec { return podSpec(connectorIdentity(), "app", "solace/connector", "1.2.3") }
+
+// okDeployment is the smallest valid Deployment: a selector and a pod with required fields.
+func okDeployment() kubernetes.Deployment {
+	return kubernetes.Deployment{
+		Meta: meta("app", "ns"), Replicas: 1, Selector: map[string]string{"app": "app"}, Template: kubernetes.Template{Spec: okSpec()},
+	}
+}
+
+// deployManifest is a manifest of the connector's owner holding the documents given.
+func deployManifest(docs ...kubernetes.Doc) kubernetes.Manifest {
+	return kubernetes.Manifest{Owner: connectorIdentity(), Docs: docs}
+}
+
+// kindManifest is a manifest of the broker's owner with a single document.
+func kindManifest(d kubernetes.Doc) kubernetes.Manifest {
+	return kubernetes.Manifest{Owner: brokerIdentity(), Docs: []kubernetes.Doc{d}}
+}
+
+// fullConfigs are the two files of the full Deployment's ConfigMap.
+func fullConfigs() []workload.Config {
+	return []workload.Config{
+		{Name: "app", Target: "/app/config/application.yml", Content: "spring:\n  profiles: prod\n"},
+		{Name: "status", Target: "/app/config/status.sh", Key: "status", Content: "#!/bin/sh\nexit 0\n"},
+	}
+}
+
+// fixtureADeployment is shaped like A's Deployment: every pod and container field is set,
+// the credentials volume and the stores volume are projected, the libs claim is mounted,
+// and the ConfigMap its configs mount is in the manifest.
+func fixtureADeployment() kubernetes.Manifest {
+	s := podSpec(connectorIdentity(), "solmq", "solace/connector", "1.2.3")
+	s.Image.Registry = "registry.example.com"
+	s.RunAs = runAs(1000, 0)
+	s.Timezone = "Europe/Paris"
+	s.Env = []workload.EnvVar{{Name: "JAVA_TOOL_OPTIONS", Value: "-Xms512m -Xmx1g"}, {Name: "SPRING_PROFILES_ACTIVE", Value: "prod"}}
+	s.Ports = []workload.Port{{Host: "8080", Container: "8080"}}
+	s.Memory = "2Gi"
+	s.Secrets = []workload.Secret{
+		{Name: "solmq-credentials", Target: "/app/external/credentials/mq-user", Key: "MQ_USER", Volume: "credentials"},
+		{Name: "solmq-credentials", Target: "/app/external/credentials/mq-password", Key: "MQ_PASSWORD", Volume: "credentials"},
+		{Name: "solmq-stores", Target: "/app/external/stores/identity.p12", Key: "mq-id", Volume: "stores"},
+		{Name: "solmq-ca", Target: "/app/external/stores/ca.p12", Key: "mq-ca", Volume: "stores"},
+	}
+	s.Configs = fullConfigs()
+	s.Health = &workload.Health{
+		Test: []string{"sh", "-c", "/app/bin/ready.sh"}, Interval: 10 * time.Second, Timeout: 5 * time.Second,
+		StartPeriod: 60 * time.Second, Retries: 3,
+	}
+	s.Labels = []workload.Label{{Key: "solace-connector/le-mode", Value: "standalone"}}
+
+	libs := podSpec(workload.Identity{}, "libs-init", "solace/libs", "1.0")
+	libs.Image.Registry = "registry.example.com"
+	libs.RunAs = runAs(1000, 0)
+
+	seconds := int64(300)
+	t := kubernetes.Template{Spec: s}
+	t.Init = []kubernetes.Init{{
+		Spec: libs, Command: []string{"sh", "-c", "cp /dist/*.jar /app/libs/"},
+		Mounts: []kubernetes.VolumeMount{{Volume: "libs", Path: "/app/libs", Writable: true}},
+	}}
+	t.ConfigMap, t.ConfigVolume, t.CPU = "solmq-config", "config", "500m"
+	t.Placement.ImagePullSecrets = []string{"solmq-image-pull"}
+	t.Placement.NodeSelector = map[string]string{"zone": "a", "disktype": "ssd"}
+	t.Placement.Tolerations = []kubernetes.Toleration{
+		{Key: "dedicated", Operator: "Equal", Value: "solace", Effect: "NoSchedule"},
+		{Key: "spot", Operator: "Exists", Effect: "NoExecute", Seconds: &seconds},
+	}
+	t.Placement.Affinity = antiAffinity("solmq")
+	t.Placement.RunAs = runAs(1000, 2000)
+	t.Placement.Volumes = []kubernetes.Volume{{Name: "libs", Claim: "solmq-libs"}, {Name: "scratch"}}
+	t.Liveness = &kubernetes.TCPProbe{Port: 8080, InitialDelaySeconds: 30, PeriodSeconds: 10}
+	t.Mounts = []kubernetes.VolumeMount{{Volume: "libs", Path: "/app/libs"}, {Volume: "scratch", Path: "/tmp", Writable: true}}
+
+	return deployManifest(
+		kubernetes.ConfigMap{Meta: meta("solmq-config", "ns"), Configs: s.Configs},
+		kubernetes.Deployment{Meta: meta("solmq", "ns"), Replicas: 1, Selector: map[string]string{"app": "solmq"}, Template: t},
+	)
+}
+
+// antiAffinity is a pod anti-affinity tree, a preference to spread the pods of app over nodes.
+func antiAffinity(app string) writer.Node {
+	str, kw := writer.Str, writer.KV
+	return writer.Map(kw("podAntiAffinity", writer.Map(kw("preferredDuringSchedulingIgnoredDuringExecution", writer.Seq(
+		writer.Map(
+			kw("weight", writer.Int(100)),
+			kw("podAffinityTerm", writer.Map(
+				kw("topologyKey", str("kubernetes.io/hostname")),
+				kw("labelSelector", writer.Map(kw("matchLabels", writer.Map(writer.DataKV("app", str(app)))))),
+			)),
+		),
+	)))))
+}
+
+// fixtureAMinimal is shaped like A's smallest Deployment: every optional field at its zero
+// value, so nothing but the posture is written around the container.
+func fixtureAMinimal() kubernetes.Manifest {
+	d := okDeployment()
+	d.Meta = meta("solmq-min", "ns")
+	d.Selector = map[string]string{"app": "solmq"}
+	d.Template.Spec.Name = "solmq"
+	return deployManifest(d)
+}
+
+// fixtureAImageUser is shaped like A's run-as image: no user is stated in the pod or the
+// container, and the root file system is writable, so no identity and no
+// readOnlyRootFilesystem line is written.
+func fixtureAImageUser() kubernetes.Manifest {
+	s := podSpec(connectorIdentity(), "solmq", "solace/connector", "1.2.3")
+	s.Root = workload.RootWritable
+	s.Ports = []workload.Port{{Host: "8080", Container: "8080"}}
+	s.Labels = []workload.Label{{Key: "solace-connector/le-mode", Value: "standalone"}}
+	d := kubernetes.Deployment{
+		Meta: meta("solmq-img", "ns"), Replicas: 2, Selector: map[string]string{"app": "solmq"}, Template: kubernetes.Template{Spec: s},
+	}
+	return deployManifest(d)
+}
+
+// fixtureEdges is built for the escape rules: '$' in an env value, a probe token and an init
+// command; data keys 123, true and .token and an env name NO; a stated 0:0; a pull policy; a
+// protocol; one pod extra and one container extra.
+func fixtureEdges() kubernetes.Manifest {
+	s := podSpec(connectorIdentity(), "edges", "solace/edges", "1.0")
+	s.PullPolicy = "IfNotPresent"
+	s.RunAs = runAs(0, 0)
+	s.Timezone = "UTC"
+	s.Env = []workload.EnvVar{{Name: "NO", Value: "x$(date)"}, {Name: "JAVA_OPTS", Value: "-Dhome=$HOME"}}
+	s.Ports = []workload.Port{{Host: "9090", Container: "9090", Protocol: "udp"}}
+	s.Memory = "512Mi"
+	s.Secrets = []workload.Secret{
+		{Name: "edge-creds", Target: "/run/edges/a", Key: "123", Volume: "edge-secrets"},
+		{Name: "edge-creds", Target: "/run/edges/b", Key: "true", Volume: "edge-secrets"},
+		{Name: "edge-creds", Target: "/run/edges/c", Key: ".token", Volume: "edge-secrets"},
+	}
+	s.Configs = []workload.Config{{Name: "hidden", Target: "/etc/edge/hidden.conf", Key: ".hidden", Content: "x=1\n"}}
+	s.Health = &workload.Health{
+		Test: []string{"sh", "-c", "exit ${UNSET:-0}"}, Interval: 10 * time.Second, Timeout: 5 * time.Second, Retries: 3,
+	}
+
+	ini := podSpec(workload.Identity{}, "edge-init", "solace/libs", "1.0")
+	t := kubernetes.Template{Spec: s}
+	t.Init = []kubernetes.Init{{
+		Spec: ini, Command: []string{"sh", "-c", "cp $SRC /dst"},
+		Mounts: []kubernetes.VolumeMount{{Volume: "work", Path: "/work", Writable: true}},
+	}}
+	t.ConfigMap, t.ConfigVolume = "edge-config", "edge-config-vol"
+	t.Placement.Volumes = []kubernetes.Volume{{Name: "work"}}
+	t.Extra = []kubernetes.Setting{{Key: "terminationGracePeriodSeconds", Value: writer.Int(30)}}
+	t.ContainerExtra = []kubernetes.Setting{{Key: "workingDir", Value: writer.Str("/opt/app")}}
+
+	return deployManifest(
+		kubernetes.ConfigMap{Meta: meta("edge-config", "ns"), Configs: s.Configs},
+		kubernetes.Deployment{Meta: meta("edges", "ns"), Replicas: 1, Selector: map[string]string{"app": "edges"}, Template: t},
+	)
+}
+
+// fixtureStatefulSet is built for the kind: a governing Service name, a claim template with a
+// class and one without, both mounted writable, and a readiness probe.
+func fixtureStatefulSet() kubernetes.Manifest {
+	s := podSpec(brokerIdentity(), "dbstore", "solace/store", "2.0")
+	s.Ports = []workload.Port{{Host: "5000", Container: "5000"}}
+	s.Health = &workload.Health{Test: []string{"/bin/check"}, Interval: 10 * time.Second, Timeout: 5 * time.Second, Retries: 3}
+	s.Labels = []workload.Label{{Key: "solace-util/tier", Value: "data"}}
+	t := kubernetes.Template{Spec: s}
+	t.Mounts = []kubernetes.VolumeMount{
+		{Volume: "data", Path: "/var/lib/data", Writable: true}, {Volume: "scratch", Path: "/var/scratch", Writable: true},
+	}
+	return kindManifest(kubernetes.StatefulSet{
+		Meta: meta("dbstore", "ns"), Replicas: 3, Selector: map[string]string{"app": "dbstore"}, ServiceName: "dbstore-hl",
+		ClaimTemplates: []kubernetes.ClaimTemplate{{Name: "data", Storage: "10Gi", StorageClass: "fast"}, {Name: "scratch", Storage: "1Gi"}},
+		Template:       t,
+	})
+}
+
+// fixtureReplicaSet is built for the kind: a minimal template.
+func fixtureReplicaSet() kubernetes.Manifest {
+	t := kubernetes.Template{Spec: podSpec(brokerIdentity(), "echo", "solace/echo", "1.0")}
+	return kindManifest(kubernetes.ReplicaSet{Meta: meta("echo", "ns"), Replicas: 2, Selector: map[string]string{"app": "echo"}, Template: t})
+}
+
+// fixtureDaemonSet is built for the kind: a node selector, a toleration and a liveness probe.
+func fixtureDaemonSet() kubernetes.Manifest {
+	s := podSpec(brokerIdentity(), "agent", "solace/agent", "1.0")
+	s.Ports = []workload.Port{{Host: "9100", Container: "9100"}}
+	t := kubernetes.Template{Spec: s}
+	t.Placement.NodeSelector = map[string]string{"kubernetes.io/os": "linux"}
+	t.Placement.Tolerations = []kubernetes.Toleration{{Key: "node-role", Operator: "Exists", Effect: "NoSchedule"}}
+	t.Liveness = &kubernetes.TCPProbe{Port: 9100, PeriodSeconds: 20}
+	return kindManifest(kubernetes.DaemonSet{Meta: meta("agent", "ns"), Selector: map[string]string{"app": "agent"}, Template: t})
+}
+
+// fixtureJob is built for the kind: a stated zero backoff limit, a ttl, one template label and
+// a liveness probe.
+func fixtureJob() kubernetes.Manifest {
+	s := podSpec(brokerIdentity(), "migrate", "solace/migrate", "1.0")
+	s.Restart = "OnFailure"
+	s.Ports = []workload.Port{{Host: "8080", Container: "8080"}}
+	s.Labels = []workload.Label{{Key: "solace-util/job", Value: "migrate"}}
+	t := kubernetes.Template{Spec: s}
+	t.Liveness = &kubernetes.TCPProbe{Port: 8080, PeriodSeconds: 15}
+	backoff, ttl := 0, 600
+	return kindManifest(kubernetes.Job{Meta: meta("migrate", "ns"), BackoffLimit: &backoff, TTLSecondsAfterFinished: &ttl, Template: t})
+}
+
+// fixtureCronJob is built for the kind: a schedule, a concurrency policy, the job's run policy
+// and no label, so its template has no metadata.
+func fixtureCronJob() kubernetes.Manifest {
+	s := podSpec(brokerIdentity(), "nightly", "solace/nightly", "1.0")
+	s.Restart = "Never"
+	backoff, ttl := 2, 3600
+	return kindManifest(kubernetes.CronJob{
+		Meta: meta("nightly", "ns"), Schedule: "0 3 * * *", ConcurrencyPolicy: "Forbid", BackoffLimit: &backoff,
+		TTLSecondsAfterFinished: &ttl, Template: kubernetes.Template{Spec: s},
+	})
+}
+
+// fixtureBarePod is built for the kind: a stated restart word, a tool label after the
+// ownership labels, and a readiness probe.
+func fixtureBarePod() kubernetes.Manifest {
+	s := podSpec(brokerIdentity(), "probe", "solace/probe", "1.0")
+	s.Restart = "Always"
+	s.Health = &workload.Health{Test: []string{"/bin/check"}, Interval: 10 * time.Second, Timeout: 5 * time.Second, Retries: 3}
+	s.Labels = []workload.Label{{Key: "solace-util/role", Value: "probe"}}
+	return kindManifest(kubernetes.Pod{Meta: meta("probe", "ns"), Template: kubernetes.Template{Spec: s}})
+}

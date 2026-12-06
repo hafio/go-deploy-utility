@@ -13,6 +13,7 @@ package kubernetes
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/hafio/go-deploy-utility/containerart/workload"
@@ -84,12 +85,33 @@ type docInfo struct {
 	raw     []byte
 	isRaw   bool
 
+	// podLabels are a Pod's own labels (Spec.Labels), written after the ownership labels;
+	// no other kind sets any.
+	podLabels []workload.Label
+
+	// wl is set by a workload kind and configKeys by a ConfigMap: what the cross-document
+	// pass of walk compares, the ConfigMap a pod mounts and the identity it was built for.
+	wl         *workloadRef
+	configKeys []string
+
 	// ident checks the kind and the apiVersion a tool supplies (Custom, Raw). check
 	// checks everything else the document holds, and body writes its lines after
 	// metadata. Refs runs ident and the name and namespace checks only.
 	ident func() []error
 	check func() []error
 	body  func() ([]writer.Entry, error)
+}
+
+// workloadRef is what a workload kind tells the cross-document pass of walk.
+type workloadRef struct {
+	// configMap is the name of the ConfigMap its configs mount, empty when it has none.
+	configMap string
+
+	// keys are the ConfigMap data keys its configs mount, in byte order.
+	keys []string
+
+	// identity is the Identity of its Spec.
+	identity workload.Identity
 }
 
 // noProblems is the check of a field a kind does not have.
@@ -177,19 +199,23 @@ func (d docInfo) prefix() string {
 }
 
 // walk checks the manifest and returns its documents with every problem found. A full
-// walk also checks the owner, the annotations, the data of each document and the
-// repeated documents; the walk of Refs checks names only.
+// walk also checks the owner, the annotations, the data of each document, the repeated
+// documents and the cross-document rules of crossProblems; the walk of Refs checks names
+// only.
 func (m Manifest) walk(full bool) ([]docInfo, []error) {
 	var errs []error
+	ownerPassed := true
 	if full {
 		if f := m.Owner.Check(workload.SinkKubernetes); f != nil {
 			errs = append(errs, fmt.Errorf("kubernetes: owner: %w", f))
+			ownerPassed = false
 		}
 	}
 	if len(m.Docs) == 0 {
 		errs = append(errs, errors.New("kubernetes: manifest: has no document: list at least one"))
 	}
 	var es []docInfo
+	var clean []bool
 	seen := map[string]int{}
 	for i, doc := range m.Docs {
 		if doc == nil {
@@ -197,8 +223,10 @@ func (m Manifest) walk(full bool) ([]docInfo, []error) {
 			continue
 		}
 		info := doc.doc()
-		errs = append(errs, prefixed(info.prefix(), errors.Join(info.problems(full)...))...)
+		own := info.problems(full)
+		errs = append(errs, prefixed(info.prefix(), errors.Join(own...))...)
 		es = append(es, info)
+		clean = append(clean, len(own) == 0)
 		if full && info.kindOK && nameProblem(info.rule, info.meta.Name) == nil {
 			key := info.kind + "\x00" + info.meta.Namespace + "\x00" + info.meta.Name
 			if first, dup := seen[key]; dup {
@@ -209,7 +237,53 @@ func (m Manifest) walk(full bool) ([]docInfo, []error) {
 			}
 		}
 	}
+	if full {
+		errs = append(errs, m.crossProblems(es, clean, ownerPassed)...)
+	}
 	return es, errs
+}
+
+// crossProblems is the cross-document pass of a full walk. It reads only the documents that
+// had no problem of their own (clean), and compares a workload's identity with the owner
+// only when the owner passed, so nothing is reported twice. A workload that mounts configs
+// must have a ConfigMap document of its namespace and name in the manifest, holding the
+// same data keys, so a mount cannot name a key the map lacks.
+func (m Manifest) crossProblems(es []docInfo, clean []bool, ownerPassed bool) []error {
+	var errs []error
+	// A ConfigMap that failed its own check is still found, so a workload is not told it is
+	// missing, but its keys are not compared.
+	type configMapRef struct {
+		keys  []string
+		clean bool
+	}
+	maps := map[string]configMapRef{}
+	for i, d := range es {
+		if d.configKeys != nil {
+			maps[d.meta.Namespace+"\x00"+d.meta.Name] = configMapRef{keys: d.configKeys, clean: clean[i]}
+		}
+	}
+	for i, d := range es {
+		if !clean[i] || d.wl == nil {
+			continue
+		}
+		var found []error
+		if ownerPassed && d.wl.identity != m.Owner {
+			found = append(found, fail("identity", "differs from the manifest owner: build both from one Identity"))
+		}
+		if d.wl.configMap != "" {
+			ref, ok := maps[d.meta.Namespace+"\x00"+d.wl.configMap]
+			switch {
+			case !ok:
+				found = append(found, fail("configMap", "names no ConfigMap document of this namespace in the manifest: "+
+					"add the ConfigMap, or name the one the manifest holds (the name is not shown)"))
+			case ref.clean && !slices.Equal(ref.keys, d.wl.keys):
+				found = append(found, fail("configMap", "holds other data keys than the configs this workload mounts: "+
+					"build the ConfigMap from the same configs (the keys are not shown)"))
+			}
+		}
+		errs = append(errs, prefixed(d.prefix(), errors.Join(found...))...)
+	}
+	return errs
 }
 
 // build checks the manifest and writes every document. It writes only when nothing was

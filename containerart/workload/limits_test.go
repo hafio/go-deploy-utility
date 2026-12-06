@@ -158,3 +158,14 @@ func TestValidCPUSet(t *testing.T) {
 			"+1", "0.5", marker,
 		})
 }
+
+// TestValidKubeCPU: digits with an optional fraction, then nothing or a single m. Zero in
+// any spelling, a bare unit and anything else are refused, and the value is not echoed.
+func TestValidKubeCPU(t *testing.T) {
+	rows(t, "ValidKubeCPU", ValidKubeCPU,
+		[]string{"500m", "2", "0.5", "1.25", "100m", "0.5m", "007", "1" + strings.Repeat("0", 17)},
+		[]string{
+			"m", "0", "0m", "0.0", "00", "1x", "", "1.", ".5", "1.5.2", "1e3", "1M", "1Mi", "-1", "+1", "1 m", " 1", "500mm",
+			marker, "500m " + marker, "1" + strings.Repeat("0", 18),
+		})
+}

@@ -18,7 +18,8 @@ Actions only, so a module bump is always a deliberate commit with gates re-run.
 A tool built against a new module version must be rebuilt and redeployed to
 pick it up. A tool stamps the `deploy.solace.com/lib` annotation from its own
 build with `-ldflags "-X github.com/hafio/go-deploy-utility/internal/libver.value=VERSION"`,
-the module version it pins; an unstamped build writes `go-deploy-devel`.
+the module version it pins; an unstamped build writes `go-deploy-devel`. Stamping is
+the tool's build task, not M's.
 
 The module's `go` line is `go 1.27` with no patch level, because it is a floor
 for every consumer. Its `toolchain` line applies to this repo only.

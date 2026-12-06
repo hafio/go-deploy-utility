@@ -477,6 +477,13 @@ func TestCheckKubernetesOwnership(t *testing.T) {
 		{"exemption that matches nothing", owned, ownerID(), []string{"Secret/other"}, "matches no document"},
 		{"unowned document not named", owned + "---\n" + bare, ownerID(), nil, "Secret/regcred"},
 		{"no document", "\n", ownerID(), nil, "no document"},
+		{"pod with tool labels after the ownership labels",
+			ownedDoc("Pod", "p", append(slices.Clone(labels), `"app": "x"`), anns), ownerID(), nil, ""},
+		{"pod whose labels do not begin with them",
+			ownedDoc("Pod", "p", append([]string{`"app": "x"`}, labels...), anns), ownerID(), nil, "carries the labels"},
+		{"pod missing an ownership label", ownedDoc("Pod", "p", labels[1:], anns), ownerID(), nil, "carries the labels"},
+		{"deployment with an extra metadata label",
+			ownedDoc("Deployment", "d", append(slices.Clone(labels), `"app": "x"`), anns), ownerID(), nil, "carries the labels"},
 	} {
 		err := CheckKubernetesOwnership(c.stream, c.id, c.unowned...)
 		switch {
@@ -533,6 +540,11 @@ func TestAssertReportsWithTheName(t *testing.T) {
 	if len(r.errs) != 1 || !strings.HasPrefix(r.errs[0], "the-doc: ") || !strings.Contains(r.errs[0], bad) {
 		t.Errorf("AssertKubernetesOwnership reported %q, want one failure naming and showing the stream", r.errs)
 	}
+	r = &recorder{TB: t}
+	AssertKubernetesPosture(r, "the-pod", bad)
+	if len(r.errs) != 1 || !strings.HasPrefix(r.errs[0], "the-pod: ") || !strings.Contains(r.errs[0], bad) {
+		t.Errorf("AssertKubernetesPosture reported %q, want one failure naming and showing the stream", r.errs)
+	}
 }
 
 // TestAssertPassesQuietly: the clean shapes report nothing.
@@ -546,7 +558,148 @@ func TestAssertPassesQuietly(t *testing.T) {
 	AssertSecretTargets(r, "unitB", unitB())
 	labels, anns := ownerLines()
 	AssertKubernetesOwnership(r, "secret", ownedDoc("Secret", "creds", labels, anns), ownerID())
+	AssertKubernetesPosture(r, "deployment", cleanParts(6).document(6))
 	if len(r.errs) != 0 {
 		t.Errorf("clean artifacts reported %q", r.errs)
+	}
+}
+
+// podParts are the pieces of a pod spec that CheckKubernetesPosture reads, each a list of lines,
+// so a row can change one piece and leave the rest.
+type podParts struct {
+	auto, podSec, initSec, mainSec []string
+}
+
+// cleanParts returns the pieces of a pod spec at indent n that state the posture: the
+// automount line, a pod securityContext that ends with the seccomp lines, and a container
+// securityContext block that begins with posture.KubernetesContainerLines and goes on with a
+// line that varies, for an init container and the main one.
+func cleanParts(n int) podParts {
+	block := append(indented(posture.KubernetesContainerLines, n+4), pad(n+4)+"readOnlyRootFilesystem: true")
+	return podParts{
+		auto:    []string{pad(n) + "automountServiceAccountToken: false"},
+		podSec:  append([]string{pad(n) + "securityContext:", pad(n+2) + "runAsUser: 1000"}, indented(posture.KubernetesSeccompLines, n+2)...),
+		initSec: slices.Clone(block),
+		mainSec: slices.Clone(block),
+	}
+}
+
+// document writes the pieces as a document whose pod spec sits at indent n: the nesting of
+// spec keys above it, then the pod spec in its order.
+func (p podParts) document(n int) string {
+	var ls []string
+	ls = append(ls, "apiVersion: v1", "kind: Workload")
+	for k := 0; k < n; k += 2 {
+		ls = append(ls, pad(k)+"spec:")
+	}
+	ls = append(ls, p.auto...)
+	ls = append(ls, p.podSec...)
+	ls = append(ls, pad(n)+"initContainers:", pad(n+2)+`- name: "init"`)
+	ls = append(ls, p.initSec...)
+	ls = append(ls, pad(n)+"containers:", pad(n+2)+`- name: "app"`)
+	ls = append(ls, p.mainSec...)
+	ls = append(ls, pad(n)+"volumes:", pad(n+2)+`- name: "v"`, pad(n+4)+"emptyDir: {}")
+	return strings.Join(ls, "\n") + "\n"
+}
+
+// TestCheckKubernetesPosture: a clean pod passes, and each change of one piece fails with the
+// piece named: the automount line or the seccomp lines missing, doubled or in the wrong place,
+// a container (init or main) with no securityContext, with its block doubled (counted by the
+// first line, so an adjacent copy is caught), deeper than it should be, incomplete or out of
+// order. Each of two containers in one list is checked, the first one too. A stream with no
+// containers: list is reported.
+func TestCheckKubernetesPosture(t *testing.T) {
+	const n = 6
+	want := indented(posture.KubernetesContainerLines, n+4)
+	for _, c := range []struct {
+		name   string
+		edit   func(*podParts)
+		expect string
+	}{
+		{"clean", func(*podParts) {}, ""},
+		{"automount missing", func(p *podParts) { p.auto = nil }, "automountServiceAccountToken: false"},
+		{"automount doubled", func(p *podParts) { p.auto = append(p.auto, p.auto...) }, "got 2"},
+		{"pod securityContext missing", func(p *podParts) { p.podSec = nil }, "pod's securityContext exactly once"},
+		{"pod securityContext doubled", func(p *podParts) { p.podSec = append(p.podSec, p.podSec...) }, "pod's securityContext exactly once"},
+		{"seccomp missing", func(p *podParts) { p.podSec = p.podSec[:2] }, "KubernetesSeccompLines"},
+		{"seccomp not last", func(p *podParts) { p.podSec = append(p.podSec, pad(n+2)+"runAsUser: 1") }, "KubernetesSeccompLines"},
+		{"seccomp too shallow", func(p *podParts) { p.podSec = []string{pad(n) + "securityContext:", pad(n+2) + "seccompProfile:"} },
+			"KubernetesSeccompLines"},
+		{"main container without a securityContext", func(p *podParts) { p.mainSec = nil }, "containers list must carry"},
+		{"init container without a securityContext", func(p *podParts) { p.initSec = nil }, "initContainers list must carry"},
+		{"container block doubled", func(p *podParts) { p.mainSec = append(slices.Clone(want), want...) }, "got 2"},
+		{"container block deeper", func(p *podParts) { p.mainSec = indented(posture.KubernetesContainerLines, n+6) },
+			"containers list must carry"},
+		{"container block incomplete", func(p *podParts) { p.mainSec = slices.Delete(slices.Clone(want), 3, 4) }, "incomplete or out of order"},
+		{"container block out of order", func(p *podParts) {
+			p.mainSec = slices.Clone(want)
+			p.mainSec[1], p.mainSec[2] = p.mainSec[2], p.mainSec[1]
+		}, "incomplete or out of order"},
+		{"container block cut short at the end", func(p *podParts) { p.mainSec = want[:2] }, "incomplete or out of order"},
+		{"two hardened containers", func(p *podParts) {
+			p.mainSec = append(slices.Clone(p.mainSec), append([]string{pad(n+2) + `- name: "side"`}, p.mainSec...)...)
+		}, ""},
+		{"first of two containers without a securityContext", func(p *podParts) {
+			p.mainSec = append([]string{pad(n+2) + `- name: "side"`}, p.mainSec...)
+		}, "containers list must carry"},
+	} {
+		p := cleanParts(n)
+		c.edit(&p)
+		err := CheckKubernetesPosture(p.document(n))
+		switch {
+		case c.expect == "" && err != nil:
+			t.Errorf("%s: refused: %v", c.name, err)
+		case c.expect != "" && (err == nil || !strings.Contains(err.Error(), c.expect)):
+			t.Errorf("%s: err = %v, want it to contain %q", c.name, err, c.expect)
+		}
+	}
+	if err := CheckKubernetesPosture("apiVersion: v1\nkind: Secret\n"); err == nil || !strings.Contains(err.Error(), "no containers:") {
+		t.Errorf("a stream with no pod: err = %v, want the no-containers message", err)
+	}
+	bad := cleanParts(n)
+	bad.mainSec = nil
+	if err := CheckKubernetesPosture(cleanParts(n).document(n) + "---\n" + bad.document(n)); err == nil {
+		t.Error("a second document with no container posture passed")
+	}
+}
+
+// TestCheckKubernetesPostureDepths: the pod spec is read where it sits, so a Deployment
+// (indent 6), a CronJob (10) and a bare Pod (2) pass by one rule, and the same pod with its
+// container block shifted by two fails at each depth.
+func TestCheckKubernetesPostureDepths(t *testing.T) {
+	for _, n := range []int{2, 6, 10} {
+		if err := CheckKubernetesPosture(cleanParts(n).document(n)); err != nil {
+			t.Errorf("depth %d: refused: %v", n, err)
+		}
+		shifted := cleanParts(n)
+		shifted.mainSec = indented(posture.KubernetesContainerLines, n+6)
+		if err := CheckKubernetesPosture(shifted.document(n)); err == nil {
+			t.Errorf("depth %d: a container block shifted by two passed", n)
+		}
+	}
+}
+
+// TestKubernetesWidening: every spelling is caught however it is cased or spaced, the clean
+// posture lines carry none of them, and each call returns a new slice.
+func TestKubernetesWidening(t *testing.T) {
+	for _, spelling := range []string{
+		"allowPrivilegeEscalation: true", "privileged: true", "hostNetwork: true", "hostPID: true", "hostIPC: true",
+		"hostUsers: false", "shareProcessNamespace: true", "hostPath:", "hostPort: 80", "SYS_ADMIN", "type: Unconfined",
+		"runAsNonRoot: false", "readOnlyRootFilesystem: false", "procMount: Unmasked",
+	} {
+		for _, text := range []string{spelling, strings.ToUpper(spelling), "x:\n  " + spelling + "\n"} {
+			if CheckAbsent(text, KubernetesWidening()) == nil {
+				t.Errorf("%q passed KubernetesWidening", text)
+			}
+		}
+	}
+	if err := CheckAbsent(cleanParts(6).document(6), KubernetesWidening()); err != nil {
+		t.Errorf("the clean posture lines carry a widening spelling: %v", err)
+	}
+	w := KubernetesWidening()
+	first := w[0]
+	w[0] = "changed"
+	if KubernetesWidening()[0] != first {
+		t.Error("KubernetesWidening shares its slice between calls")
 	}
 }

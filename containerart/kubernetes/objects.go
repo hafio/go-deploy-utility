@@ -118,6 +118,8 @@ func configData(configs []workload.Config) (map[string]string, []error) {
 
 func (c ConfigMap) doc() docInfo {
 	d := typed("ConfigMap", nameSubdomain, scopeNamespaced, c.Meta)
+	loaded, _ := configData(c.Configs)
+	d.configKeys = sortedKeys(loaded)
 	d.check = func() []error {
 		_, errs := configData(c.Configs)
 		return errs

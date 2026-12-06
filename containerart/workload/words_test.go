@@ -296,3 +296,27 @@ func TestWordListsAreFresh(t *testing.T) {
 		t.Errorf("pullWords(Sink(0)) = %v, want nil", w)
 	}
 }
+
+// TestValidKubeRestartEmptyPerKind: the empty word is accepted for all seven kinds, which
+// the Job and CronJob check of the renderer relies on (it refuses the empty word itself),
+// and the refusal of a Job or CronJob word says that an empty word is refused, where the
+// other kinds say it writes nothing.
+func TestValidKubeRestartEmptyPerKind(t *testing.T) {
+	for _, kind := range kubeKinds() {
+		if f := ValidKubeRestart(kind, ""); f != nil {
+			t.Errorf("ValidKubeRestart(%q, empty) refused: %v", kind, f)
+		}
+		f := ValidKubeRestart(kind, "Sometimes")
+		if f == nil {
+			t.Errorf("ValidKubeRestart(%q, Sometimes) accepted", kind)
+			continue
+		}
+		batch := kind == "Job" || kind == "CronJob"
+		if got := strings.Contains(f.Rule, "an empty word is refused"); got != batch {
+			t.Errorf("ValidKubeRestart(%q, Sometimes) = %q: empty-word sentence = %v, want %v", kind, f.Rule, got, batch)
+		}
+		if got := strings.Contains(f.Rule, "leave it empty to write nothing"); got == batch {
+			t.Errorf("ValidKubeRestart(%q, Sometimes) = %q: writes-nothing sentence = %v, want %v", kind, f.Rule, got, !batch)
+		}
+	}
+}

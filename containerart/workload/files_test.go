@@ -289,3 +289,20 @@ func TestQuadletTargets(t *testing.T) {
 		wantField(t, "config "+target, Config{Name: "app-config", Target: target, Content: "x"}.Check(SinkQuadlet), "")
 	}
 }
+
+// TestCheckContainerPath: the rule of a mount, secret and config target under a field the
+// caller names: a clean absolute path with no ':', valid text, never echoed.
+func TestCheckContainerPath(t *testing.T) {
+	for _, p := range []string{"/", "/opt/app", "/etc/app/app.yml", "/a b", "/opt/%s"} {
+		if f := CheckContainerPath("mounts[0].path", p); f != nil {
+			t.Errorf("CheckContainerPath(%q) refused: %v", p, f)
+		}
+	}
+	for _, p := range []string{"", "opt/app", "/opt/../app", "/opt//app", "/opt/app/", "/opt/./app", "/a:b", "/a\x00" + marker, "rel/" + marker} {
+		f := CheckContainerPath("mounts[0].path", p)
+		expectRefusal(t, "CheckContainerPath", p, f, true)
+		if f != nil && f.Field != "mounts[0].path" {
+			t.Errorf("CheckContainerPath(%q) names %q, want the caller's field", p, f.Field)
+		}
+	}
+}

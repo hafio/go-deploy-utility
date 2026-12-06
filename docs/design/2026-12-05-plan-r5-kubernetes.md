@@ -2,7 +2,9 @@
 
 Approved by the owner 2026-12-05 with the answers to open points 1 to 4 below, and with R5b and R5c
 folded into one part (see the next paragraph). Drafted and reviewed the same day (corrections marked
-"review"). R5 is the
+"review"). R5a shipped as `8275bd4` (2026-12-05, coverage 99.8%); the R5b text was checked
+against it in "R5b settled at its go-ahead" below. R5b passed its gates on 2026-12-06 (coverage
+99.9%). R5 is the
 fifth build step of the rendering work (design note 2026-11-15, sections 8 to 11, where 11 wins;
 consolidation draft [2026-11-17-container-description.md](2026-11-17-container-description.md),
 sections 2, 3, 3.1, 4 (the K column), 5.1, 5.4, 5.5, 6, 7.3, 7.6, 8.1 and 8.2; surface review
@@ -271,7 +273,8 @@ The R3b plan listed the points a renderer plan must decide up front. The Kuberne
     point 12.
 16. **No `Join` is added**: `writer.Join` exists (yaml.go:42) and does what draft 5.1 asks of
     it (one `---` between documents, empty ones dropped, a final newline).
-17. **Coverage floor 99.8%**, the R4 total recorded in `docs/test.md` ("Coverage").
+17. **Coverage floor 99.8%**, the R5a total recorded in `docs/test.md` ("Coverage"; R4 was the
+    same).
 18. **The Kubernetes cross-field rules live in `workload`** (drafted as an open point; review: the
     owner answered the same question for quadlet on 2026-12-05, putting the target and name rules in
     `Spec.Check`, and S10 asks every value rule to be a check the tool calls at load).
@@ -598,6 +601,65 @@ on Kubernetes) are shipped in `workload`. What the renderer writes from each inp
 | D3 label keys | `Spec.Labels` keys held to the qualified name by `Label.Check` (labels.go:232); an annotation key by the same check |
 | D4 (empty config, clean absolute targets) | `Config.Check` already refuses an empty content and an unclean target; extras cannot interpolate because the dialect refuses `Interp` |
 
+## R5b settled at its go-ahead (2026-12-06)
+
+Approved by the owner 2026-12-06 with the eight points below, point 2 as written (the identity
+equals the owner).
+
+The R5b text, with R5c folded in, was checked against the shipped R5a code (`kubernetes`,
+`workload`, `writer`, `internal/posture`, `artifacttest`). What R5b builds on is there: `typed`
+starts a document with the word `v1`, which a workload kind replaces with `apps/v1` or `batch/v1`;
+`writer.EmptyMap` writes the `{}` of `emptyDir: {}` and of an empty affinity; the reserved label
+prefixes keep a `Spec.Labels` key off the ownership keys (labels.go:66-70); `posture` takes the
+Kubernetes constants and lookups beside the compose and podman ones. Eight points were wrong or
+left open:
+
+1. **A bare Pod and `CheckKubernetesOwnership`.** The shipped check wants a document's labels to
+   equal `Identity.Labels` exactly (artifacttest.go:475), and a Pod's `metadata.labels` are the
+   ownership labels then `Spec.Labels` (settled point 24), so `pod.golden` would fail it. R5b
+   changes the check for `kind: Pod` only: its labels must begin with the ownership labels, in
+   order; every other kind stays exact. Rows: a Pod with tool labels passes, a Pod whose labels do
+   not begin with them fails, a Deployment with an extra metadata label still fails.
+2. **`Template.Spec.Identity` against `Manifest.Owner`.** `Spec.Check` requires an identity
+   (spec.go:173), and nothing on Kubernetes is written from it, so the two could differ unseen. A
+   workload's `Template.Spec.Identity` must equal `Manifest.Owner`, field by field, refused at
+   `identity` with `differs from the manifest owner: build both from one Identity` (the values are
+   not shown). A tool builds one `Identity` for its load check and its manifest, so this costs it
+   nothing. `Init.Spec.Identity` stays zero (settled point 19).
+3. **Where the cross-document rules run.** The ConfigMap rule of settled point 10 and point 2 above
+   need the other documents and the owner, which a document's own `check` does not see.
+   `walk(full)` gains one pass after the per-document loop and the repeat check: a workload
+   document carries its ConfigMap name and data keys and its `Spec.Identity` in private `docInfo`
+   fields, a `ConfigMap` document its data keys, and the pass compares them (same namespace, same
+   name, same key set) and reports through the workload's prefix. It reads only documents that had
+   no problem of their own, and compares the identity only when the owner passed, so nothing is
+   reported twice. `Refs` does not run it (names only).
+4. **Restart reported twice, and a wrong hint.** `Spec.Check` already runs `ValidRestart`
+   (spec.go:184), which refuses a word outside the three, so the kind's wrapper calls
+   `ValidKubeRestart(kind, w)` only when that passed. `ValidKubeRestart`'s sentence ends `or leave
+   it empty to write nothing` for every kind (words.go:126-127), which is wrong for a Job and a
+   CronJob, whose documents refuse the empty word (settled point 21): for those two kinds it ends
+   `an empty word is refused, since the API refuses its default for this kind` (it names no
+   restart word, so a refused `Always` is not shown back). `ValidKubeRestart` keeps
+   accepting the empty word for all seven kinds (words_test.go:97 pins it). One row in
+   `TestValidKubeRestart`.
+5. **A Pod's labels in metadata.** `metaEntry` writes `Identity.Labels` only (meta.go:176). A Pod
+   document carries its `Spec.Labels` in a private `docInfo` field, written after the ownership
+   labels; no other kind sets it.
+6. **Name rules.** `nameRule` gains two private values: a DNS label of at most 52 characters
+   (StatefulSet) and a DNS subdomain of at most 52 (CronJob). A Job takes `nameLabel` (settled
+   point 23).
+7. **The container posture block.** `CheckKubernetesPosture` finds each container's
+   `securityContext:` at n+4 and wants its block to *begin with* `KubernetesContainerLines`: the
+   block goes on with `readOnlyRootFilesystem` and the identity lines (container position 5). The
+   hardening-lines section said "equal"; corrected in place.
+8. **Coverage floor** 99.8%, the R5a total; settled point 17 and "R5 coverage" corrected in place.
+
+The executor reads every "R5c" of this plan as R5b (the owner's split answer). Commit headline
+when the gates pass: `add the pod builder and the seven workload kinds with the hardening lines,
+pod and container deny lists, per-kind restart and probe rules, and goldens shaped like A's
+manifest and built for each kind`.
+
 ## R5b files and names
 
 | File | Contents |
@@ -658,7 +720,7 @@ builds these as `writer` nodes, and `TestPostureBytes` (`deployment_test.go`) pi
 writes, at the Deployment's depth, equal the constants indented by that depth; R5c's goldens pin the
 other depths. `artifacttest.CheckKubernetesPosture` reads the same constants. It reads a document as
 lines: each `containers:` or `initContainers:` line at indent n opens a list whose items start with
-`- ` at n+2; each item's `securityContext:` is at n+4 and its block must equal
+`- ` at n+2; each item's `securityContext:` is at n+4 and its block must begin with
 `KubernetesContainerLines` indented by n+4, exactly once (counted by the block's first line, as
 `CheckComposePosture` does, so an adjacent second copy is caught); the pod's `securityContext:` at n
 must end with `KubernetesSeccompLines` indented by n+2, and the line `automountServiceAccountToken:
@@ -1021,7 +1083,7 @@ Other packages (R5b):
 
 ## R5 coverage
 
-Floor 99.8%, the R4 total (2026-12-05). Each new statement is reached by the tests above, including
+Floor 99.8%, the R5a total (2026-12-05; R4 was the same). Each new statement is reached by the tests above, including
 each refusal, each position of the tables and each document kind; a branch no test reaches is not
 written, and a drop is reported with the number and cause. `libver`'s one variable is covered by
 the two tests above.

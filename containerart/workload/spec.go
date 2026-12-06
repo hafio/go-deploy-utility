@@ -2,6 +2,7 @@ package workload
 
 import (
 	"errors"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -158,7 +159,8 @@ func index(list string, i int) string { return list + "[" + strconv.Itoa(i) + "]
 // zone; the environment; ports; network, memory, CPU list, shared memory and ulimits;
 // secrets, configs and mounts, then their targets and, on quadlet, a Secret and a Config
 // of one name; the health probe, labels and digest, then label keys and, on compose,
-// variable names.
+// variable names; and last, on Kubernetes, the container port, ConfigMap key and secret
+// volume layout rules (kubernetesProblems).
 func (s Spec) Check(sink Sink) error {
 	if f := checkSink("sink", sink); f != nil {
 		return f
@@ -328,7 +330,91 @@ func (s Spec) Check(sink Sink) error {
 			variable(index("labels", i)+".var", l.Var)
 		}
 	}
+	if sink == SinkKubernetes {
+		for _, f := range kubernetesProblems(s) {
+			add(f)
+		}
+	}
 	return errors.Join(errs...)
+}
+
+// configKey returns the ConfigMap key a Config writes: its Key, else the basename of its
+// Target.
+func configKey(c Config) string {
+	if c.Key != "" {
+		return c.Key
+	}
+	return path.Base(c.Target)
+}
+
+// kubernetesProblems finds the cross-field problems only a Kubernetes pod has: a container
+// port is one number with no bind address; each ConfigMap key is written once; the
+// Secrets of one volume share one directory, and no two volumes or a volume and a config
+// file share a path (settled point 18). Two Secrets of one volume with one file name have
+// one target, which targetProblems already refuses, so that case is not repeated here. It
+// reads only the entries that passed their own check, so nothing is reported twice. No
+// message carries a name or a path.
+func kubernetesProblems(s Spec) []*FieldError {
+	var out []*FieldError
+	for i, p := range s.Ports {
+		if p.Check() != nil {
+			continue
+		}
+		switch {
+		case p.IP != "":
+			out = append(out, fail(index("ports", i), "has a bind address, which a container port cannot take on "+
+				"Kubernetes (containerPort is one number): remove it"))
+		case strings.Contains(p.Container, "-"):
+			out = append(out, fail(index("ports", i), "is a range, and a container port is one number on Kubernetes: "+
+				"write one port"))
+		}
+	}
+	keys := map[string]int{}
+	for i, c := range s.Configs {
+		if c.Check(SinkKubernetes) != nil {
+			continue
+		}
+		at := index("configs", i) + ".key"
+		key := configKey(c)
+		if !ValidDataKey(key) {
+			out = append(out, fail(at, "is empty and the basename of the target is not a ConfigMap key: name the key "+
+				"(1 to 253 letters, digits, '-', '_' or '.') or rename the target (the value is not shown)"))
+			continue
+		}
+		if j, dup := keys[key]; dup {
+			out = append(out, failf(at, "is the same ConfigMap key as %s: give one of them its own key (the key is not "+
+				"shown)", index("configs", j)))
+			continue
+		}
+		keys[key] = i
+	}
+	for i, b := range s.Secrets {
+		if b.Check(SinkKubernetes) != nil {
+			continue
+		}
+		at := index("secrets", i) + ".target"
+		for j, a := range s.Secrets[:i] {
+			if a.Check(SinkKubernetes) != nil {
+				continue
+			}
+			sameDir := path.Dir(a.Target) == path.Dir(b.Target)
+			switch {
+			case a.Volume == b.Volume && !sameDir:
+				out = append(out, failf(at, "is in another directory than %s, which shares its volume: one volume is "+
+					"one directory mount, so put them in one directory (the path is not shown)", index("secrets", j)))
+			case a.Volume != b.Volume && sameDir:
+				out = append(out, failf(at, "is in the directory of %s, which is another volume: a directory is one "+
+					"mount, so give each volume its own directory (the path is not shown)", index("secrets", j)))
+			}
+		}
+		for j, c := range s.Configs {
+			if c.Check(SinkKubernetes) == nil && c.Target == path.Dir(b.Target) {
+				out = append(out, failf(at, "is in a directory that is also the target of %s: a file and a directory "+
+					"cannot share a path (the path is not shown)", index("configs", j)))
+			}
+		}
+	}
+	return out
 }
 
 // duplicateNames reports each name in names that an earlier entry of the same list

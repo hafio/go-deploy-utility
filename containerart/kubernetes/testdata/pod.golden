@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "probe"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solace-util"
+    "services.solace.com/product": "solace-util"
+    "services.solace.com/solution": "event-broker"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "dev-broker"
+    "solace-util/role": "probe"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "0.9.0"
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Always
+  securityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: "probe"
+      image: "solace/probe:1.0"
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        capabilities:
+          drop:
+            - ALL
+        readOnlyRootFilesystem: true
+      readinessProbe:
+        exec:
+          command:
+            - "/bin/check"
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3

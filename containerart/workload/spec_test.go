@@ -381,3 +381,77 @@ func TestSpecCheckFieldPaths(t *testing.T) {
 		t.Errorf("EnvVar.Check Field = %v, want env", f)
 	}
 }
+
+// TestSpecCheckKubernetesFiles: the Kubernetes rules of settled point 18 (R5b). A container
+// port with a bind address or a range, a ConfigMap key written twice (by key or by
+// basename), a basename that is no key, the Secrets of one volume in two directories, two
+// volumes in one directory and a secret directory that is a config target are each refused
+// at the entry that breaks the rule. Compose and quadlet, which have no such layout, take
+// every row.
+func TestSpecCheckKubernetesFiles(t *testing.T) {
+	second := Secret{Name: "mq-two", Target: "/run/secrets/two", EnvVar: "MQ_TWO", Key: "two", Volume: "secrets"}
+	tests := []struct {
+		name   string
+		mutate func(*Spec)
+		want   []string
+		other  []string
+	}{
+		{"port with a bind address", func(s *Spec) { s.Ports = []Port{{IP: "127.0.0.1", Host: "8080", Container: "8080"}} },
+			[]string{"ports[0]"}, nil},
+		{"port range", func(s *Spec) { s.Ports = []Port{{Host: "8000-8010", Container: "8000-8010"}} }, []string{"ports[0]"}, nil},
+		{"config key written twice", func(s *Spec) {
+			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/etc/app/other.yml", Key: "app.yml", Content: "x"})
+		}, []string{"configs[1].key"}, nil},
+		{"config basename equals a key", func(s *Spec) {
+			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/opt/app.yml", Content: "x"})
+		}, []string{"configs[1].key"}, nil},
+		{"config basename is no key", func(s *Spec) {
+			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/opt/b+c", Content: "x"})
+		}, []string{"configs[1].key"}, nil},
+		{"secrets of one volume in two directories", func(s *Spec) {
+			two := second
+			two.Target = "/other/two"
+			s.Secrets = append(s.Secrets, two)
+		}, []string{"secrets[1].target"}, nil},
+		{"secrets of one volume in one directory", func(s *Spec) { s.Secrets = append(s.Secrets, second) }, nil, nil},
+		{"two volumes in one directory", func(s *Spec) {
+			two := second
+			two.Volume = "other"
+			s.Secrets = append(s.Secrets, two)
+		}, []string{"secrets[1].target"}, nil},
+		{"secret directory is a config target", func(s *Spec) { s.Configs[0].Target = "/run/secrets" },
+			[]string{"secrets[0].target"}, nil},
+		{"an earlier bad secret is skipped", func(s *Spec) {
+			s.Secrets[0].Key = ""
+			two := second
+			two.Target = "/other/two"
+			s.Secrets = append(s.Secrets, two)
+		}, []string{"secrets[0].key"}, nil},
+		{"a bad config is skipped", func(s *Spec) { s.Configs[0].Content = "" }, []string{"configs[0].content"},
+			[]string{"configs[0].content"}},
+	}
+	for _, tc := range tests {
+		for _, sink := range allSinks() {
+			s := validSpec()
+			tc.mutate(&s)
+			err := s.Check(sink)
+			want := tc.other
+			if sink == SinkKubernetes {
+				want = tc.want
+			}
+			if got := fieldsOf(err); !slices.Equal(got, want) {
+				t.Errorf("%s on %v: fields = %v, want %v", tc.name, sink, got, want)
+			}
+			if err != nil && strings.Contains(err.Error(), marker) {
+				t.Errorf("%s on %v: the error echoed the marker: %q", tc.name, sink, err)
+			}
+		}
+	}
+
+	s := validSpec()
+	s.Ports[0].Host = marker
+	err := s.Check(SinkKubernetes)
+	if got := fieldsOf(err); !slices.Equal(got, []string{"ports[0]"}) || strings.Contains(err.Error(), marker) {
+		t.Errorf("a bad port: fields = %v, error = %v; want ports[0] once and no marker", got, err)
+	}
+}

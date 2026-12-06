@@ -59,6 +59,15 @@ const (
 	// nameService is a DNS label that starts with a letter, the rule of a Service.
 	nameService
 
+	// nameLabel52 is a DNS label of at most 52 characters, the rule of a StatefulSet: each
+	// of its pods carries a controller-revision-hash label of the name and 11 more
+	// characters, a label value of at most 63.
+	nameLabel52
+
+	// nameSubdomain52 is a DNS subdomain of at most 52 characters, the rule of a CronJob:
+	// the API refuses a longer name because the Job names it derives add 11.
+	nameSubdomain52
+
 	// nameVendor is the name of a vendor document of any kind: letters, digits and
 	// '-', '_', '.' and ':', such as a ClusterRole's system:name.
 	nameVendor
@@ -105,6 +114,20 @@ func nameProblem(rule nameRule, name string) *workload.FieldError {
 		}
 		return fail("name", "must be a DNS label that starts with a letter: 1 to 63 lower-case letters, digits and "+
 			"'-', for example solace-primary (the value is not shown)")
+	case nameLabel52:
+		if workload.ValidDNSLabel(name) && len(name) <= 52 {
+			return nil
+		}
+		return fail("name", "must be a DNS label of at most 52 characters: lower-case letters, digits and '-', starting "+
+			"and ending with a letter or digit (the value is not shown); each pod of a StatefulSet carries the name "+
+			"in a label, which the name plus 11 characters must fit")
+	case nameSubdomain52:
+		if workload.ValidDNSSubdomain(name) && len(name) <= 52 {
+			return nil
+		}
+		return fail("name", "must be a DNS subdomain of at most 52 characters: lower-case letters, digits, '-' and '.', "+
+			"each part starting and ending with a letter or digit (the value is not shown); the API refuses a "+
+			"longer CronJob name because the Job names it derives add 11")
 	case nameVendor:
 		ok := name != "" && len(name) <= 253 && name != "." && name != ".."
 		for i := 0; ok && i < len(name); i++ {
@@ -171,13 +194,17 @@ func nameEntries(d docInfo) []writer.Entry {
 }
 
 // metaEntry is the metadata of an owned or unowned document. An owned one carries the
-// ownership labels in the order Identity.Labels returns them and the annotations; an
-// unowned one (a Raw is never built here, an unowned RegistrySecret is) carries neither.
+// ownership labels in the order Identity.Labels returns them, the document's own labels
+// after them (a Pod's, the only kind that sets any) and the annotations; an unowned one
+// (a Raw is never built here, an unowned RegistrySecret is) carries neither.
 func metaEntry(d docInfo, owner workload.Identity) writer.Entry {
 	es := nameEntries(d)
 	if !d.unowned {
 		var labels []writer.Entry
 		for _, l := range owner.Labels() {
+			labels = append(labels, writer.DataKV(l.Key, writer.Str(l.Value)))
+		}
+		for _, l := range d.podLabels {
 			labels = append(labels, writer.DataKV(l.Key, writer.Str(l.Value)))
 		}
 		anns := []writer.Entry{writer.DataKV(libKey, writer.Str(libver.Annotation()))}

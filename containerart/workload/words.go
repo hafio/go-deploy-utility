@@ -109,10 +109,11 @@ func ValidRestart(sink Sink, w string) *FieldError {
 // ValidKubeRestart checks a Kubernetes restart word against the workload kind
 // (P9). Deployment, StatefulSet, ReplicaSet and DaemonSet take Always only; Job
 // and CronJob take OnFailure and Never; Pod takes all three. The empty word is
-// allowed and writes nothing. The kind is a plain word the renderer passes, and an
-// unknown kind is refused, naming the seven kinds, before the word is read. The
-// word is not echoed, since it may be anything; the kind is a fixed-list word and
-// is named once it is known.
+// allowed here and writes nothing, except that a Job and a CronJob refuse it
+// themselves (the API refuses their default Always), so their message says so. The
+// kind is a plain word the renderer passes, and an unknown kind is refused, naming
+// the seven kinds, before the word is read. The word is not echoed, since it may be
+// anything; the kind is a fixed-list word and is named once it is known.
 func ValidKubeRestart(kind, w string) *FieldError {
 	const field = "restart"
 	words := kubeRestartWords(kind)
@@ -123,8 +124,14 @@ func ValidKubeRestart(kind, w string) *FieldError {
 	if w == "" || slices.Contains(words, w) {
 		return nil
 	}
+	tail := ", or leave it empty to write nothing"
+	if kind == "Job" || kind == "CronJob" {
+		// The tail names no restart word, so a refused word that is one of them is
+		// not shown back.
+		tail = "; an empty word is refused, since the API refuses its default for this kind"
+	}
 	return failValue(field, kind, "takes no such restart word (the value is not shown): use one of "+
-		strings.Join(words, ", ")+", or leave it empty to write nothing")
+		strings.Join(words, ", ")+tail)
 }
 
 // ValidPullPolicy checks an image pull policy for a sink, in that sink's words and

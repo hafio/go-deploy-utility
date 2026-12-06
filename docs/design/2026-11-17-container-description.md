@@ -1,12 +1,18 @@
 # One container description and one writer (consolidation draft)
 
+Status 2026-12-06: R5b shipped the seven workload documents (`Deployment`, `StatefulSet`,
+`ReplicaSet`, `DaemonSet`, `Job`, `CronJob`, `Pod`), the shared `Template` with `Placement`,
+`Init`, `Volume`, `VolumeMount`, `TCPProbe` and `Setting`, the Kubernetes posture constants and
+extras deny lists in `internal/posture`, `workload.ValidKubeCPU`, `workload.CheckContainerPath`,
+`artifacttest.CheckKubernetesPosture` and `KubernetesWidening`, and ten goldens (the R5c part of
+the plan was folded into R5b by the owner); marked R5b below.
+
 Status 2026-12-05: R5a shipped the Kubernetes documents (package `containerart/kubernetes`:
 `Manifest`, `Meta`, `Annotation`, `Secret`, `TLSSecret`, `RegistrySecret`, `Namespace`,
 `ConfigMap`, `PersistentVolume`, `PersistentVolumeClaim`, `Service`, `Custom`, `Raw`, `Refs`,
 `Objects` and `ObjectLimit`), `internal/libver`, `workload.ValidDNSSubdomain`, the exported
 `workload.ValidDataKey`, `artifacttest.CheckKubernetesOwnership` and `AssertKubernetesOwnership`,
-and six goldens; marked R5a below. `Deployment`, the other workload kinds, `Template`, `Placement`,
-`Init` and the Kubernetes posture check wait for R5b. R4 shipped `quadlet.Unit`, `quadlet.Setting`, `quadlet.File`, `quadlet.FileMode`
+and six goldens; marked R5a below. R4 shipped `quadlet.Unit`, `quadlet.Setting`, `quadlet.File`, `quadlet.FileMode`
 and `Unit.Render` (package `containerart/quadlet`), the quadlet target and name rules in
 `workload`, the trailing-backslash refusal in `writer.Unit.Bare`, the quadlet deny list edit for
 `shmsize` and `ulimit` (and `servicename`), the release rows for `ReadOnly`, `Tmpfs` and `Pull`,
@@ -381,7 +387,20 @@ const FileMode os.FileMode = 0o600 // Q5
 // `Refs() ([]byte, error)` and `Objects() ([]Object, error)`; `Meta{Name, Namespace, Annotations
 // []Annotation}`; `Raw{APIVersion, Kind, Name, Namespace, Text}` carries no ownership; a
 // `RegistrySecret` with `Unowned` set carries none. The lib annotation is `go-deploy-` plus
-// `internal/libver` (`go-deploy-devel` unstamped). `Deployment` and its kin are R5b.
+// `internal/libver` (`go-deploy-devel` unstamped).
+//
+// R5b shipped the workload kinds with this shape instead of the sketch below: every kind has
+// `Meta` and a shared `Template{Spec workload.Spec, Init []Init, ConfigMap, ConfigVolume, CPU,
+// Placement, Liveness *TCPProbe, Mounts []VolumeMount, Extra, ContainerExtra []Setting}`;
+// `Init{Spec, Command, Mounts}`; `Placement{ImagePullSecrets, NodeSelector, Tolerations,
+// Affinity writer.Node, RunAs workload.RunAs, Volumes []Volume}`. `Deployment`, `ReplicaSet`
+// and `StatefulSet` take `Replicas` and `Selector`; `DaemonSet` takes `Selector`; `StatefulSet`
+// adds the optional `ServiceName` and `ClaimTemplates`; `Job` and `CronJob` take
+// `BackoffLimit` and `TTLSecondsAfterFinished` (`*int`) and `CronJob` a `Schedule` and a
+// `ConcurrencyPolicy`; `Pod` is the pod spec itself. `Spec.Health` is the readiness probe,
+// refused on a Job and a CronJob; `Liveness` is a TCP probe. A tool that needs `Readiness` as
+// an HTTP probe waits. `Manifest.Render` also checks the ConfigMap and the identity across
+// documents.
 
 package kubernetes
 // Deployment takes the shared description plus what only Kubernetes has.
@@ -691,7 +710,7 @@ adoption; if it does, A adds it the same way.
 | B source | `cb.HealthCheck`, six keys (B:render:1127-1136; :961-975) |
 | C | `test: ["CMD", ..]`, `interval: "<n>s"`, `timeout`, `retries: <n>`, `start_period: "<n>s"` |
 | Q | `HealthCmd=` argv joined by space, five `Health*` lines, `%` doubled |
-| K | readinessProbe exec unless `Deployment.Readiness` is set (then Health is nil) |
+| K | readinessProbe exec from `Health` (`periodSeconds`, `timeoutSeconds`, `failureThreshold`; no `initialDelaySeconds`, R5 open 2); refused on a Job and a CronJob; there is no `Readiness` field (R5b) |
 | Check | `Health.Check`, `ParseSeconds`; Q: tokens with whitespace or shell characters refused |
 | Answer | S6, Q6; open P3 (Kubernetes numbers) |
 
@@ -821,7 +840,12 @@ refused, `automountServiceAccountToken: false` is a constant), imagePullSecrets,
 tolerations, affinity, securityContext, initContainers, containers, volumes, extras. Container:
 name, image, imagePullPolicy (when set), command, args, securityContext (constant three
 lines, plus `readOnlyRootFilesystem` when read-only), ports, env, volumeMounts, probes,
-resources, extras. Documents are joined by one `---` line; the stream ends in one newline.
+resources, extras. R5b writes the pod spec in this order: automountServiceAccountToken,
+restartPolicy (Job, CronJob and Pod, when set), imagePullSecrets, nodeSelector, tolerations,
+affinity, securityContext, initContainers, containers, volumes, pod extras; and the
+container: name, image, imagePullPolicy, securityContext, ports, env, volumeMounts,
+livenessProbe, readinessProbe, resources, container extras. Documents are joined by one `---`
+line; the stream ends in one newline.
 No `hostNetwork` line anywhere (ruling 13).
 
 ### 5.5 Errors (S8)
@@ -1173,6 +1197,26 @@ then the points the sources leave undecided, marked "open".
   only), so a tool's load-time check refuses them. (3) The releases of three keys come from
   podman's `pkg/systemd/quadlet/quadlet.go` at the release tags and are cited in
   `quadletKeySince`: `ReadOnly` 4.4, `Tmpfs` 4.5, `Pull` 4.6.
+
+- R5 (owner, 2026-12-05 and 2026-12-06, plan 2026-12-05-plan-r5-kubernetes.md, opens 1 to 4
+  and the R5b go-ahead). (1) All seven workload kinds are typed in R5, as wrappers of one pod
+  builder; the eleven other kinds of K6 wait and `Custom` refuses their names. (2)
+  `Health.StartPeriod` writes nothing on Kubernetes. (3) A StatefulSet takes `ServiceName` and
+  `ClaimTemplates`, both optional. (4) A Job and a CronJob take `BackoffLimit` and
+  `TTLSecondsAfterFinished` (`*int`), a CronJob `Schedule` and `ConcurrencyPolicy`. The owner
+  folded R5c into R5b. At the R5b go-ahead: a workload's `Template.Spec.Identity` must equal
+  `Manifest.Owner`. Restart per kind: the Deployment, StatefulSet, ReplicaSet and DaemonSet
+  write no line; a Job and a CronJob state `OnFailure` or `Never` and refuse an empty word; a
+  Pod writes a stated word. `Health` is refused on a Job and a CronJob.
+- R5b (2026-12-06). (1) The workload kinds are typed as section 3.1 says; the K6 line holds.
+  (2) The pod and container deny lists are in `internal/posture` (`KubernetesPodExtra`,
+  `KubernetesContainerExtra`), checked against `KubernetesCheckedAgainst` (Kubernetes 1.30);
+  an empty key is denied with its own reason. (3) Cross-field checks that only Kubernetes needs
+  live in `Spec.Check`'s Kubernetes branch (a container port with a bind address or a range,
+  config keys, secret directories) and in `Template.problems` (restart per kind, Health on a
+  Job, init fields with no form, mounts, volume names). (4) A workload's ConfigMap, its keys
+  and its identity are checked against the manifest by `Manifest.Render`, not by the
+  document.
 
 ### 8.2 Still open
 

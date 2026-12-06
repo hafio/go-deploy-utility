@@ -171,6 +171,24 @@ func ValidMemory(sink Sink, s string) *FieldError {
 	return sizeCheck("memory", sink, s)
 }
 
+// ValidKubeCPU checks a Kubernetes CPU quantity: digits with an optional fraction, then
+// nothing or a single m (milli-CPUs), so 2, 0.5 and 500m pass. Zero, in any spelling, is
+// refused, since a request of nothing is a mistake, and so is a bare m. The value is not
+// echoed.
+func ValidKubeCPU(s string) *FieldError {
+	const field = "cpu"
+	num := strings.TrimSuffix(s, "m")
+	whole, frac, dot := strings.Cut(num, ".")
+	if !isDigits(whole) || (dot && !isDigits(frac)) || len(num) > 18 {
+		return fail(field, "must be a number with an optional fraction, then nothing or m, for example 2, 0.5 or 500m "+
+			"(the value is not shown)")
+	}
+	if strings.Trim(num, "0.") == "" {
+		return fail(field, "is zero: a CPU quantity of nothing is a mistake; write 500m or 1, or leave the field empty")
+	}
+	return nil
+}
+
 // ValidShmSize checks a shared-memory size by the same grammar as ValidMemory on
 // compose and quadlet. Kubernetes has no such field and is refused. The value is
 // not echoed.

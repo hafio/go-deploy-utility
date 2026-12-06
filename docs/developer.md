@@ -75,6 +75,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | R3b | `containerart/compose`, `internal/posture`, `containerart/writer` | new; plan 2026-11-28 (docs/design/2026-11-28-plan-r3-spec-compose.md), part R3b. `compose.File`, `compose.Setting`, `File.Render` and `ValidProject`: one `workload.Spec` in, one `docker-compose.yml` out, built as a `writer` tree in the draft 5.3 order and checked for `SinkCompose`; a service extra is checked against the deny list, and an extra that interpolates is refused with `writer.Interpolates`. `internal/posture`: `shm_size` and `ulimits` join the "keys M writes" group of the compose deny list (D1). The shipped compose helpers stay, each documented as replaced by `File.Render`, until the last adoption step. Six hand-written goldens in `containerart/compose/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `File` yet |
 | R4 | `containerart/quadlet`, `containerart/workload`, `containerart/writer`, `internal/posture`, `containerart/artifacttest` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r4-quadlet.md). `quadlet.Unit`, `Setting`, `File`, `FileMode` and `Unit.Render`: one `workload.Spec` in, one `.container` unit out, written with `writer.Unit` in the 18 positions of the plan and checked for `SinkQuadlet`; a unit extra is checked against the deny list. `File.Digest` is the SHA-256 of the unit without its digest label line, and the unit then carries it as the last label. `workload`: on quadlet a mount, secret or config target holding whitespace, a quote, a backtick, a backslash, `$` or `,` is refused, and a Secret and a Config may not share a name. `writer`: `Bare` refuses a trailing backslash. `internal/posture`: `shmsize` and `ulimit` join the "keys M writes" group of the quadlet deny list (D1), and `servicename` is denied for renaming the generated service; the podman 5.6 keys `remapusers`, `remapuid`, `remapgid` and `remapuidsize` join the host group beside `userns`. `artifacttest`: `ReadOnly`, `Tmpfs` and `Pull` join the release table. The shipped quadlet helpers stay, each documented as replaced by `Unit.Render`, until the last adoption step. Six hand-written goldens in `containerart/quadlet/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `Unit` yet |
 | R5a | `containerart/kubernetes`, `internal/libver`, `containerart/workload`, `containerart/artifacttest`, `kube` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r5-kubernetes.md), part R5a. `kubernetes.Manifest{Owner, Docs}` with `Render`, `Refs` (removal order, Namespace and Raw CustomResourceDefinition left out) and `Objects` (kind, name, namespace, size against `ObjectLimit`); documents `Secret`, `TLSSecret`, `RegistrySecret`, `Namespace`, `ConfigMap`, `PersistentVolume`, `PersistentVolumeClaim`, `Service`, `Custom` and `Raw`, each through the writer's Kubernetes dialect; every problem is collected before any text is built. Owned documents carry the five `Identity.Labels`, the `deploy.solace.com/lib` annotation (`go-deploy-` plus `internal/libver`, `go-deploy-devel` unstamped), the `deploy.solace.com/version` annotation when set, then the tool's own; `Raw` and an unowned `RegistrySecret` carry none. `workload`: `ValidDNSSubdomain`, and `ValidDataKey` exported. `artifacttest`: `CheckKubernetesOwnership` and `AssertKubernetesOwnership`. `kube.NamespaceManifest` is documented as replaced by `kubernetes.Namespace` at the last adoption step. Six hand-written goldens in `containerart/kubernetes/testdata`. Imports `workload`, `writer`, `internal/libver` and the standard library; no tool imports it yet |
+| R5b | `containerart/kubernetes`, `internal/posture`, `containerart/workload`, `containerart/artifacttest` | new; plan 2026-12-05, part R5b (R5c folded in by the owner). Seven workload documents: `Deployment`, `StatefulSet`, `ReplicaSet`, `DaemonSet`, `Job`, `CronJob` and `Pod`, each a `Meta` plus a shared `Template` (the `workload.Spec` container, init containers, a ConfigMap and its volume, CPU, `Placement`, a TCP liveness probe, mounts, and pod and container extras). Hardening is stated, not inherited: automount off, the seccomp profile, and per container no privilege escalation, not privileged, every capability dropped, a read-only root unless writable, and `runAsNonRoot` whenever a user other than 0 is stated. Secrets are projected volumes with `defaultMode: 0400`; configs mount by `subPath`. `Manifest.Render` also checks across documents: a workload's ConfigMap must be in the manifest, in its namespace, with its keys, and its `Spec.Identity` must be the owner. Names: StatefulSet a DNS label and CronJob a DNS subdomain, each of at most 52; Job a DNS label. `internal/posture`: Kubernetes posture constants and the pod and container deny lists for extras, with `KubernetesCheckedAgainst` (1.30). `workload`: `ValidKubeCPU`, `CheckContainerPath` and Kubernetes-only file checks in `Spec.Check`. `artifacttest`: `CheckKubernetesPosture` and `KubernetesWidening`, and a Pod may carry labels after the five. Ten hand-derived goldens. The R5c row of the plan is part of this one |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -206,6 +207,22 @@ with `writer.Join`. It writes no file and runs nothing. To add a Kubernetes docu
    written by hand and reviewed in the diff, there is no update switch. Give it to
    `TestGoldenArtifactChecks`, which runs `artifacttest.CheckKubernetesOwnership`.
 
+To add a pod or container key (R5b) that M does not model, tools use
+`Template.Extra` and `Template.ContainerExtra`, checked against the deny lists in
+`internal/posture` (`KubernetesPodExtra`, `KubernetesContainerExtra`). To make M
+write a new pod or container key itself:
+
+1. Add the field to `workload.Spec` (the walkthrough above) or to `Template`,
+   `Placement` or `Init` in `containerart/kubernetes/pod.go` and `template.go`, with
+   its check in `Template.problems`; refuse free text without echoing it.
+2. Add the key to the matching deny list in `internal/posture/posture.go` under
+   the group "a key M writes itself", so an extra cannot also write it, and a row to
+   `TestKubernetesPodExtra` or `TestKubernetesContainerExtra`.
+3. Write it in `podEntries` or `containerNode` in the position the plan tables give,
+   and keep the posture block where `CheckKubernetesPosture` reads it.
+4. Add a row to the refusal tests in `pod_test.go`, extend the fixtures, and edit
+   the goldens by hand; a widening spelling goes into `KubernetesWidening()`.
+
 Notes on the available packages:
 
 - `exitcode` never prints or exits. A tool marks usage errors with `Usagef` or
@@ -322,9 +339,13 @@ Notes on the available packages:
   rendered stream and wants the ownership labels of `Identity.Labels` (three to
   five) and the lib annotation on every
   document, except those the caller names as unowned; it reads only the
-  `metadata` block. The Kubernetes posture spellings
-  (`allowPrivilegeEscalation: true`, `hostNetwork`, `hostPID`, `hostIPC`) belong
-  here too, and join in R5b.
+  `metadata` block. `CheckKubernetesPosture` (R5b) reads every pod spec in a
+  stream at its own depth (6 for a Deployment, 10 for a CronJob, 2 for a Pod): the
+  automount line, the pod security context ending in the seccomp profile, and one
+  container security context that begins with the container lines in each
+  `containers` and `initContainers` item. `KubernetesWidening()` lists the
+  Kubernetes spellings that must never appear (`allowPrivilegeEscalation: true`,
+  `privileged: true`, `hostNetwork`, `hostPID`, `hostIPC`, `hostPath` and others).
 - `containerart/kubernetes` (R5a) renders Kubernetes documents in the writer's
   Kubernetes dialect and never executes. `Secret` data is written only as sorted,
   quoted keys with base64 values. `Custom` takes a `writer.Node` spec and refuses

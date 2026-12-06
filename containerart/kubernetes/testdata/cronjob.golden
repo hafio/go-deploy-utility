@@ -1,0 +1,38 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: "nightly"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solace-util"
+    "services.solace.com/product": "solace-util"
+    "services.solace.com/solution": "event-broker"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "dev-broker"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "0.9.0"
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 3600
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: "nightly"
+              image: "solace/nightly:1.0"
+              securityContext:
+                allowPrivilegeEscalation: false
+                privileged: false
+                capabilities:
+                  drop:
+                    - ALL
+                readOnlyRootFilesystem: true

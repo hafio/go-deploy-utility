@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: "dbstore"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solace-util"
+    "services.solace.com/product": "solace-util"
+    "services.solace.com/solution": "event-broker"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "dev-broker"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "0.9.0"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      "app": "dbstore"
+  serviceName: "dbstore-hl"
+  template:
+    metadata:
+      labels:
+        "app": "dbstore"
+        "solace-util/tier": "data"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: "dbstore"
+          image: "solace/store:2.0"
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          ports:
+            - containerPort: 5000
+          volumeMounts:
+            - name: "data"
+              mountPath: "/var/lib/data"
+            - name: "scratch"
+              mountPath: "/var/scratch"
+          readinessProbe:
+            exec:
+              command:
+                - "/bin/check"
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+  volumeClaimTemplates:
+    - metadata:
+        name: "data"
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: "10Gi"
+        storageClassName: "fast"
+    - metadata:
+        name: "scratch"
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: "1Gi"

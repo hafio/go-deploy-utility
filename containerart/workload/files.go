@@ -96,6 +96,11 @@ func checkTarget(field, target string) *FieldError {
 	return nil
 }
 
+// CheckContainerPath checks a path inside the container: valid text, absolute, with no
+// ':' and equal to its path.Clean, the rule a mount, secret and config target take. It
+// names field in the error. The path is not echoed.
+func CheckContainerPath(field, p string) *FieldError { return checkTarget(field, p) }
+
 // quadletTarget refuses a container path that a quadlet unit line cannot carry: in
 // `Secret=<name>,type=mount,target=<path>` a comma starts another option, which S9 says
 // M never sets, a trailing backslash joins the next line to this one, and whitespace

@@ -164,7 +164,9 @@ was written against; run each row on the oldest podman each tool supports too (A
 `kubernetes.Manifest.Render` has no tool calling it yet (docs/design/2026-12-05-plan-r5-kubernetes.md),
 so these checks apply the goldens in `containerart/kubernetes/testdata` (copy one to a scratch
 directory and edit the namespace) to a real cluster with `kubectl apply --dry-run=server -f`, then
-for real in a scratch namespace. Part R5a only: the Deployment rows come with R5b.
+for real in a scratch namespace. Parts R5a and R5b (the R5c rows are folded into R5b). Kubernetes 1.30
+is the release the pod deny lists are checked against; run each row on the oldest cluster each tool
+supports as well.
 
 - [ ] `a_secrets.golden`: the three Secrets apply, `kubectl get secret -o yaml` shows the labels
       and the lib and version annotations, and `type` is `Opaque` and `kubernetes.io/dockerconfigjson`.
@@ -181,6 +183,37 @@ for real in a scratch namespace. Part R5a only: the Deployment rows come with R5
 - [ ] `ObjectLimit` (258048 bytes, `Objects` size): an object just under it applies with
       `kubectl apply`, and one just over it is refused because its last-applied annotation would
       pass 262144 bytes (K16).
+- [ ] `defaultMode: 0400` (K14): a Secret mounted by `a_deployment_full.golden` shows mode 0440 and
+      group `fsGroup` in `kubectl exec ... stat` (the kubelet adds group read for `fsGroup`), and the
+      run-as user reads it.
+- [ ] `$$` in an exec readiness probe (K13): `edges_deployment.golden` writes `exit $${UNSET:-0}`. The pod
+      turns Ready only if the kubelet reads `$$` as one `$`; a failing probe means the rule is
+      revisited before any tag. The same holds for `cp $$SRC /dst` in the init container.
+- [ ] A projected volume with two Secrets as sources and one directory mount
+      (`a_deployment_full.golden`, volume `stores`) shows each item under its path, and a key a Secret
+      lacks fails the pod at start.
+- [ ] A read-only root: a container starts with the image's writable paths declared as volumes, and
+      a write to the root file system fails; `a_deployment_image_user.golden` (writable root) can write.
+- [ ] `a_deployment_full.golden`: the init container copies into the `libs` claim, the main container
+      mounts it read-only, the `subPath` config mounts read back as written, the liveness probe
+      restarts a container whose port stops answering, and the anti-affinity tree is accepted.
+- [ ] `edges_deployment.golden`: `runAsUser: 0` with `runAsGroup: 0` and no `runAsNonRoot` starts; the
+      keys `123`, `true` and `.token` of the projected Secret read back as files; the UDP port is
+      accepted.
+- [ ] R5c, folded into R5b: apply each of `statefulset.golden`, `replicaset.golden`, `daemonset.golden`,
+      `job.golden`, `cronjob.golden` and `pod.golden` (an image the tool runs, edited values) to a
+      scratch namespace. The StatefulSet creates one claim per template per replica and each pod mounts
+      its own, with and without `storageClassName`; the ReplicaSet and DaemonSet start their pods; a
+      pod of each is read-only-rooted and posture-clean (`kubectl get -o yaml` shows the constants).
+- [ ] A Job's template with `restartPolicy` left out is refused by the API, and `job.golden` completes
+      with `OnFailure`; `backoffLimit: 0` fails the Job on the first failed pod;
+      `ttlSecondsAfterFinished` removes the finished Job.
+- [ ] `cronjob.golden` with a one-minute schedule creates Jobs; `concurrencyPolicy: Forbid` skips an
+      overlapping run; the 52-character name limit is the API's.
+- [ ] A bare `pod.golden` with a readiness probe becomes Ready, and a Service selecting its tool label
+      routes to it.
+- [ ] A StatefulSet with no `serviceName`: the API server accepts or refuses it at the oldest supported
+      release (M leaves the field optional; the apps/v1 type lists it as required).
 
 ## Runs
 

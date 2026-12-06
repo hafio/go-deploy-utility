@@ -12,8 +12,9 @@
 // The lists answer S1 of the 2026-11-15 surface review with the additions of its
 // answer. A deny list is complete only for the versions it was checked against, so
 // ComposeCheckedAgainst and QuadletCheckedAgainst name them; a key a later version
-// adds passes until it is listed. The Kubernetes lists and posture lines wait for
-// the Kubernetes step.
+// adds passes until it is listed. The Kubernetes posture lines are relative text, and
+// KubernetesCheckedAgainst names the release the pod and container lists were written
+// against.
 package posture
 
 import "strings"
@@ -48,6 +49,32 @@ const ComposeCheckedAgainst = "Docker Compose 2.40"
 // a hand check on a real engine confirms (docs/smoke.md).
 const QuadletCheckedAgainst = "Podman 5.6"
 
+// KubernetesAutomountLine is the first line of every pod spec: the service account
+// token is not mounted. Relative text: indent 0 is the indent of the line that holds
+// the pod spec's first key, since the pod spec sits at a different depth in each kind.
+const KubernetesAutomountLine = "automountServiceAccountToken: false\n"
+
+// KubernetesContainerLines is the start of every container's securityContext, written
+// relative to the line that holds `securityContext:`: privilege escalation off,
+// privileged off and every capability dropped. The lines that vary (readOnlyRootFilesystem
+// and the identity) follow it, so the block begins with these lines and goes on.
+const KubernetesContainerLines = "securityContext:\n" +
+	"  allowPrivilegeEscalation: false\n" +
+	"  privileged: false\n" +
+	"  capabilities:\n" +
+	"    drop:\n" +
+	"      - ALL\n"
+
+// KubernetesSeccompLines ends the pod's securityContext, relative to the line of the
+// seccompProfile key: the runtime's default profile is stated.
+const KubernetesSeccompLines = "seccompProfile:\n" +
+	"  type: RuntimeDefault\n"
+
+// KubernetesCheckedAgainst names the Kubernetes release the pod and container deny
+// lists were written against: the core/v1 PodSpec and Container fields of that release.
+// A key a later release adds passes until it is listed.
+const KubernetesCheckedAgainst = "Kubernetes 1.30"
+
 // The reason sentences, one per group. A renderer prints the key and then the
 // reason: `compose: extra key "cap_add" reaches the host or another container`.
 const (
@@ -58,6 +85,7 @@ const (
 	reasonAuto  = "makes podman replace the image outside the tool and its redeploy question"
 	reasonName  = "renames the service quadlet generates, which the tool reads from the file it was given"
 	reasonKey   = "is not a plain key: it is empty or holds '=', whitespace or a control character"
+	reasonEmpty = "is an empty key"
 )
 
 // entry is one denied key with the reason of its group.
@@ -124,6 +152,91 @@ func quadletEntries() []entry {
 	}
 	list = append(list, entry{"servicename", reasonName})
 	return append(list, entry{"autoupdate", reasonAuto})
+}
+
+// kubernetesPodEntries is the deny list for pod spec extras (draft 6.9, with nodeSelector
+// and affinity added): the keys M writes, then the keys that reach the host, another
+// workload or the cluster. Matched exactly, since Kubernetes keys are case sensitive.
+func kubernetesPodEntries() []entry {
+	var list []entry
+	for _, k := range []string{
+		"containers", "initContainers", "volumes", "securityContext", "automountServiceAccountToken", "restartPolicy",
+		"imagePullSecrets", "nodeSelector", "affinity", "tolerations",
+	} {
+		list = append(list, entry{k, reasonOwn})
+	}
+	for _, k := range []string{
+		"hostNetwork", "hostPID", "hostIPC", "hostUsers", "shareProcessNamespace", "ephemeralContainers", "nodeName",
+		"runtimeClassName", "priorityClassName", "serviceAccountName", "serviceAccount", "schedulerName",
+		"resourceClaims", "resources", "os", "schedulingGates", "activeDeadlineSeconds", "priority",
+	} {
+		list = append(list, entry{k, reasonHost})
+	}
+	return list
+}
+
+// kubernetesContainerEntries is the deny list for container extras: the keys M writes
+// (startupProbe with the other probes), envFrom for pulling in files and services, and
+// the keys that reach a device, run a hook or turn the container into a sidecar.
+func kubernetesContainerEntries() []entry {
+	var list []entry
+	for _, k := range []string{
+		"name", "image", "imagePullPolicy", "command", "args", "resources", "securityContext", "ports", "env",
+		"volumeMounts", "livenessProbe", "readinessProbe", "startupProbe",
+	} {
+		list = append(list, entry{k, reasonOwn})
+	}
+	list = append(list, entry{"envFrom", reasonFiles})
+	for _, k := range []string{"volumeDevices", "lifecycle", "restartPolicy"} {
+		list = append(list, entry{k, reasonHost})
+	}
+	return list
+}
+
+// kubernetesExtra looks key up in entries by exact match; an empty key is denied.
+func kubernetesExtra(entries []entry, key string) (reason string, denied bool) {
+	if key == "" {
+		return reasonEmpty, true
+	}
+	for _, e := range entries {
+		if e.key == key {
+			return e.reason, true
+		}
+	}
+	return "", false
+}
+
+// KubernetesPodExtra reports whether key may not be a pod spec extra, and why. The match
+// is exact and case sensitive, as Kubernetes reads its keys. An empty key is denied. The
+// reason is a fixed sentence for the key's group; the caller names the key.
+func KubernetesPodExtra(key string) (reason string, denied bool) {
+	return kubernetesExtra(kubernetesPodEntries(), key)
+}
+
+// KubernetesContainerExtra reports whether key may not be a container extra, and why. The
+// match is exact and case sensitive. An empty key is denied.
+func KubernetesContainerExtra(key string) (reason string, denied bool) {
+	return kubernetesExtra(kubernetesContainerEntries(), key)
+}
+
+// KubernetesPodExtraKeys returns every denied pod spec key, as a fresh slice, for docs
+// and tests.
+func KubernetesPodExtraKeys() []string {
+	var keys []string
+	for _, e := range kubernetesPodEntries() {
+		keys = append(keys, e.key)
+	}
+	return keys
+}
+
+// KubernetesContainerExtraKeys returns every denied container key, as a fresh slice, for
+// docs and tests.
+func KubernetesContainerExtraKeys() []string {
+	var keys []string
+	for _, e := range kubernetesContainerEntries() {
+		keys = append(keys, e.key)
+	}
+	return keys
 }
 
 // ComposeExtra reports whether key may not be a compose service extra, and why. The
