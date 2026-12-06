@@ -605,6 +605,75 @@ is a success whose code the tool returns; only the tool chooses `exitcode.ChildE
 Least privilege: Attach installs a signal sink and sets a console mode for the call and
 restores both; it escalates nothing.
 
+### T2 settled at its go-ahead (2026-12-06)
+
+Checked against the shipped code (`watch`, `confirm`, `runner`, `internal/clientcore` after T1)
+and both tools' attach paths (A `cmd/solmq-conn-util/shell.go` and `vt_windows.go`, B
+`internal/engine/runner.go`). Where these points differ from the T2 text above, they win.
+
+1. `EnableVT` returns `(on bool, restore func())`. `watch.CanRedraw` needs the yes or no (it
+   appends when escape processing cannot be turned on), and A's `enableVirtualTerminal` leaves
+   the mode on and restores nothing. `on` is always true off Windows; `restore` puts back the
+   mode it found and does nothing when nothing changed. `watch`'s `vt_other.go` and
+   `vt_windows.go` become one `enableVT` in `watch.go` that returns `on` and never restores, as
+   today; `TestEnableVTOnAConsole` stays in `watch/vt_windows_test.go` unchanged.
+   `Core.Attach` restores after the session.
+2. Ruled 2026-12-06: "stderr must be captured properly to support 2>". The core keeps the
+   stderr tail whenever stderr is not the operator's terminal, so every `2>` redirect (a file, a
+   pipe, `/dev/null`, cron's `>/dev/null 2>&1`) keeps it and a `Rule` still matches a refusal.
+   T1's char-device test keeps nothing under `2>/dev/null`, and from T7 on a refused
+   convenience step there would be a plain failure that blocks instead of warning. So there are
+   two tests:
+   - `terminal.IsCharDevice(*os.File) bool` is today's test and is true for the null device.
+     `confirm.IsCharDevice` and `watch.CanRedraw` delegate to it and behave as today
+     (`TestCanRedraw` relies on the null device being one).
+   - `terminal.IsTerminal(*os.File) bool` is the core's stderr seam. On Linux the `TCGETS`
+     ioctl succeeds (`syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TCGETS, &termios)`), in
+     `isterm_linux.go`. On Windows `GetConsoleMode` succeeds, in `console_windows.go`. Elsewhere
+     (darwin, which B ships) it is a character device that is not the null device (`os.SameFile`
+     against `os.DevNull`), in `isterm_other.go` (`!linux && !windows`): a raw ioctl through
+     `syscall.Syscall` is deprecated on darwin, and `golang.org/x/sys` would be the module's
+     first dependency. Only a redirect to another non-terminal device (`/dev/zero`) is missed
+     there.
+   - Tests: `TestIsTerminalFile` (a regular file, a pipe and the null device are not terminals
+     on every platform; on Linux `/dev/zero` is not and a pty master opened from `/dev/ptmx` is,
+     skipped where it cannot be opened). `internal/clientcore`:
+     `TestStderrRedirectedToNullIsKept` builds the Core with `New` (the real seam) and
+     `Setup.Stderr` set to the opened null device; a failing run's stderr reaches `Error.Stderr`
+     and a `Rule` sets the kind.
+   - `New`'s doc and docs/developer.md (the terminal test is `confirm.IsCharDevice` until T2)
+     name `terminal.IsTerminal`. `isterm_other.go` is compiled only off Linux and Windows, so
+     no gate here builds it; before the tag the owner runs `GOOS=darwin go vet
+     ./internal/terminal/` once (a docs/smoke.md row), and B's darwin build compiles it at
+     adoption.
+3. `CatchInterrupt` lifts A's `ignoreInterruptWhileAttached` (shell.go) with its comment:
+   `signal.Notify` on a buffered channel nobody reads, never `signal.Ignore`, because `SIG_IGN`
+   is inherited across exec and the shell in the container could then not be interrupted. B's
+   `Interactive` catches nothing and gains it at adoption. The test goes through two seams
+   (notify and stop): `TestCatchInterruptRestores` checks that notify got `os.Interrupt` on a
+   buffered channel and that the restore stops that same channel. The drafted test cannot
+   work: once restored, a signal sent to the test process kills it, and `os/signal` cannot
+   report the disposition. The real check is the first smoke row.
+4. `Core.Attach` calls `EnableVT` on `o.Out` only when `o.TTY`, as A does only for its attached
+   shell; a session without a terminal writes nothing the tool draws.
+5. `Core.Attach` checks `o` (a TTY without `Stdin` is refused, N57) and `runner.CheckAttach`
+   (all three files set, `Cmd.Stdin` nil, the command well formed) before it touches anything,
+   so a refused session changes neither the console nor the signal sink. Under `Echo` (the
+   `echoes` walk) nothing runs, so neither seam is called; `Echo.Attach` prints the command and
+   reports 0.
+6. The `Result`: `Argv` and `EnvKeys` as for every call, `Stdin` -1 (the session reads the
+   terminal), `ExitCode` the child's code, `Duration` measured. A non-zero code comes with a nil
+   error (ruling 5); an error from `Runner.Attach` is `ErrNotStarted` with `Code` -1.
+7. Dropped as ceremony: `TestAttachNoContext` (`Runner.Attach` takes no context, so no test can
+   observe one) and `TestAttachOptionsZero` (a zero struct). `runner/target.go` holds only
+   types, so it has no statements to cover and no test of its own in T2.
+8. `TestIsTerminalFile`: a regular file and a pipe are neither; the null device is a character
+   device and not a terminal. A real console is checked by the smoke rows.
+9. Names: `terminal.IsCharDevice`, `IsTerminal`, `EnableVT`, `CatchInterrupt`;
+   `runner.AttachOptions`, `LogOptions`, `Target`; `Core.Attach`. docs/test.md's coverage note
+   names `internal/terminal/console_windows.go` in place of `watch/vt_windows.go`. Coverage
+   floor 99.9%, the T1 total.
+
 ## T3: `systemd.Client`
 
 Twelve operations (catalogue 2.4), none new except `LoadState`, `Show`, `Linger`. Config:

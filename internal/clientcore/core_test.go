@@ -23,9 +23,13 @@ func isTerminal(*os.File) bool  { return true }
 func notTerminal(*os.File) bool { return false }
 
 // clock returns a time source that steps by d on every reading, so a Duration is exact.
+// It is safe for concurrent use, since TestConcurrentCalls reads it from many goroutines.
 func clock(d time.Duration) func() time.Time {
+	var mu sync.Mutex
 	t := time.Unix(1_700_000_000, 0)
 	return func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
 		t = t.Add(d)
 		return t
 	}
