@@ -12,6 +12,10 @@
 //	Stream  STR  both go to the writers and nothing is kept
 //	Secret  SEC  stdout comes back as bytes and reaches nothing else; stderr is not kept
 //
+// Attach is the odd one out: an interactive session has no streams for the core to
+// route, because the child gets the operator's own files, so it keeps nothing and
+// returns the child's exit code with a nil error.
+//
 // The core decides nothing about the command (the client does) and never prints: it
 // writes to the two writers it was given and to nothing else.
 package clientcore
@@ -29,8 +33,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/hafio/go-deploy-utility/charset"
-	"github.com/hafio/go-deploy-utility/confirm"
 	"github.com/hafio/go-deploy-utility/internal/build"
+	"github.com/hafio/go-deploy-utility/internal/terminal"
 	"github.com/hafio/go-deploy-utility/runner"
 )
 
@@ -57,11 +61,14 @@ type Cmd struct {
 	Bounded bool
 }
 
-// seams are the two things a test replaces: the clock Result.Duration is measured
-// with and the test of whether stderr is a live terminal.
+// seams are what a test replaces: the clock Result.Duration is measured with, the test
+// of whether stderr is a live terminal, and the two things an attached session does to
+// the process around the child (the console mode and the Ctrl-C catcher).
 type seams struct {
-	now    func() time.Time
-	isTerm func(*os.File) bool
+	now            func() time.Time
+	isTerm         func(*os.File) bool
+	enableVT       func(*os.File) (bool, func())
+	catchInterrupt func() func()
 }
 
 // Core runs one client's commands. A Core is a value; With returns a copy for one call
@@ -80,11 +87,16 @@ type Core struct {
 // New checks the Setup and the client's program and environment once, and returns the
 // Core. The error is the plain check's, unwrapped and unmarked, so a tool decides what
 // exit it earns. program is the bare name the runner resolves on PATH; flags go after
-// it on every command; env is KEY=VALUE entries every command carries. Until the
-// terminal package exists, a stderr writer is a live terminal when confirm.IsCharDevice
-// says so.
+// it on every command; env is KEY=VALUE entries every command carries. A stderr writer
+// is a live terminal when terminal.IsTerminal says so, so any redirect (a file, a pipe,
+// /dev/null) keeps the stderr tail for Error.Stderr.
 func New(s runner.Setup, program string, flags, env []string) (Core, error) {
-	return newCore(s, program, flags, env, seams{now: time.Now, isTerm: confirm.IsCharDevice})
+	return newCore(s, program, flags, env, seams{
+		now:            time.Now,
+		isTerm:         terminal.IsTerminal,
+		enableVT:       terminal.EnableVT,
+		catchInterrupt: terminal.CatchInterrupt,
+	})
 }
 
 func newCore(s runner.Setup, program string, flags, env []string, sm seams) (Core, error) {
@@ -195,24 +207,38 @@ const (
 	classSecret
 )
 
-// do is the one place a command runs. It returns stdout bytes for the two classes that
-// keep them and nil for the rest.
-func (c Core) do(ctx context.Context, op string, k Cmd, cl class) ([]byte, runner.Result, error) {
+// command builds k's runner.Cmd from the client's program, flags and environment, and the
+// Result that describes it before it runs: the argv, no stdin and no exit code yet.
+func (c Core) command(k Cmd) (runner.Cmd, runner.Result) {
 	cmd := runner.Cmd{Argv: slices.Concat([]string{c.program}, c.flags, k.Args), Env: slices.Concat(c.env, k.Env)}
 	if k.Stdin != nil {
 		cmd.Stdin = build.Stdin(k.Stdin)
 	}
-	res := runner.Result{Argv: slices.Clone(cmd.Argv), Stdin: -1, ExitCode: -1}
+	return cmd, runner.Result{Argv: slices.Clone(cmd.Argv), Stdin: -1, ExitCode: -1}
+}
+
+// envKeys is the key of every KEY=VALUE entry, for a Result that names the environment
+// and shows no value.
+func envKeys(env []string) []string {
+	var keys []string
+	for _, e := range env {
+		key, _, _ := strings.Cut(e, "=")
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+// do is the one place a command with streams runs (Attach runs a session). It returns
+// stdout bytes for the two classes that keep them and nil for the rest.
+func (c Core) do(ctx context.Context, op string, k Cmd, cl class) ([]byte, runner.Result, error) {
+	cmd, res := c.command(k)
 	if err := c.precheck(ctx, cmd); err != nil {
 		return nil, res, notStarted(op, err)
 	}
 	if cmd.Stdin != nil {
 		res.Stdin = len(cmd.Stdin)
 	}
-	for _, e := range cmd.Env {
-		key, _, _ := strings.Cut(e, "=")
-		res.EnvKeys = append(res.EnvKeys, key)
-	}
+	res.EnvKeys = envKeys(cmd.Env)
 
 	var (
 		out     io.Writer

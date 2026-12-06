@@ -18,6 +18,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/hafio/go-deploy-utility/internal/terminal"
 )
 
 const (
@@ -186,12 +188,13 @@ func Sleep(ctx context.Context, d time.Duration) error {
 // device and, on Windows, a console with escape processing switched on (this turns
 // it on when it can). Anything else gets appended sections instead.
 func CanRedraw(f *os.File) bool {
-	if f == nil {
-		return false
-	}
-	fi, err := f.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	return enableVT(f)
+	return terminal.IsCharDevice(f) && enableVT(f)
+}
+
+// enableVT reports whether f's terminal interprets escape sequences, switching a Windows
+// console to do so when it can. The mode is left as it is set and never restored, as the
+// loop's output stays on screen after it ends.
+func enableVT(f *os.File) bool {
+	on, _ := terminal.EnableVT(f)
+	return on
 }

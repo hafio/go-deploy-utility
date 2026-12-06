@@ -121,7 +121,7 @@ func TestNewRefusesABadSetupProgramOrEnv(t *testing.T) {
 
 // TestNewUsesTheRealClockAndTerminalTest: New with no seams runs a command, measures a
 // non-negative Duration, and keeps stderr for the error when the writer is a regular
-// file (confirm.IsCharDevice says it is no terminal).
+// file (terminal.IsTerminal says it is no terminal).
 func TestNewUsesTheRealClockAndTerminalTest(t *testing.T) {
 	fake := &runnertest.Fake{Script: runnertest.Seq(runnertest.Reply{Stderr: "denied\n", Code: 1})}
 	c, err := clientcore.New(fake.Setup(nil, tempFile(t)), "podman", nil, nil)
@@ -872,5 +872,30 @@ func TestResultArgvIsACopy(t *testing.T) {
 	again, _ := r.core.Act(context.Background(), "podman ps", clientcore.Cmd{Args: []string{"ps"}})
 	if strings.Join(again.Argv, " ") != "podman --flag ps" {
 		t.Errorf("a second Result = %v, want a fresh argv", again.Argv)
+	}
+}
+
+// TestStderrRedirectedToNullIsKept: with the real terminal test, a stderr writer that is
+// the null device (a 2>/dev/null redirect, or cron's >/dev/null 2>&1) is a character
+// device but no terminal, so the tail is still kept: the failing run's stderr reaches
+// Error.Stderr and a Rule that reads it still sets the kind.
+func TestStderrRedirectedToNullIsKept(t *testing.T) {
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatalf("opening %s: %v", os.DevNull, err)
+	}
+	t.Cleanup(func() { _ = null.Close() })
+	fake := &runnertest.Fake{Script: runnertest.Seq(runnertest.Reply{Stderr: "Error: Forbidden\n", Code: 1})}
+	c, err := clientcore.New(fake.Setup(nil, null), "podman", nil, nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	rule := clientcore.Rule{Kind: runner.ErrRefused, Match: func(_ int, stderr string) bool {
+		return strings.Contains(stderr, "Forbidden")
+	}}
+	_, err = c.Act(context.Background(), "podman ps", clientcore.Cmd{Args: []string{"ps"}, Rules: []clientcore.Rule{rule}})
+	e := asError(t, err)
+	if e.Stderr != "Error: Forbidden\n" || !errors.Is(err, runner.ErrRefused) {
+		t.Errorf("Error = %+v, want the stderr kept and the kind ErrRefused", e)
 	}
 }

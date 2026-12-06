@@ -86,6 +86,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | R5a | `containerart/kubernetes`, `internal/libver`, `containerart/workload`, `containerart/artifacttest`, `kube` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r5-kubernetes.md), part R5a. `kubernetes.Manifest{Owner, Docs}` with `Render`, `Refs` (removal order, Namespace and Raw CustomResourceDefinition left out) and `Objects` (kind, name, namespace, size against `ObjectLimit`); documents `Secret`, `TLSSecret`, `RegistrySecret`, `Namespace`, `ConfigMap`, `PersistentVolume`, `PersistentVolumeClaim`, `Service`, `Custom` and `Raw`, each through the writer's Kubernetes dialect; every problem is collected before any text is built. Owned documents carry the five `Identity.Labels`, the `deploy.solace.com/lib` annotation (`go-deploy-` plus `internal/libver`, `go-deploy-devel` unstamped), the `deploy.solace.com/version` annotation when set, then the tool's own; `Raw` and an unowned `RegistrySecret` carry none. `workload`: `ValidDNSSubdomain`, and `ValidDataKey` exported. `artifacttest`: `CheckKubernetesOwnership` and `AssertKubernetesOwnership`. `kube.NamespaceManifest` is documented as replaced by `kubernetes.Namespace` at the last adoption step. Six hand-written goldens in `containerart/kubernetes/testdata`. Imports `workload`, `writer`, `internal/libver` and the standard library; no tool imports it yet |
 | R5b | `containerart/kubernetes`, `internal/posture`, `containerart/workload`, `containerart/artifacttest` | new; plan 2026-12-05, part R5b (R5c folded in by the owner). Seven workload documents: `Deployment`, `StatefulSet`, `ReplicaSet`, `DaemonSet`, `Job`, `CronJob` and `Pod`, each a `Meta` plus a shared `Template` (the `workload.Spec` container, init containers, a ConfigMap and its volume, CPU, `Placement`, a TCP liveness probe, mounts, and pod and container extras). Hardening is stated, not inherited: automount off, the seccomp profile, and per container no privilege escalation, not privileged, every capability dropped, a read-only root unless writable, and `runAsNonRoot` whenever a user other than 0 is stated. Secrets are projected volumes with `defaultMode: 0400`; configs mount by `subPath`. `Manifest.Render` also checks across documents: a workload's ConfigMap must be in the manifest, in its namespace, with its keys, and its `Spec.Identity` must be the owner. Names: StatefulSet a DNS label and CronJob a DNS subdomain, each of at most 52; Job a DNS label. `internal/posture`: Kubernetes posture constants and the pod and container deny lists for extras, with `KubernetesCheckedAgainst` (1.30). `workload`: `ValidKubeCPU`, `CheckContainerPath` and Kubernetes-only file checks in `Spec.Check`. `artifacttest`: `CheckKubernetesPosture` and `KubernetesWidening`, and a Pod may carry labels after the five. Ten hand-derived goldens. The R5c row of the plan is part of this one |
 | T1 | `charset`, `internal/clientcore`, `runner`, `runner/runnertest`, `execguard`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T1, with its go-ahead note. `charset`: the character rules and `CheckValue`, `execguard` re-exporting them. `execguard.CheckHostPath`. `runner`: `Setup`, `Result`, `Error` with eight kinds, `DisplayQuote`, `Printable`, `PrintableLines`. `runnertest`: `Fake.Setup`, `AssertResult`, and a `Reply.Code` read by `Run`. `confirm.NoPromptName`. `internal/clientcore`: the executor core every client will share (five stream classes, the bounded stderr tail, the secret buffer that is wiped, `Classify`, per-client `State`). No client yet and no exported name removed or changed; every shipped builder keeps working until the last adoption step |
+| T2 | `internal/terminal`, `internal/clientcore`, `runner`, `confirm`, `watch` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T2, with its go-ahead note. `internal/terminal`: `IsCharDevice` (moved from `confirm`), `IsTerminal` (the core's stderr test: the `TCGETS` ioctl on Linux, `GetConsoleMode` on Windows, a character device that is not the null device elsewhere), `EnableVT` returning `(on, restore)` and `CatchInterrupt`, lifted from A's `ignoreInterruptWhileAttached` and `enableVirtualTerminal`. `runner`: `AttachOptions`, `LogOptions` and the `Target` interface, types only. `internal/clientcore`: `Core.Attach`, the interactive session (a session that ran is a success whose code the tool returns; only one that never ran is `ErrNotStarted`), and the stderr tail is now kept under any `2>` redirect, null device included. `confirm.IsCharDevice` and `watch.CanRedraw` delegate to `terminal`; `watch`'s two `enableVT` files become one in `watch.go`. No exported name removed or changed |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -107,10 +108,12 @@ from a private buffer that is wiped, never in a writer, `Result` or error, stder
 kept). `Run` and `Output` are `Act` and `Answer` for arguments a tool supplies, refused
 first when empty or holding a control character; they allow spaces and braces. Stderr is
 kept, last 64 KiB, unless the writer is a terminal (capturing needs a pipe and a pipe
-turns progress bars off); the terminal test is `confirm.IsCharDevice` until T2 moves it.
-With no stderr writer, `Error()` ends with the last cleaned stderr line. A result with no
-exit status means the command never started: `-1` and `ErrNotStarted`. `With` returns a
-copy that writes elsewhere and shares the `State`. To add a client method:
+turns progress bars off). The terminal test is `terminal.IsTerminal`, not `IsCharDevice`: the
+null device is a character device, and a `2>/dev/null` or cron `>/dev/null 2>&1` redirect must
+still keep the stderr tail, or a `Rule` could not read a refusal. With no stderr writer,
+`Error()` ends with the last cleaned stderr line. A result with no exit status means the
+command never started: `-1` and `ErrNotStarted`. `With` returns a copy that writes elsewhere
+and shares the `State`. To add a client method:
 
 1. Write the builder (pure, in the package, taking the client's program and flags) and
    its parser.
@@ -120,6 +123,37 @@ copy that writes elsewhere and shares the `State`. To add a client method:
    what goes to each writer, every `Kind`.
 4. Add it to the catalogue table of [test.md](test.md) and, when only a real engine can
    confirm it, to [smoke.md](smoke.md).
+
+`Core.Attach(op, cmd, runner.AttachOptions)` (T2) is the sixth way to run a command and takes
+none of the five classes, because the child gets the operator's own three files and there is no
+stream to route. The attach rule: a session that ran is a success whose code the tool returns.
+`Attach` gives a nil error and `Result.ExitCode` the child's code, `exit 5` included; only a
+session that never ran is an error, a `*runner.Error` of kind `ErrNotStarted` with `Code` -1, and
+only the tool chooses `exitcode.ChildExit` (or anything else) for a non-zero code. It checks
+`AttachOptions` (a TTY without `Stdin` is refused) and `runner.CheckAttach` before it touches
+anything, so a refused session changes neither the console nor the signal sink. For the life of
+the session it sets the console mode on `Out` when `TTY` is set, catches Ctrl-C, and puts both
+back when the session ends, the error path too. Under `Echo`, also behind a wrapper, it touches
+neither. `Attach` takes no context: the operator's terminal owns the session. Nothing here
+installs a signal handler or a console mode for longer than the call (least privilege).
+
+`runner.Target` (T2) is the interface `containercli` and `kube` will bind to one container, pod
+or container-in-pod: `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom` and `Logs`,
+with `runner.AttachOptions{Stdin, TTY, In, Out, Err}` and `runner.LogOptions{Follow, Timestamps,
+Previous, Tail, Since}`. T2 adds the types only; no client implements `Target` until T6 and T8.
+
+`internal/terminal` (T2) is what the core and the shared packages ask of the terminal, with no
+state and no import of any other package of the module. `IsCharDevice` is the test `confirm` and
+`watch` always used (true for the null device). `IsTerminal` is the core's stderr test: the
+`TCGETS` ioctl on Linux (`isterm_linux.go`), `GetConsoleMode` on Windows (`console_windows.go`),
+and elsewhere a character device that is not the null device (`isterm_other.go`), because a raw
+ioctl is deprecated on darwin and `golang.org/x/sys` would be the module's first dependency; only
+a redirect to another non-terminal device such as `/dev/zero` is missed there. `EnableVT(f)`
+returns `(on, restore)`: `on` is always true off Windows, and `restore` puts back the mode that
+was found and does nothing when nothing changed. `watch` calls it and never restores.
+`CatchInterrupt` notifies a buffered channel nobody reads, never `signal.Ignore`, because
+`SIG_IGN` is inherited across exec and the shell in the container could then not be interrupted;
+its restore may be called more than once.
 
 `internal/posture` sits at the module root, not under `containerart`, so that the
 renderers and the top-level `artifacttest` can both import it and no tool can.

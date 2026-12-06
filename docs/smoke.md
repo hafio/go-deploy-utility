@@ -229,6 +229,20 @@ core from a scratch program until the first client lands.
 - [ ] A command that exits 0 while a grandchild holds stdout open: the call returns after the grace period
       with `ExitCode` 0 (runner.go, the held-pipe case).
 
+## T2: the attach session (not yet run)
+
+Run on a Linux host with docker, podman and a cluster context; each row drives `Core.Attach` over
+`runner.Exec` from a scratch program until the first client lands.
+
+- [ ] Attach `docker exec -it`, `podman exec -it` and `kubectl exec -it` to a shell on Linux; type
+      Ctrl-C inside: the shell sees it, the tool does not exit; `exit 5` returns `Result.ExitCode` 5
+      with a nil error.
+- [ ] The same on Windows Terminal and `cmd.exe`: colours and line editing work (console mode set),
+      and the mode is back after the session.
+- [ ] A session whose terminal is closed under it ends with a code, not a hang.
+- [ ] `GOOS=darwin go vet ./internal/terminal/` compiles `isterm_other.go`, which no gate here builds;
+      the owner runs it once before the tag, and B's darwin build compiles it at adoption.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

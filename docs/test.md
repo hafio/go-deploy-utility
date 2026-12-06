@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-81 test files, 637 test functions. Two are not tests, and both are os/exec
+85 test files, 651 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -61,14 +61,20 @@ helper-process shims that the tests re-execute as a child:
 | kube/rbac | 1 | 7 |
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
-| internal/clientcore | 3 | 33 |
+| internal/clientcore | 4 | 40 |
+| internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **81** | **635** |
+| **Total** | **85** | **649** |
 
-`internal/clientcore` has three files: `core_test.go` and `state_test.go` hold the tests, and
-`export_test.go` holds no test, only the seams the external test package reaches (the clock,
-the terminal test and the two private buffers).
+`internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
+hold the tests, and `export_test.go` holds no test, only the seams the external test package
+reaches (the clock, the terminal test, the console and Ctrl-C seams of an attached session, and
+the two private buffers).
+
+`internal/terminal` has three files: `terminal_test.go` (every platform), `terminal_linux_test.go`
+(built on Linux only) and `console_windows_test.go` (built on Windows only); the table counts the
+functions of all three.
 
 The confirm tests always inject `Options.IsTerminal`. Under `go test` the real
 stdin is `/dev/null`, which counts as a character device, so the default
@@ -184,6 +190,9 @@ which stays where it is; no test of these names existed in `execguard`.
 | `TestCheckValueNoEcho` | Refusals built around `hunter2` name the field and show neither the marker nor the whole input | new (T1) |
 
 ### confirm, terminal_test.go, line_test.go, prompter_test.go
+
+Since T2 `confirm.IsCharDevice` delegates to `internal/terminal`; its three tests keep their
+names and rows unchanged.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -1021,11 +1030,11 @@ Built only on Windows.
 | --- | --- | --- |
 | `TestEnableVTOnAConsole` | On a real console, `enableVT` reports whether escape processing is on once it returns, `CanRedraw` agrees, and the console's mode is restored; skipped where the process has no console | new |
 
-`vt_windows.go` is built only on Windows, so its lines are outside the recorded
-total, which is measured on Linux; `GOOS=windows go vet ./watch/` checks that it
-compiles. `TestEnableVTOnAConsole` runs its console branch only when the Windows
-gate runs in a real console window, which a hosted runner is not; smoke S8 is
-the other check.
+`enableVT` is in `watch.go` since T2 and calls `terminal.EnableVT`; the console code
+it reaches is `internal/terminal/console_windows.go`, built only on Windows, so its
+lines are outside the recorded total, which is measured on Linux. `TestEnableVTOnAConsole`
+runs its console branch only when the Windows gate runs in a real console window, which a
+hosted runner is not; smoke S8 is the other check.
 
 ### internal/build, build_test.go
 
@@ -1122,6 +1131,34 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestEnvAndStdinAreDescribedNotKept` | Client env then call env reach the runner; the `Result` has keys and a stdin count and no value; nil stdin is -1, empty is 0 | new (T1) |
 | `TestResultArgvIsACopy` | Editing the `Result`'s argv or the caller's args changes neither the record nor a later `Result` | new (T1) |
 | `TestStateOnce` | One `Once` per key, the zero `State` works, many goroutines run the read once | new (T1) |
+| `TestStderrRedirectedToNullIsKept` | `New` with the real terminal test and the null device as stderr (a `2>/dev/null` redirect) still keeps the tail: the failing run's stderr is in `Error.Stderr` and a `Rule` reading it sets the kind | new (T2) |
+| `TestAttachSuccessCarriesCode` | Codes 0 and 7 are a nil error and `Result.ExitCode`; the `Result` has the argv, the env key, stdin -1 and the measured `Duration`; the runner gets one Attach call with the argv and env | new (T2) |
+| `TestAttachRefusesTTYWithoutStdin` | A terminal without input is `ErrNotStarted` with code -1 and the op; no runner call, no console change, no signal sink | new (T2) |
+| `TestAttachRefusesMissingFile` | A missing In, Out or Err, and stdin bytes on the `Cmd` (never shown), are `ErrNotStarted` with no runner call and no seam called | new (T2) |
+| `TestAttachNeverStartedIsErrNotStarted` | An error from `Runner.Attach` is `ErrNotStarted` with code -1, the cause reachable and the `Duration` measured | new (T2) |
+| `TestAttachRestoresInterruptAndConsole` | Console, then Ctrl-C catcher, then the runner; the catcher is removed before the console is put back, on the error path too; without a terminal the console seam is not called, and with one it gets the Out file | new (T2), the seam order from A `cmd/solmq-conn-util/shell.go` |
+| `TestAttachUnderEchoTouchesNothing` | Under `Echo` (value, pointer, behind a wrapper) the line is printed, the code is 0 and neither seam is called | new (T2) |
+
+### internal/terminal, terminal_test.go, terminal_linux_test.go, console_windows_test.go
+
+Internal test package, since `TestCatchInterruptRestores` reaches the unexported `catchInterrupt`.
+`terminal_linux_test.go` and `console_windows_test.go` are built on their platform only.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestIsCharDevice` | A regular file, both ends of a pipe, a closed file and a nil file are not character devices; the null device is (skipped there on Windows) | new (T2), moved from `confirm.IsCharDevice` |
+| `TestIsTerminalFile` | A regular file, both ends of a pipe, the null device, a closed file and a nil file are no terminal on any platform | new (T2) |
+| `TestEnableVTReturnsRestore` | Off Windows `on` is true; on Windows a file that is no console is false; the restore is callable twice either way | new (T2) |
+| `TestCatchInterruptRestores` | Through the two seams: notify got `os.Interrupt` alone on a buffered channel, nothing is stopped before the restore, the restore stops that same channel, and a second call is harmless | new (T2), the catcher lifted from A `cmd/solmq-conn-util/shell.go` `ignoreInterruptWhileAttached` |
+| `TestCatchInterruptReturnsRestore` | The real catcher returns a restore that can be called twice; no signal is sent | new (T2), lifted from A `cmd/solmq-conn-util/shell.go` |
+| `TestIsTerminalFileLinux` | `/dev/zero` is a character device and no terminal; a pty master opened from `/dev/ptmx` is one; skipped where either cannot be opened | new (T2) |
+| `TestEnableVTRestoresTheConsoleMode` | Windows only: on a real console `IsTerminal` is true, `EnableVT` turns escape processing on, and the restore puts back the mode it found; skipped without a console | new (T2), from A `cmd/solmq-conn-util/vt_windows.go` |
+
+`console_windows.go` is built only on Windows and `isterm_other.go` only off Linux and Windows, so
+neither is in the recorded total, which is measured on Linux; `GOOS=windows go vet
+./internal/terminal/` and `GOOS=darwin go vet ./internal/terminal/` check that they compile
+([smoke.md](smoke.md)). `TestEnableVTRestoresTheConsoleMode` runs its console branch only when the
+Windows gate runs in a real console window, which a hosted runner is not.
 
 ### internal/posture, posture_test.go
 
@@ -1156,4 +1193,5 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 The last recorded total is 99.9%, from T1 (2026-12-06; R5b was 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
-built only on Windows (`watch/vt_windows.go`) is outside it.
+built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,
+`internal/terminal/isterm_other.go`) is outside it.
