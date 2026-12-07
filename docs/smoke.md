@@ -240,8 +240,29 @@ Run on a Linux host with docker, podman and a cluster context; each row drives `
 - [ ] The same on Windows Terminal and `cmd.exe`: colours and line editing work (console mode set),
       and the mode is back after the session.
 - [ ] A session whose terminal is closed under it ends with a code, not a hang.
-- [ ] `GOOS=darwin go vet ./internal/terminal/` compiles `isterm_other.go`, which no gate here builds;
-      the owner runs it once before the tag, and B's darwin build compiles it at adoption.
+- [x] `GOOS=darwin go vet ./internal/terminal/` compiles `isterm_other.go`, which no gate here builds;
+      the owner runs it once before the tag, and B's darwin build compiles it at adoption. Passed
+      2026-12-07 at T2 (with `GOOS=windows go vet ./internal/terminal/ ./watch/`); run again before
+      the tag if `isterm_other.go` changes.
+
+## T3: `systemd.Client` (not yet run)
+
+Run on a Linux host with systemd and a rootless podman quadlet unit; each row drives the `Client`
+over `runner.Exec` from a scratch program until the first tool adopts it.
+
+- [ ] `State` on a real unit in each state (active, inactive, failed, activating) and on a unit that
+      does not exist: the word is returned and `Result.ExitCode` is the code systemd gave (todo
+      item 9; systemd source exit codes 5, 3, 4 are not run on a host). Record whether this systemd
+      prints `unknown` or `inactive` for a unit it does not have. `Stop` of an unloaded unit exits 5
+      (from systemd's source, not run on a host): the row records the code and the stderr phrase
+      before `NotFound` is mapped.
+- [ ] `Show` of `Version` with `System` true works for a user without privileges, and
+      `user@<uid>.service` limits are read (B limits.go:182-190).
+- [ ] `Linger` and `EnableLinger` on a host without logind: `Unanswered` carries the hint, no
+      escalation attempted.
+- [ ] `NRestarts` on a unit that has restarted twice: 2. On a unit systemd does not have, record
+      what `show -p LoadState -p NRestarts` prints (the client reads it as unanswered unless
+      `LoadState` is `loaded`).
 
 ## Runs
 

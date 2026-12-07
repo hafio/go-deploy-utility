@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-85 test files, 651 test functions. Two are not tests, and both are os/exec
+90 test files, 687 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -52,7 +52,7 @@ helper-process shims that the tests re-execute as a child:
 | containerart/workload | 12 | 71 |
 | containerart/writer | 6 | 32 |
 | podman | 1 | 14 |
-| systemd | 1 | 6 |
+| systemd | 6 | 41 |
 | rootless | 1 | 15 |
 | containercli | 1 | 18 |
 | containercli/inspect | 1 | 9 |
@@ -61,11 +61,11 @@ helper-process shims that the tests re-execute as a child:
 | kube/rbac | 1 | 7 |
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
-| internal/clientcore | 4 | 40 |
+| internal/clientcore | 4 | 41 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **85** | **649** |
+| **Total** | **90** | **685** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -934,7 +934,11 @@ environment or file system.
 | `TestQuadletDirRefusesRelativeXDG` | A relative `XDG_CONFIG_HOME` is refused, naming it and the fix | new |
 | `TestQuadletDirHomeErrors` | A home lookup error is wrapped and an empty home refused; with XDG set the home is never asked for | new |
 
-### systemd, systemd_test.go
+### systemd, systemd_test.go, client_test.go, state_test.go, show_test.go, linger_test.go, grammar_test.go
+
+The builder tests (`systemd_test.go`) are in package `systemd` and are unchanged. The client tests are
+an external package (`systemd_test`, as `internal/clientcore`'s are): a rig is a `Client` over a fake with
+two buffers as writers, carrying the session environment from `rootless.Session.Env`.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -944,6 +948,41 @@ environment or file system.
 | `TestParseNRestartsRefuses` | Empty, negative and non-numeric answers fail and say what to check | new |
 | `TestLingerArgv` | `loginctl show-user <uid> --property=Linger`; `loginctl enable-linger` names no user | new; argv from B `internal/container/rootless.go` |
 | `TestParseLinger` | `Linger=yes`, `no`, empty and other answers | new |
+| `TestNewChecksEnv` | An env entry that is not `KEY=VALUE` is refused with the plain, unmarked error and is not shown; no Client is returned | new (T3) |
+| `TestNewNilRunner` | A `Setup` with no `Runner` is refused and nothing is built | new (T3) |
+| `TestDaemonReloadUserAndSystem` | `daemon-reload` follows `--user` on the user manager and has none on the system manager; the `Result` has the argv | new (T3) |
+| `TestStartStopRestartArgv` | Verb, then the unit last, behind `--user` for the user manager | new (T3) |
+| `TestStartRefusesBadUnit` | A leading dash, a control character, whitespace, an empty and an over-long name are `ErrNotStarted` for `Start`, `Stop` and `Restart`, code -1, and no command runs | new (T3) |
+| `TestRunOutput` | Arguments follow the program and `--user`, stdin is fed, `Output` returns stdout; no arguments and a control character are refused with no command and nothing shown | new (T3) |
+| `TestSessionEnvOnEveryCommand` | All 13 commands, on either manager and loginctl, carry the session environment; the `Result` names its keys | new (T3) |
+| `TestNeverEscalates` | Every command runs `systemctl` or `loginctl` directly and no token is one of the 22 escalation wrappers `execguard` refuses | new (T3) |
+| `TestErrorsNameOpAndNoValue` | Every method's failure names its op, keeps the code and stderr, and shows no env value or stdin byte in the error, stderr or `Result`; refusals name the op and not the value | new (T3) |
+| `TestWithCopiesAllThreeCores` | `With` moves stderr of the configured manager, the system manager and loginctl, and an `Act`'s stdout, to the new writers and leaves the original alone | new (T3) |
+| `TestStateReadsStdoutIgnoresExit` | A printed word is the `UnitState`, trimmed, with a nil error whatever the exit code; `Result.ExitCode` carries it; stderr goes to its writer and is no state | new (T3) |
+| `TestStateEmptyIsUnanswered` | Nothing printed (exit 3, blank stdout, exit 0) is `ErrUnanswered`, never a state word, keeping the code, the stderr and the cause, with a hint | new (T3) |
+| `TestStateNeverStartedIsNotAnAnswer` | A missing `systemctl` and a done context stay `ErrNotStarted`, a run cancelled midway keeps the core's error (not `ErrUnanswered`, no hint blaming the manager), `Echo` stays `ErrUnanswered` and prints the line; none is a state | new (T3) |
+| `TestStateUnknownIsStopped` | `unknown` with exit 4 is `Stopped`, not `Active`, a nil error | new (T3); replaces the plan's `TestStateUnknownIsNotStopped` (point 3) |
+| `TestStateRefusesBadUnit` | Each bad unit name is `ErrNotStarted` with no command and no state | new (T3) |
+| `TestUnitStateActive` | Active and reloading are active; activating, deactivating, the stopped words and empty are not | new (T3); words from `TestStateWords` |
+| `TestUnitStateStopped` | Inactive, failed and unknown are stopped; every other word and empty are not | new (T3); words from `TestStateWords` |
+| `TestShowDecodesProperties` | `K=V` lines split at the first `=`; a value holding `=`, an empty value and CRLF survive; lines with no `=` or no key are skipped; the argv is `show <unit> -p <prop>...` | new (T3) |
+| `TestShowSystemDropsUser` | `System` reads the system manager with no `--user`, on either client; without it the client's own manager | new (T3) |
+| `TestShowEmptyManagerUnit` | Unit "" is `show -p Version`, with and without `System` | new (T3) |
+| `TestShowNothingPrintedIsUnanswered` | No output, blank lines and lines that are no `K=V` are `ErrUnanswered` with code 0 and a hint | new (T3) |
+| `TestShowRefusesBadProperty` | No property, an empty one and one outside `[A-Za-z0-9]` are `ErrNotStarted`, no command, the property not shown | new (T3) |
+| `TestReadsRefuseBadUnit` | `Show` (named unit), `LoadState` and `NRestarts` refuse each bad unit name, an empty one too for the last two, with no command | new (T3) |
+| `TestShowFailureIsAPlainFailure` | A show that exits 1 is a plain failure (no kind) with code, stderr and cause, in `Show`, `LoadState` and `NRestarts` | new (T3) |
+| `TestLoadStateWrapsShow` | `show <unit> -p LoadState` returns the word; an empty, missing or absent word is `ErrUnanswered` | new (T3) |
+| `TestSystemctlNRestarts` | `show <unit> -p LoadState -p NRestarts` for each manager; 7, 0 and 12 (CRLF, reordered lines) parse | new (T3); cases from A `internal/runner/runner_test.go` `TestSystemctlNRestarts`, kept under its name |
+| `TestNRestartsParses` | A count behind a loaded unit parses; not loaded, a missing line and an empty, negative or non-numeric count are `ErrUnanswered`, replacing the `known` flag | new (T3) |
+| `TestLingerReadsYesNo` | The word after `Linger=` comes back as it is, odd answers too; `loginctl show-user <uid> --property=Linger` with no `--user` | new (T3) |
+| `TestLingerNegativeUIDRefused` | A negative uid is `ErrNotStarted` with no command | new (T3) |
+| `TestLingerUnansweredCarriesLogindHint` | A read that exited 1, an empty answer and `Linger=` with no value are `ErrUnanswered` keeping the code, stderr and cause, and the hint names logind, a systemd host and the login session | new (T3) |
+| `TestLingerNeverStartedIsNotAnAnswer` | A missing `loginctl` stays `ErrNotStarted`; a run cancelled midway keeps the core's error without the logind hint; `Echo` is `ErrUnanswered` | new (T3) |
+| `TestEnableLingerArgv` | `loginctl enable-linger` names no user, for either manager | new (T3) |
+| `TestEnableLingerFailure` | A refusal is a plain failure with code 1, the stderr and the cause kept | new (T3) |
+| `TestValidUnit` | Plain, templated, escaped and 255-byte names pass; empty, 256 bytes, a leading dash, control, whitespace and NBSP are refused naming the rule and never the value | new (T3) |
+| `TestValidProperty` | Letters and digits pass; empty and any other character are refused with the offset and never the value | new (T3) |
 
 ### rootless, rootless_test.go
 
@@ -1138,6 +1177,7 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestAttachNeverStartedIsErrNotStarted` | An error from `Runner.Attach` is `ErrNotStarted` with code -1, the cause reachable and the `Duration` measured | new (T2) |
 | `TestAttachRestoresInterruptAndConsole` | Console, then Ctrl-C catcher, then the runner; the catcher is removed before the console is put back, on the error path too; without a terminal the console seam is not called, and with one it gets the Out file | new (T2), the seam order from A `cmd/solmq-conn-util/shell.go` |
 | `TestAttachUnderEchoTouchesNothing` | Under `Echo` (value, pointer, behind a wrapper) the line is printed, the code is 0 and neither seam is called | new (T2) |
+| `TestAnswerAnyExitKeepsStdout` | With `AnyExit`, a command that exited non-zero returns its stdout (or nil) with the classified error, rules still applied; a zero exit is as before, a never-started or cancelled run and `Echo` are as before, and `Secret` returns nil on a failure with the marker nowhere | new (T3) |
 
 ### internal/terminal, terminal_test.go, terminal_linux_test.go, console_windows_test.go
 
@@ -1190,7 +1230,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from T1 (2026-12-06; R5b was 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from T2 (2026-12-07; T1 was 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

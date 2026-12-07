@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "docs/developer.md": {
-    "mtime": 1796573317.332661,
-    "seen": 1796575024.4738543,
-    "ast_hash": "6dd76c5871abb2389e035cfe191d65b5",
+    "mtime": 1796600395.587933,
+    "seen": 1796602161.4857678,
+    "ast_hash": "27a0133443aad1d0f05a75c5191bd3f2",
     "semantic_hash": ""
   },
   "docs/handoff/HANDOFF.md": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "docs/test.md": {
-    "mtime": 1796573161.5059164,
-    "seen": 1796575024.4738822,
-    "ast_hash": "6f7e1d21e89a19c4c439f81d1b4ea5d9",
+    "mtime": 1796600395.7728174,
+    "seen": 1796602161.485786,
+    "ast_hash": "8ca231c36b959742b8deb07e44391699",
     "semantic_hash": ""
   },
   "abbrev/abbrev.go": {
@@ -324,9 +324,9 @@
     "semantic_hash": ""
   },
   "systemd/systemd.go": {
-    "mtime": 1793803327.0,
-    "seen": 1796288048.492474,
-    "ast_hash": "b610bc8e1ce53d35718fe857a5e7b6c3",
+    "mtime": 1796599930.9277496,
+    "seen": 1796602161.4857452,
+    "ast_hash": "afe615e534df0efd12266299cc07f1fb",
     "semantic_hash": ""
   },
   "systemd/systemd_test.go": {
@@ -408,9 +408,9 @@
     "semantic_hash": ""
   },
   "docs/smoke.md": {
-    "mtime": 1796573182.0330918,
-    "seen": 1796575024.4738803,
-    "ast_hash": "24aee5c1bc212b40ebd3f8420b7b10f3",
+    "mtime": 1796600238.957209,
+    "seen": 1796602161.4857848,
+    "ast_hash": "07b1e7c4134b29b43b87caba0eb8d4a4",
     "semantic_hash": ""
   },
   "scripts/dev-all.ps1": {
@@ -1044,15 +1044,15 @@
     "semantic_hash": ""
   },
   "internal/clientcore/core.go": {
-    "mtime": 1796573317.3336563,
-    "seen": 1796575024.4737043,
-    "ast_hash": "da0bac18d0b994f66ef5a15835cac42a",
+    "mtime": 1796599912.1802263,
+    "seen": 1796602161.485661,
+    "ast_hash": "4d276e5919c7f86874a05392ab4f8555",
     "semantic_hash": ""
   },
   "internal/clientcore/core_test.go": {
-    "mtime": 1796573132.0999076,
-    "seen": 1796575024.4737089,
-    "ast_hash": "c436c786fa8bfadf191a110f3f28bd11",
+    "mtime": 1796599947.0317235,
+    "seen": 1796602161.4856637,
+    "ast_hash": "c6523931112aebb797819f2a39796acd",
     "semantic_hash": ""
   },
   "internal/clientcore/export_test.go": {
@@ -1122,9 +1122,9 @@
     "semantic_hash": ""
   },
   "docs/design/2026-12-06-plan-t-clients.md": {
-    "mtime": 1796572558.1018376,
-    "seen": 1796575024.4738524,
-    "ast_hash": "9ec1a0285d67060dabd0e66d4e98edba",
+    "mtime": 1796599749.254086,
+    "seen": 1796602161.4857666,
+    "ast_hash": "4ad3915239ea814afcd0f47c698c55fa",
     "semantic_hash": ""
   },
   "internal/clientcore/attach.go": {
@@ -1197,6 +1197,66 @@
     "mtime": 1796573051.2430377,
     "seen": 1796575024.4738078,
     "ast_hash": "65c78eaf660b52df7354b70348d63d2d",
+    "semantic_hash": ""
+  },
+  "systemd/client.go": {
+    "mtime": 1796600329.8730488,
+    "seen": 1796602161.4857333,
+    "ast_hash": "831f554af3df2bdf23512bfeb9c2b0f5",
+    "semantic_hash": ""
+  },
+  "systemd/client_test.go": {
+    "mtime": 1796600031.9795737,
+    "seen": 1796602161.4857352,
+    "ast_hash": "40924ee8729f22876af0ff3f2baed9c2",
+    "semantic_hash": ""
+  },
+  "systemd/grammar.go": {
+    "mtime": 1796599912.1757867,
+    "seen": 1796602161.4857364,
+    "ast_hash": "88ecfa21ec4700767d9b66fbc7d65c0d",
+    "semantic_hash": ""
+  },
+  "systemd/grammar_test.go": {
+    "mtime": 1796600152.7280161,
+    "seen": 1796602161.4857378,
+    "ast_hash": "9ddac6c1cd12e51b32c0f73a561a3583",
+    "semantic_hash": ""
+  },
+  "systemd/linger.go": {
+    "mtime": 1796599912.1775675,
+    "seen": 1796602161.4857388,
+    "ast_hash": "28d09b878aa92eef0872efc7a9aa4ea2",
+    "semantic_hash": ""
+  },
+  "systemd/linger_test.go": {
+    "mtime": 1796600331.1540465,
+    "seen": 1796602161.4857397,
+    "ast_hash": "a3f65fc706522f57b5a13ea2d18ea5e8",
+    "semantic_hash": ""
+  },
+  "systemd/show.go": {
+    "mtime": 1796599912.1779788,
+    "seen": 1796602161.485741,
+    "ast_hash": "ad58401358d64a47719881881159da5f",
+    "semantic_hash": ""
+  },
+  "systemd/show_test.go": {
+    "mtime": 1796600152.7283034,
+    "seen": 1796602161.4857416,
+    "ast_hash": "c048fb33bc9389a7bb4f3ed256f3725b",
+    "semantic_hash": ""
+  },
+  "systemd/state.go": {
+    "mtime": 1796599893.7728205,
+    "seen": 1796602161.4857426,
+    "ast_hash": "4465a81a3a1377e03b4d66880557bae6",
+    "semantic_hash": ""
+  },
+  "systemd/state_test.go": {
+    "mtime": 1796600330.6370475,
+    "seen": 1796602161.4857435,
+    "ast_hash": "1679139abc1a0c03eac03843e1afdef9",
     "semantic_hash": ""
   }
 }

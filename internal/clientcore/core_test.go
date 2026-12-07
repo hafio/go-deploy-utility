@@ -899,3 +899,83 @@ func TestStderrRedirectedToNullIsKept(t *testing.T) {
 		t.Errorf("Error = %+v, want the stderr kept and the kind ErrRefused", e)
 	}
 }
+
+// TestAnswerAnyExitKeepsStdout: with AnyExit, a command that ran and exited non-zero returns
+// the stdout it printed (nil if none) with the classified error; a command that never
+// started or was cancelled returns nil, Echo is still unanswered, a zero exit is as before,
+// and Secret never returns bytes on a failure.
+func TestAnswerAnyExitKeepsStdout(t *testing.T) {
+	const marker = "hunter2"
+	notFound := clientcore.Rule{Kind: runner.ErrNotFound, Match: func(code int, _ string) bool { return code == 3 }}
+	k := clientcore.Cmd{Args: []string{"is-active", "app"}, AnyExit: true, Rules: []clientcore.Rule{notFound}}
+	tests := []struct {
+		name     string
+		reply    runnertest.Reply
+		want     string
+		wantNil  bool
+		code     int
+		notFound bool
+		kind     error
+	}{
+		{"exit with stdout", runnertest.Reply{Stdout: "inactive\n", Stderr: "warn\n", Code: 3}, "inactive\n", false, 3, true, nil},
+		{"exit with nothing", runnertest.Reply{Stderr: "warn\n", Code: 3}, "", true, 3, true, nil},
+		{"exit without a matching rule", runnertest.Reply{Stdout: "failed\n", Code: 4}, "failed\n", false, 4, false, nil},
+		{"zero exit", runnertest.Reply{Stdout: "active\n"}, "active\n", false, 0, false, nil},
+		{"never started", runnertest.Reply{Stdout: "partial", Err: errors.New("systemctl: not found on PATH")}, "", true, -1,
+			false, runner.ErrNotStarted},
+		{"cancelled", runnertest.Reply{Stdout: "partial", Err: fmt.Errorf("systemctl: %w", context.Canceled)}, "", true, 1,
+			false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t, runnertest.Seq(tt.reply), nil, nil)
+			data, res, err := r.core.Answer(context.Background(), "systemctl is-active", k)
+			if tt.wantNil && data != nil || string(data) != tt.want {
+				t.Errorf("Answer bytes = %q (nil %v), want %q (nil %v)", data, data == nil, tt.want, tt.wantNil)
+			}
+			if res.ExitCode != tt.code {
+				t.Errorf("Result.ExitCode = %d, want %d", res.ExitCode, tt.code)
+			}
+			if tt.code == 0 {
+				if err != nil {
+					t.Errorf("err = %v, want nil", err)
+				}
+				return
+			}
+			e := asError(t, err)
+			if e.Code != tt.code || errors.Is(err, runner.ErrNotFound) != tt.notFound {
+				t.Errorf("Error code %d, ErrNotFound %v; want %d and %v", e.Code, errors.Is(err, runner.ErrNotFound),
+					tt.code, tt.notFound)
+			}
+			if tt.kind != nil && !errors.Is(err, tt.kind) {
+				t.Errorf("err = %v, want kind %v", err, tt.kind)
+			}
+		})
+	}
+
+	t.Run("echo", func(t *testing.T) {
+		var printed bytes.Buffer
+		c, err := clientcore.New(runner.Setup{Runner: runner.Echo{W: &printed}}, "systemctl", nil, nil)
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		data, _, err := c.Answer(context.Background(), "systemctl is-active", k)
+		if data != nil || !errors.Is(err, runner.ErrUnanswered) {
+			t.Errorf("Answer = %q, %v; want nil and ErrUnanswered", data, err)
+		}
+	})
+
+	t.Run("secret", func(t *testing.T) {
+		r := newRig(t, runnertest.Seq(runnertest.Reply{Stdout: marker, Stderr: "no\n", Code: 3}), nil, nil)
+		data, res, err := r.core.Secret(context.Background(), "systemctl show", k)
+		if data != nil {
+			t.Errorf("Secret returned %q on a failure, want nil", data)
+		}
+		e := asError(t, err)
+		for _, s := range []string{r.stdout.String(), r.stderr.String(), res.String(), err.Error(), e.Stderr} {
+			if strings.Contains(s, marker) {
+				t.Errorf("%q holds the secret", s)
+			}
+		}
+	})
+}

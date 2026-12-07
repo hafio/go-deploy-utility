@@ -762,6 +762,71 @@ Least privilege: `EnableLinger` may be refused by polkit; it returns a plain fai
 tool warns (convenience); `Show` with `System` reads the system manager as the caller, never as
 root; no `--machine` or `sudo`.
 
+### T3 settled at its go-ahead (2026-12-07)
+
+Approved by the owner 2026-12-07 with point 3 ruled as written there.
+
+Checked against the shipped code (`systemd/systemd.go`, `rootless.Session.Env`,
+`internal/clientcore` after T2) and the tools' call sites (A `internal/runner/runner.go`
+`ProbeLinger`, `EnsureLinger`, the is-active read and `NRestarts`; B
+`internal/container/manager.go` `serviceState` and `deletePodman`, `inspect.go`, `rootless.go`
+`ensureLinger`, `limits.go` `checkUserManagerLimits`). Where these points differ from the T3
+text above, they win.
+
+1. The core cannot read `is-active` as it stands: `Answer` returns nil stdout on any non-zero
+   exit (T1), and `is-active` exits non-zero for every state but active. T3 adds
+   `clientcore.Cmd.AnyExit bool`, read by `Answer` only: when the command ran and exited
+   non-zero, `Answer` returns its stdout and the `*runner.Error` (code, stderr tail, kind from
+   `Rules`) together, and the method decides. A command that never started, `Echo`
+   (`ErrUnanswered`) and the other classes are unchanged; `Secret` never returns bytes on a
+   failure. Test `TestAnswerAnyExitKeepsStdout` in `internal/clientcore` (exit 3 with stdout:
+   the bytes and an error of code 3; exit 3 with nothing: nil and the error; exit 0: as
+   before; not started: nil; `Secret` with the field: nil and the buffer wiped). The core
+   paragraph of docs/developer.md names it.
+2. `State` sets `AnyExit`. Printed stdout is the `UnitState` (trimmed) with a nil error,
+   whatever the exit code; nothing printed is `ErrUnanswered` keeping the code, the stderr and
+   the cause, never a state word. `Result.ExitCode` carries the code either way.
+3. "unknown" is stopped (owner's ruling at the go-ahead, 2026-12-07). Ruling 13 (design note
+   2026-11-15, point 13) says an empty answer is not read as "unknown"; the shipped `State`
+   already marks an empty answer as no answer. The catalogue (N46) went further and took the
+   word "unknown" out of `Stopped`; that reading is not taken. Older systemd prints "unknown"
+   for a unit it does not have (newer prints "inactive"; not verified on a host, smoke row 1
+   records it), and B's `deletePodman` treats it as stopped on purpose ("systemd saying it has
+   no such unit, which is equally safe to remove"). `UnitState.Stopped` is inactive, failed or
+   unknown, the same set as the shipped `systemd.Stopped`; an empty answer stays
+   `ErrUnanswered` and is never a `UnitState`. This replaces, in the T3 text above: the
+   `Stopped` comment (it reads "inactive, failed or unknown; an empty answer is never a state
+   (ruling 13)"); `TestStateUnknownIsNotStopped`, which becomes `TestStateUnknownIsStopped`
+   (stdout `unknown` with exit 4 is `Stopped`, not `Active`, nil error); the docs/developer.md
+   rule, which says an empty answer is unanswered and "unknown" is stopped; and the adoption
+   note, since the old functions and the methods now agree on every word.
+4. `Show` is `systemctl [--user] show <unit> -p <prop>...` without `--value`, as B's limits
+   read is, and decodes `K=V` lines at the first `=`. At least one property is required, each
+   held to `ValidProperty`. Unit "" reads the manager (`show -p Version`); any other unit is
+   held to `ValidUnit`. `System` drops `--user`. Nothing printed is `ErrUnanswered`.
+5. `LoadState` and `NRestarts` are `Show` wrappers. `NRestarts` asks for `LoadState` and
+   `NRestarts` in one call and is `ErrUnanswered` when `LoadState` is not `loaded` or the count is
+   empty, negative or not a number, so A's fallback to the engine's count keeps working whatever
+   systemd prints for a unit it does not have (not verified on a host; smoke row 4 also records
+   that answer). `LoadState` returns the word, `ErrUnanswered` when empty. The lifted name
+   `TestSystemctlNRestarts` keeps its name with rows for the new argv; the shipped `NRestarts`
+   builder and `ParseNRestarts` are unchanged.
+6. Two programs and two managers: the client holds three cores, each from its own
+   `clientcore.New` with `Config.Env`: `systemctl` with `--user` when `Config.User`,
+   `systemctl` with no flag (for `ShowOptions.System`, and the only one when `Config.User` is
+   false), and `loginctl`. The client caches nothing, so the cores need no shared `State` and
+   `clientcore` gains no API for it. `With` copies all three.
+7. `Linger`: a negative uid is refused before anything runs (`ErrNotStarted`). A read that ran
+   and failed, and an empty answer, are `ErrUnanswered` keeping the code, the stderr and the
+   cause; a `loginctl` that is missing stays `ErrNotStarted`. Both texts carry the hint both
+   tools print today: rootless quadlet units need logind, so run on a systemd host in the user's
+   own login session. A word other than yes or no comes back as it is; the tool decides.
+8. `EnableLinger` names no user. A refusal (polkit) is a plain failure with the cause and the
+   stderr kept; the tool warns and prints the administrator's form, as both do today. M prints
+   nothing.
+9. Settled point 1: each shipped builder and parser gains a "replaced by `Client.X`" line;
+   `Active` and `Stopped` name the `UnitState` methods. Coverage floor 99.9%, the T2 total.
+
 ## T4: `podman.Client`
 
 Nine operations. Config `{Env []string}`; the program is `podman` (local only, E24); Env entries

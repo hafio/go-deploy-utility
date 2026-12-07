@@ -59,6 +59,15 @@ type Cmd struct {
 	// Bounded says the method waits on a deadline, so a cancelled run is
 	// runner.ErrTimedOut rather than a plain failure wrapping ctx.Err().
 	Bounded bool
+
+	// AnyExit is read by Answer only, for a command whose stdout is its answer whatever
+	// its exit code is (systemctl is-active exits non-zero for every state but active).
+	// When the command started and exited non-zero, Answer returns the stdout it collected
+	// (nil if none) together with the classified *runner.Error, and the method decides.
+	// A command that never started or was cancelled returns nil, runner.Echo is still
+	// ErrUnanswered, and every other class ignores the field; Secret never returns bytes
+	// on a failure.
+	AnyExit bool
 }
 
 // seams are what a test replaces: the clock Result.Duration is measured with, the test
@@ -136,7 +145,8 @@ func (c Core) Act(ctx context.Context, op string, k Cmd) (runner.Result, error) 
 }
 
 // Answer runs k and returns what it wrote to stdout (nil when it wrote nothing, nil on
-// failure); stderr goes to the writer. Under runner.Echo nothing runs, so there is no
+// failure unless k.AnyExit asks for the bytes of a command that exited non-zero);
+// stderr goes to the writer. Under runner.Echo nothing runs, so there is no
 // answer: the error is runner.ErrUnanswered, never an empty answer.
 func (c Core) Answer(ctx context.Context, op string, k Cmd) ([]byte, runner.Result, error) {
 	return c.do(ctx, op, k, classAnswer)
@@ -286,6 +296,9 @@ func (c Core) do(ctx context.Context, op string, k Cmd, cl class) ([]byte, runne
 			}
 		}
 		res.ExitCode = e.Code
+		if k.AnyExit && cl == classAnswer && e.Code > 0 && !cancelled(err) {
+			return answer.Bytes(), res, e
+		}
 		return nil, res, e
 	}
 	res.ExitCode = 0

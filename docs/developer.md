@@ -87,6 +87,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | R5b | `containerart/kubernetes`, `internal/posture`, `containerart/workload`, `containerart/artifacttest` | new; plan 2026-12-05, part R5b (R5c folded in by the owner). Seven workload documents: `Deployment`, `StatefulSet`, `ReplicaSet`, `DaemonSet`, `Job`, `CronJob` and `Pod`, each a `Meta` plus a shared `Template` (the `workload.Spec` container, init containers, a ConfigMap and its volume, CPU, `Placement`, a TCP liveness probe, mounts, and pod and container extras). Hardening is stated, not inherited: automount off, the seccomp profile, and per container no privilege escalation, not privileged, every capability dropped, a read-only root unless writable, and `runAsNonRoot` whenever a user other than 0 is stated. Secrets are projected volumes with `defaultMode: 0400`; configs mount by `subPath`. `Manifest.Render` also checks across documents: a workload's ConfigMap must be in the manifest, in its namespace, with its keys, and its `Spec.Identity` must be the owner. Names: StatefulSet a DNS label and CronJob a DNS subdomain, each of at most 52; Job a DNS label. `internal/posture`: Kubernetes posture constants and the pod and container deny lists for extras, with `KubernetesCheckedAgainst` (1.30). `workload`: `ValidKubeCPU`, `CheckContainerPath` and Kubernetes-only file checks in `Spec.Check`. `artifacttest`: `CheckKubernetesPosture` and `KubernetesWidening`, and a Pod may carry labels after the five. Ten hand-derived goldens. The R5c row of the plan is part of this one |
 | T1 | `charset`, `internal/clientcore`, `runner`, `runner/runnertest`, `execguard`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T1, with its go-ahead note. `charset`: the character rules and `CheckValue`, `execguard` re-exporting them. `execguard.CheckHostPath`. `runner`: `Setup`, `Result`, `Error` with eight kinds, `DisplayQuote`, `Printable`, `PrintableLines`. `runnertest`: `Fake.Setup`, `AssertResult`, and a `Reply.Code` read by `Run`. `confirm.NoPromptName`. `internal/clientcore`: the executor core every client will share (five stream classes, the bounded stderr tail, the secret buffer that is wiped, `Classify`, per-client `State`). No client yet and no exported name removed or changed; every shipped builder keeps working until the last adoption step |
 | T2 | `internal/terminal`, `internal/clientcore`, `runner`, `confirm`, `watch` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T2, with its go-ahead note. `internal/terminal`: `IsCharDevice` (moved from `confirm`), `IsTerminal` (the core's stderr test: the `TCGETS` ioctl on Linux, `GetConsoleMode` on Windows, a character device that is not the null device elsewhere), `EnableVT` returning `(on, restore)` and `CatchInterrupt`, lifted from A's `ignoreInterruptWhileAttached` and `enableVirtualTerminal`. `runner`: `AttachOptions`, `LogOptions` and the `Target` interface, types only. `internal/clientcore`: `Core.Attach`, the interactive session (a session that ran is a success whose code the tool returns; only one that never ran is `ErrNotStarted`), and the stderr tail is now kept under any `2>` redirect, null device included. `confirm.IsCharDevice` and `watch.CanRedraw` delegate to `terminal`; `watch`'s two `enableVT` files become one in `watch.go`. No exported name removed or changed |
+| T3 | `systemd`, `internal/clientcore` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T3, with its go-ahead note. `systemd.Client` (`New`, `With`, `DaemonReload`, `Start`, `Stop`, `Restart`, `State`, `LoadState`, `NRestarts`, `Show`, `Linger`, `EnableLinger`, `Run`, `Output`), `UnitState` with `Active` and `Stopped` ("unknown" is stopped), `ShowOptions`, `RunOptions`, `ValidUnit` and `ValidProperty`. `internal/clientcore`: `Cmd.AnyExit`, read by `Answer` for a command whose stdout is its answer whatever the exit code. Every shipped builder and parser keeps working and now says which method replaces it |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -99,11 +100,14 @@ internal, so neither tool can import it, and it changes no builder's output.
 client copies the write, capture, mask, time and classify code. `New(setup, program,
 flags, env)` checks the `Setup`, the program and the env entries once and returns the
 plain error, unmarked. A method builds a `clientcore.Cmd` (args after the program and
-flags, stdin, extra env, its `Rule` list, `Bounded`) and calls one of five classes, which
-fix what happens to the two streams: `Act` (both to the writers, stderr also kept for
-the error), `Answer` (stdout returned, `ErrUnanswered` under `Echo`, also behind a tool's
-wrapper that names the `Runner` it wraps through `Unwrap() runner.Runner`), `Probe` (stdout
-dropped), `Stream` (both to the writers, nothing kept) and `Secret` (stdout returned
+flags, stdin, extra env, its `Rule` list, `Bounded`, `AnyExit`) and calls one of five
+classes, which fix what happens to the two streams: `Act` (both to the writers, stderr
+also kept for the error), `Answer` (stdout returned, `ErrUnanswered` under `Echo`, also
+behind a tool's wrapper that names the `Runner` it wraps through `Unwrap() runner.Runner`;
+with `AnyExit` set, a command that ran and exited non-zero returns the stdout it printed
+together with its classified error, for the one answer that comes with a failing code,
+`systemctl is-active`; a command that never started or was cancelled returns nil, and no
+other class reads it), `Probe` (stdout dropped), `Stream` (both to the writers, nothing kept) and `Secret` (stdout returned
 from a private buffer that is wiped, never in a writer, `Result` or error, stderr not
 kept). `Run` and `Output` are `Act` and `Answer` for arguments a tool supplies, refused
 first when empty or holding a control character; they allow spaces and braces. Stderr is
@@ -463,7 +467,9 @@ Notes on the available packages:
   probe is a `runner.Cmd` or a seam parameter (`getenv`, `home`, `isDir`), so a
   tool runs it through its own runner, a fake sees it and a preview skips it.
   Each tool keeps its own reads (the subid files, the account name), its
-  memoising and its reports.
+  memoising and its reports. `systemd` also has a `Client` (T3), the way to run
+  these commands; its builders and parsers stay exported until the last adoption
+  step, and each doc line says which method replaces it.
 - A podman builder takes `base`, the engine argv the tool built and checked with
   execguard, and copies it.
 - Secrets: `CreateSecret` writes
@@ -471,11 +477,26 @@ Notes on the available packages:
   only, as a non-nil copy. When `SupportsReplace` holds for `Version`'s answer,
   one create with replace set does it; otherwise `RemoveSecrets` for the name
   runs first. Each step's error is the tool's to word.
-- `systemd.IsActive` exits non-zero for every state but an active one, so a tool
-  reads its stdout alone (`runner.Output` or `runner.Split`), ignores the exit
-  error and passes it to `State`. `Active` (active or reloading) picks restart
-  over start on deploy; `Stopped` (inactive, failed, unknown) is what a teardown
-  needs before it may assume the unit is down, and no answer is neither.
+- `systemd.IsActive` exits non-zero for every state but an active one, so
+  `Client.State` reads stdout alone (the core's `AnyExit`) and ignores the exit
+  code: a printed word is the `UnitState` with a nil error, and `Result.ExitCode`
+  carries the code. An empty answer is `ErrUnanswered`, keeping the code, the stderr
+  and the cause, and is never a state. `UnitState.Active` (active or reloading)
+  picks restart over start on deploy; `Stopped` (inactive, failed, unknown) is what
+  a teardown needs before it may assume the unit is down, "unknown" included
+  because older systemd says it for a unit it does not have; any other word, and
+  no answer, is neither. The old `State`, `Active` and `Stopped` functions read the
+  same words, so adoption moves each caller to the methods.
+- `systemd.Client.Show` is `show [<unit>] -p <prop>...` decoded from its K=V lines
+  at the first `=`; unit "" reads the manager and `ShowOptions.System` drops `--user`,
+  reading the system manager as the caller, never as root. `LoadState` and
+  `NRestarts` are `Show` wrappers (`NRestarts` asks for both properties in one call
+  and is `ErrUnanswered` unless the unit is `loaded` and the count a number). The
+  client holds three cores (systemctl for the configured manager, systemctl for the
+  system manager, loginctl) and caches nothing. `Linger` names its hint (rootless
+  quadlet units need logind) on an unanswered read; `EnableLinger` names no user and
+  a refusal is a plain failure for the tool to warn on. Unit names and property
+  names are checked (`ValidUnit`, `ValidProperty`) before anything runs.
 - `podman.QuadletDir` is the directory a unit is written to, resolved the way
   `os.UserConfigDir`, and so podman's generator, resolves it. The generator reads
   the user manager's environment, so an `XDG_CONFIG_HOME` set only in a shell
