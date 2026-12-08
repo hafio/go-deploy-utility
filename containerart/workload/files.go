@@ -135,6 +135,18 @@ func checkObjectName(field string, sink Sink, name string) *FieldError {
 		"Kubernetes also a DNS subdomain of lower-case labels with no '_' (the value is not shown)")
 }
 
+// CheckSecretName checks the name of a secret in the engine's store for a sink, with
+// the rule a Secret's Name passes: at most 253 letters, digits, '.', '_' and '-',
+// starting with a letter or digit, and on Kubernetes also a DNS subdomain. A client
+// holds every name it is given to this rule, so it creates only names a unit can
+// mount. The name is not echoed.
+func CheckSecretName(sink Sink, name string) *FieldError {
+	if f := checkSink("secret name", sink); f != nil {
+		return f
+	}
+	return checkObjectName("secret name", sink, name)
+}
+
 // ValidDataKey reports whether s is a Secret or ConfigMap key: 1 to 253 letters,
 // digits, '-', '_' and '.', and not "." or "..". Secret.Check and Config.Check hold
 // their Kubernetes key to it, and the Kubernetes documents hold every data key to it.

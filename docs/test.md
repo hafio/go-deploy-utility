@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-90 test files, 687 test functions. Two are not tests, and both are os/exec
+95 test files, 733 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -49,9 +49,9 @@ helper-process shims that the tests re-execute as a child:
 | containerart/quadlet | 5 | 37 |
 | containerart/artifacttest | 1 | 17 |
 | containerart/kubernetes | 16 | 73 |
-| containerart/workload | 12 | 71 |
+| containerart/workload | 12 | 72 |
 | containerart/writer | 6 | 32 |
-| podman | 1 | 14 |
+| podman | 6 | 59 |
 | systemd | 6 | 41 |
 | rootless | 1 | 15 |
 | containercli | 1 | 18 |
@@ -65,7 +65,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **90** | **685** |
+| **Total** | **95** | **731** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -828,6 +828,7 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | `TestCheckTargets` | Equal targets across the three lists, a secret or config under a mount, a mount under a secret or config, the root mount, a mount inside a mount allowed, `/data` against `/database`, every problem collected and each error naming both fields by index | new (R3a) |
 | `TestCheckTargetsNoPathEchoed` | No error holds a path | new (R3a) |
 | `TestValidDataKey` | The Secret and ConfigMap data key grammar, exported in R5a; `.`, `..`, a slash, a space and 254 characters refused | new (R5a) |
+| `TestCheckSecretName` | The store name rule per sink (253 characters, letters, digits, `.`, `_`, `-`, a letter or digit first; Kubernetes also a DNS subdomain); an unset sink is refused naming the field; the name is never echoed | new (T4) |
 | `TestQuadletTargets` | A container path with whitespace, a quote, a backtick, a backslash (also trailing), `$` or `,` is refused on quadlet for a mount, a secret and a config at its `.target` field with the path not echoed, and taken on compose and Kubernetes; plain paths, `%` and `@` pass | new (R4) |
 | `TestCheckContainerPath` | A clean absolute path with no `:` passes; a relative, unclean, colon or control-character path is refused naming the field it was given, never shown | new (R5b) |
 
@@ -915,7 +916,13 @@ environment or file system.
 | `TestUnitSections` | Section order whatever the call order, one blank line, none after the last, `[Service]` always, the header comment first and replaceable | new |
 | `TestUnitCollectsEveryProblem` | Six problems come back joined with no output and no value | new |
 
-### podman, podman_test.go
+### podman, podman_test.go, client_test.go, secret_test.go, labels_test.go, idmap_test.go, unshare_test.go
+
+The builder tests (`podman_test.go`) are in package `podman` and are unchanged. The client tests are an
+external package (`podman_test`, as `systemd`'s are): a rig is a `Client` over a fake with two buffers as
+writers, carrying a rootless session environment. `v47` and `v46` are the fake's replies to the version
+read. Lifted names are kept; A's two `...RejectsUnsafeCommand` tests are not lifted, since an unsafe
+command no longer reaches the module.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -933,6 +940,51 @@ environment or file system.
 | `TestQuadletDir` | Rootful is fixed; rootless follows an absolute `XDG_CONFIG_HOME` (with a drive on Windows) or falls back to `<home>/.config` | new; cases from A `TestResolveQuadletScope` and B `internal/config/config_test.go` `TestApplyDefaultsPodmanRootlessXDG` and `TestApplyDefaultsPodmanRootlessHomeDir` |
 | `TestQuadletDirRefusesRelativeXDG` | A relative `XDG_CONFIG_HOME` is refused, naming it and the fix | new |
 | `TestQuadletDirHomeErrors` | A home lookup error is wrapped and an empty home refused; with XDG set the home is never asked for | new |
+| `TestNewChecksEnv` | An env entry that is not `KEY=VALUE` is refused with the plain, unmarked error and is not shown; no Client is returned | new (T4) |
+| `TestNewNilRunner` | A `Setup` with no `Runner` is refused and nothing is built | new (T4) |
+| `TestEnvOnEveryCommand` | Every command of every method carries the Config's environment; the `Result` names its keys | new (T4) |
+| `TestRunOutputProgram` | Arguments follow `podman`, stdin is fed, `Output` returns stdout and writes none; none and a control character are refused with no command, naming the ops `podman (Run)` and `podman (Output)` and showing no argument | new (T4) |
+| `TestWithMovesWritersAndLeavesTheOriginal` | `With` moves an `Act`'s and a read's streams to the new writers and leaves the original alone | new (T4) |
+| `TestNeverEscalates` | Every command runs `podman` directly and no token is one of the escalation wrappers `execguard` refuses (`unshare` only as podman's own second word) | new (T4) |
+| `TestErrorsNameOpAndNoValue` | Every method's failure names its op, keeps the code and stderr, and shows no env value or stdin byte in the error, stderr or `Result`; refusals name the op and not the name | new (T4) |
+| `TestPodmanSecretCreateRemovesThenCreatesValueOnStdin` | Below 4.7: the version, `secret rm --ignore`, then `secret create` with the labels and the value on stdin only, never on argv | A `internal/runner/runner_test.go`, carried onto the client |
+| `TestPodmanSecretCreateReplacesInOneCall` | 4.7 and later: one `secret create --replace` with the value on stdin; a failed create keeps its code and stderr and does not say the secret is gone | A `internal/runner/runner_test.go`, carried onto the client |
+| `TestPodmanSecretCreateSkipsCreateWhenRmFails` | A failed remove runs no create and the error names `podman secret rm`, keeping the code and stderr | A `internal/runner/runner_test.go`, carried onto the client |
+| `TestPodmanSecretCreateReportsCreateFailure` | A failed create after the remove names `podman secret create`, keeps the code and stderr, and the `Result` is the create | A `internal/runner/runner_test.go`, carried onto the client |
+| `TestCreateSecretFailureMessageSaysSecretGone` | A create that fails after the remove (exit 125, or never started) keeps its kind, code, stderr and cause, says any earlier secret stays gone until the next deploy, and does not show the name | new (T4) |
+| `TestCreateSecretVersionReadOnce` | Creates, a `With` copy and `SecretMatches` read the version once and share the answer | new (T4) |
+| `TestCreateSecretVersionReadOnceConcurrent` | `CreateSecret` from 16 goroutines (copies made by `With`) makes one `version` call, and every one takes the replace path; meant for the race detector | new (T4) |
+| `TestCreateSecretUnansweredVersionFallsBack` | A failed, empty, non-version or never-started version read counts as below 4.7, is not reported and stays cached; under `Echo` the preview is the version line, then rm and create, with no value | new (T4) |
+| `TestCreateSecretLabelsAreIdentity` | Five and three labels in `Identity.Labels` order, after `--replace` and before the name | new (T4) |
+| `TestCreateSecretRefusesBadLabelValue` | An identity `Identity.Check` refuses (tool or instance empty, a space, a control character, over 63) and each bad name are `ErrNotStarted`, code -1, no command (not even the version read) and nothing shown | new (T4) |
+| `TestCreateSecretStdinIsNonNilCopy` | A nil and an empty value are fed as an empty, non-nil stdin | new (T4) |
+| `TestCreateSecretValueNeverOnArgv` | The marker value is absent from every argv and env, `Result.String`, the writers and a failed create's error on each path; `Result.Stdin` is its byte count | new (T4) |
+| `TestPodmanSecretRemoveBatchesNames` | All names in one `secret rm --ignore` | A `internal/runner/runner_test.go`, carried onto the client |
+| `TestPodmanSecretRemoveNoNamesIsNoop` | No names runs nothing and returns the not-run `Result` (`Stdin` and `ExitCode` -1) with a nil error | A `internal/runner/runner_test.go`, carried onto the client |
+| `TestPodmanSecretRemoveReportsFailure` | A failed remove names `podman secret rm` and keeps the code and stderr | A `internal/runner/runner_test.go`, carried onto the client |
+| `TestRemoveSecretsRefusesBadName` | One bad name among good ones is `ErrNotStarted`, runs nothing and is not shown | new (T4) |
+| `TestPodmanSecretMatches` | The stored value plus one newline matches despite a warning on stderr (which goes to the writer); the argv is the `--showsecret` read; a different value, no trailing newline, an extra newline, a failed probe and nothing printed are false with a nil error; an empty name runs nothing | A `internal/runner/runner_test.go` (`TestPodmanSecretMatches`), carried onto the client |
+| `TestSecretMatchesSame` | Match on the exact bytes: plain, a value with its own trailing newline, an empty and a nil value, binary bytes | new (T4) |
+| `TestSecretMatchesDifferentAbsentBelow47IsFalseNilError` | A different value, an absent or unreadable secret, a program that never started, a cancel, below 4.7 and an unread version are all false with a nil error and the right `ExitCode`; the inspect runs only at 4.7 or later | new (T4) |
+| `TestSecretMatchesBelow47RunsNothing` | Below 4.7 only the version is read, no `--showsecret` runs, the writers stay empty and the `Result` is the not-run one | new (T4) |
+| `TestSecretMatchesValueNeverLeaks` | A stored value carrying the marker reaches no writer, `Result` or argv, whether the read differed, failed after printing it, or was cancelled | new (T4) |
+| `TestSecretLabelsDecodes` | `secret ls --format {{.Name}}` then one `secret inspect` of every name; each row decoded at its first space, `null` as an empty non-nil `Labels`, blank lines ignored; the `Result` is the inspect; a row for every name at exit 1 is the answer with a nil error and the code in the `Result` | new (T4) |
+| `TestSecretLabelsNoSecrets` | An empty or blank listing is an empty map, the ls `Result` and no inspect | new (T4) |
+| `TestSecretLabelsPartial` | Fewer rows than names (exit 1, or exit 0), an undecodable row, a row with no space, a label that is not a string and a row for an unlisted name are `ErrPartial` with the rows read and the code and stderr kept | new (T4) |
+| `TestSecretLabelsDropsInvalidName` | A listed name that fails the store rule is left out, never put back on argv or shown, and makes the answer `ErrPartial` counting them; with none left no inspect runs | new (T4) |
+| `TestSecretLabelsFailures` | A failed or never-started ls, a failed inspect with no row (plain failure, code kept), an inspect that printed nothing (`ErrUnanswered`) and `Echo` give no rows and an error naming the op | new (T4) |
+| `TestOwned` | Product and instance compare; another instance or tool, one label only, a third-party secret, no labels, an empty identity and nil `Labels` are not owned; `managed-by` is not read; the labels `Identity.Labels` writes for an identity own it, so the keys cannot drift apart | new (T4) |
+| `TestSecretIDs` | One `secret inspect --format {{.Spec.Name}} {{.ID}}` of every name; a row for a name not asked about is ignored and a row with no ID makes `ErrPartial`; every ID read at exit 1 is the map with a nil error and the code in the `Result` | new (T4) |
+| `TestSecretIDsPartial` | Some missing is `ErrPartial` with the ones found, each missing name once in the message, and the code and stderr kept | new (T4) |
+| `TestSecretIDsNoneFound` | None found with "no such secret" is `ErrNotFound`; another stderr, no stderr and a cancel are plain failures; nothing printed with exit 0 is `ErrUnanswered`; a missing program stays `ErrNotStarted` | new (T4) |
+| `TestSecretIDsNoNamesRunsNothing` | No names is an empty map and the not-run `Result` | new (T4) |
+| `TestSecretIDsRefusesBadName` | One bad name among good ones is `ErrNotStarted`, runs nothing and is not shown | new (T4) |
+| `TestPodmanIDMap` | One `podman info` call with the uid and gid templates of the shipped builder joined by one pipe character, no newline or tab on argv; both halves come back as printed, trailing space included, stderr goes to the writer; a failed query keeps the cause | A `internal/runner/runner_test.go` (`TestPodmanIDMap`), carried onto the client |
+| `TestIDMapEmptyIsAnAnswer` | Empty halves (rootful), one empty half and no final newline are answers; only one newline is dropped | new (T4) |
+| `TestIDMapUnanswered` | Nothing printed, no pipe, two pipes and a failed read are `ErrUnanswered` keeping the code, stderr and cause, with a hint; a missing program stays `ErrNotStarted` and a cancel passes through | new (T4) |
+| `TestUnshareArgv` | `podman unshare` then the arguments in order, both streams on the writers | new (T4) |
+| `TestUnshareExitCodeInResult` | A non-zero exit is a plain failure of op `podman unshare` with its code and stderr, and `Result.ExitCode` has it | new (T4) |
+| `TestUnshareRefusesEmpty` | No arguments and a control character are `ErrNotStarted` with no command and no argument shown | new (T4) |
 
 ### systemd, systemd_test.go, client_test.go, state_test.go, show_test.go, linger_test.go, grammar_test.go
 
@@ -1230,7 +1282,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from T2 (2026-12-07; T1 was 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from T3 (2026-12-07; T2 was 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

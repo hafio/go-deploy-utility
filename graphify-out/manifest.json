@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "docs/developer.md": {
-    "mtime": 1796600395.587933,
-    "seen": 1796602161.4857678,
-    "ast_hash": "27a0133443aad1d0f05a75c5191bd3f2",
+    "mtime": 1796741402.584789,
+    "seen": 1796746839.715856,
+    "ast_hash": "c592864ba76dd40b2349cf7e1a2d99f6",
     "semantic_hash": ""
   },
   "docs/handoff/HANDOFF.md": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "docs/test.md": {
-    "mtime": 1796600395.7728174,
-    "seen": 1796602161.485786,
-    "ast_hash": "8ca231c36b959742b8deb07e44391699",
+    "mtime": 1796741976.8998063,
+    "seen": 1796746839.715903,
+    "ast_hash": "e2ee57e2a968244e44bc3bbfcf0997ea",
     "semantic_hash": ""
   },
   "abbrev/abbrev.go": {
@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "podman/podman.go": {
-    "mtime": 1794640573.0,
-    "seen": 1796288048.4924557,
-    "ast_hash": "1c181a4e0452ef4bd443da5f8ac15473",
+    "mtime": 1796741347.752179,
+    "seen": 1796746839.7157695,
+    "ast_hash": "d775f92cf569228a8f5a61fcc630d33f",
     "semantic_hash": ""
   },
   "podman/podman_test.go": {
@@ -408,9 +408,9 @@
     "semantic_hash": ""
   },
   "docs/smoke.md": {
-    "mtime": 1796600238.957209,
-    "seen": 1796602161.4857848,
-    "ast_hash": "07b1e7c4134b29b43b87caba0eb8d4a4",
+    "mtime": 1796741410.7216635,
+    "seen": 1796746839.7159014,
+    "ast_hash": "ba17ea528f9222a4c603ca10e4c0245e",
     "semantic_hash": ""
   },
   "scripts/dev-all.ps1": {
@@ -720,15 +720,15 @@
     "semantic_hash": ""
   },
   "containerart/workload/files.go": {
-    "mtime": 1796515434.6658664,
-    "seen": 1796538724.297633,
-    "ast_hash": "2d5b8e270300b85ac25601d0cddb4c91",
+    "mtime": 1796740994.2783585,
+    "seen": 1796746839.7156126,
+    "ast_hash": "230bd22f27cb17d39273be3488526102",
     "semantic_hash": ""
   },
   "containerart/workload/files_test.go": {
-    "mtime": 1796515510.4178872,
-    "seen": 1796538724.297635,
-    "ast_hash": "23bebbd93c98d148d62dc28efd1bc0e5",
+    "mtime": 1796741432.3522754,
+    "seen": 1796746839.7156157,
+    "ast_hash": "43276d61811bcbf0434b8211679645ab",
     "semantic_hash": ""
   },
   "containerart/workload/fixtures_test.go": {
@@ -1122,9 +1122,9 @@
     "semantic_hash": ""
   },
   "docs/design/2026-12-06-plan-t-clients.md": {
-    "mtime": 1796599749.254086,
-    "seen": 1796602161.4857666,
-    "ast_hash": "4ad3915239ea814afcd0f47c698c55fa",
+    "mtime": 1796740914.3524933,
+    "seen": 1796746839.715855,
+    "ast_hash": "4962ad4553ad6dd2c3237d20823e8d03",
     "semantic_hash": ""
   },
   "internal/clientcore/attach.go": {
@@ -1257,6 +1257,66 @@
     "mtime": 1796600330.6370475,
     "seen": 1796602161.4857435,
     "ast_hash": "1679139abc1a0c03eac03843e1afdef9",
+    "semantic_hash": ""
+  },
+  "podman/client.go": {
+    "mtime": 1796741024.3433094,
+    "seen": 1796746839.7157605,
+    "ast_hash": "6ad44e292a61c59b1de5d2bc67076513",
+    "semantic_hash": ""
+  },
+  "podman/client_test.go": {
+    "mtime": 1796741204.776333,
+    "seen": 1796746839.7157621,
+    "ast_hash": "8fa09a32bb9b33096483b67a79d9c17c",
+    "semantic_hash": ""
+  },
+  "podman/idmap.go": {
+    "mtime": 1796741024.3513095,
+    "seen": 1796746839.7157638,
+    "ast_hash": "039e08c0f26b30df37fae6adef7cf562",
+    "semantic_hash": ""
+  },
+  "podman/idmap_test.go": {
+    "mtime": 1796741298.585712,
+    "seen": 1796746839.715765,
+    "ast_hash": "114f6788961949359e40eea874f4fad0",
+    "semantic_hash": ""
+  },
+  "podman/labels.go": {
+    "mtime": 1796741976.898448,
+    "seen": 1796746839.7157664,
+    "ast_hash": "3d3e61eb3b4db60c919c170e1b883012",
+    "semantic_hash": ""
+  },
+  "podman/labels_test.go": {
+    "mtime": 1796741976.8986928,
+    "seen": 1796746839.7157679,
+    "ast_hash": "a3b73c3f10423c2b9451b4101ea78d37",
+    "semantic_hash": ""
+  },
+  "podman/secret.go": {
+    "mtime": 1796741976.8981254,
+    "seen": 1796746839.7157729,
+    "ast_hash": "a900edfc075d2243a3ba297c96f86204",
+    "semantic_hash": ""
+  },
+  "podman/secret_test.go": {
+    "mtime": 1796741222.2192574,
+    "seen": 1796746839.7157745,
+    "ast_hash": "801c7c117aae35bc7dba8ed01e4c4723",
+    "semantic_hash": ""
+  },
+  "podman/unshare_test.go": {
+    "mtime": 1796741298.5862505,
+    "seen": 1796746839.7157757,
+    "ast_hash": "1a9e6f6bd6016be8c18a0eca3c5b97e6",
+    "semantic_hash": ""
+  },
+  "podman/version.go": {
+    "mtime": 1796741024.3453095,
+    "seen": 1796746839.715777,
+    "ast_hash": "ca80f36fa067d460b74aa91472d91495",
     "semantic_hash": ""
   }
 }

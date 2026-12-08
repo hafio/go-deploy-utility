@@ -47,6 +47,45 @@ func TestValidDataKey(t *testing.T) {
 	}
 }
 
+// TestCheckSecretName: the store name is the rule a Secret's Name passes, per sink, an
+// unset sink is refused, and the name is never echoed.
+func TestCheckSecretName(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		sink Sink
+		in   string
+		ok   bool
+	}{
+		{"plain", SinkQuadlet, "mq-conn-1-password", true},
+		{"dot, underscore and dash", SinkQuadlet, "a.b_c-d", true},
+		{"253 characters", SinkQuadlet, strings.Repeat("a", 253), true},
+		{"254 characters", SinkQuadlet, strings.Repeat("a", 254), false},
+		{"empty", SinkQuadlet, "", false},
+		{"starts with a dash", SinkQuadlet, "-a", false},
+		{"starts with a dot", SinkQuadlet, ".a", false},
+		{"space", SinkQuadlet, "a b", false},
+		{"slash", SinkQuadlet, "a/b", false},
+		{"control character", SinkQuadlet, "a\x07b", false},
+		{"non-ASCII", SinkQuadlet, "caf\u00e9", false},
+		{"underscore on compose", SinkCompose, "a_b", true},
+		{"underscore on kubernetes", SinkKubernetes, "a_b", false},
+		{"upper case on kubernetes", SinkKubernetes, "Abc", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := CheckSecretName(tt.sink, tt.in)
+			if tt.ok != (f == nil) {
+				t.Fatalf("CheckSecretName(%v, %q) = %v, want ok %v", tt.sink, tt.in, f, tt.ok)
+			}
+			if f != nil && (f.Field != "secret name" || f.Value != "" || tt.in != "" && strings.Contains(f.Error(), tt.in)) {
+				t.Errorf("error %q must name the field and not echo the value", f)
+			}
+		})
+	}
+	if f := CheckSecretName(Sink(0), "a"); f == nil || f.Field != "secret name" {
+		t.Errorf("an unset sink: got %v, want a refusal naming the field", f)
+	}
+}
+
 // TestMountCheck: the source per sink, a clean absolute target with no ':', the
 // relabel option, and Kubernetes refusing every mount.
 func TestMountCheck(t *testing.T) {

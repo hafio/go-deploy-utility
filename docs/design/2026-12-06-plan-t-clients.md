@@ -927,6 +927,95 @@ Least privilege: rootless by default (the tool passes the rule); no `sudo`; a fa
 degrades to the remove-first path; `SecretMatches` never reads a value it was not asked to
 compare; the secret value is never a label.
 
+### T4 settled at its go-ahead (2026-12-07)
+
+Approved by the owner 2026-12-08 as written.
+
+Checked against the shipped code (`podman/podman.go`, `containerart/workload` labels and names,
+`internal/clientcore` after T3, `rootless.CheckIDMap`) and the tools' call sites (A
+`internal/runner/runner.go` `PodmanVersion`, `PodmanSecretCreate`, `PodmanSecretRemove`,
+`PodmanSecretMatches`, `PodmanIDMap`; B `internal/container/manager.go` `storedMatches`,
+`writePodmanSecrets`, `secretReplace`, the `unshare` calls, `rootless.go` id mappings). Where
+these points differ from the T4 text above, they win.
+
+1. Labels: `CheckLabelKey` cannot be the check, because every identity key starts with a
+   prefix it reserves for M (`app.kubernetes.io/managed-by`, `services.solace.com/`,
+   `deploy.solace.com/`), so it would refuse all five. `CreateSecret` runs
+   `id.Check(workload.SinkQuadlet)` instead (open 12: Tool and Instance required, every value
+   held to the label-value grammar), then writes `id.Labels()` in that order as
+   `--label key=value`, three to five of them. A refused identity runs nothing. Both tools
+   document podman 4.5 as their floor; that `secret create --label` exists there is not verified
+   on a host (smoke row 1 adds a 4.5 host).
+2. Secret names: `podman` does not import `containercli` (the imports table), so the engine
+   grammar comes from `workload`, which gains `CheckSecretName(sink Sink, name string)
+   *FieldError`, the exported form of the rule quadlet `Secret=` lines already pass
+   (`checkObjectName`: at most 253 letters, digits, '.', '_' and '-', starting with a letter or
+   digit). Every name `CreateSecret`, `RemoveSecrets`, `SecretMatches` and `SecretIDs` take is
+   held to it for `SinkQuadlet`, so the client creates only names a unit can mount; a refusal is
+   `ErrNotStarted`, runs nothing and does not show the name. Deriving the store name (container
+   name plus suffix) is not in T4: M has no helper for it yet, and the tools pass the names they
+   derive today.
+3. The version cache: `clientcore.State` hands out a `sync.Once` but has nowhere to keep the
+   answer, so the `Client` holds a pointer to its own small cache (the once and the replace
+   bool), made in `New` and shared by `With`; `clientcore` is unchanged. The read is `Answer` on
+   `version --format {{.Client.Version}}` (op `podman version`), passed to `SupportsReplace`. Any
+   error (`Echo`'s `ErrUnanswered`, a failure, a program that never started, a cancel) counts as
+   below 4.7, stays cached for the client's life and is not reported, as both tools degrade
+   today. Under `Echo` the preview shows the version line, then `secret rm` and `secret create`
+   (B's preview today shows no version line).
+4. `CreateSecret` (op `podman secret create`, the rm step `podman secret rm`): class ACT; `Stdin`
+   is a non-nil copy of the value, also for a nil or empty value. A failed rm runs no create and
+   the error names the rm step; a failed create after the rm keeps the kind, code and stderr and
+   says the secret stays gone until the next deploy. The `Result` is the last command run.
+5. `SecretMatches` (op `podman secret inspect`): class SEC, version read first. Below 4.7 it runs
+   nothing and returns false, the not-run `Result` (`Stdin` and `ExitCode` -1) and nil. Every
+   outcome of a run (absent, failed, never started, cancelled) is false with the `Result` and nil;
+   only a bad name is an error. The compare is on bytes (the stored value plus one newline), with
+   no string copy of the stored value, and the returned slice is cleared afterwards. stderr goes
+   to the writer, as B has it; A drops it, and a tool that wants that passes `With(stdout, nil)`.
+   A's `TestPodmanSecretMatches` (internal/runner/runner_test.go:2520) is lifted under its name:
+   equal despite a stderr warning, the argv, different, no trailing newline, an extra newline, a
+   failed probe, nothing printed, an empty name runs nothing.
+6. `RemoveSecrets` with no names returns nil and the not-run `Result`, not a zero `Result`, whose
+   `ExitCode` 0 would say a command ran.
+7. `SecretLabels` and `SecretIDs` decide from what was printed, held against the names listed
+   or asked, never from stderr alone: the core keeps no stderr when it goes to a terminal. Both
+   `inspect` calls set `AnyExit`, so the rows printed before a non-zero exit are read. The
+   templates separate fields with a space (no name can hold one), so no tab or newline goes on
+   argv.
+   - `SecretLabels`: `secret ls --format {{.Name}}`. No secrets is an empty map, the ls
+     `Result` and nil, and no inspect runs. Each listed name is held to `CheckSecretName` before
+     it goes back on argv; one that fails is left out and makes the answer `ErrPartial`. Then
+     `secret inspect --format {{.Spec.Name}} {{json .Spec.Labels}} <names...>` (the template one
+     argument), decoded per line at the first space; `null` is empty `Labels`. Fewer rows than
+     names (one vanished between the two commands) is `ErrPartial` with the rows read; no row at
+     all from a failed inspect is a plain failure keeping the code and stderr.
+   - `SecretIDs`: one `secret inspect --format {{.Spec.Name}} {{.ID}} <names...>`. Every name
+     found is the map and nil. Some missing is `ErrPartial` with the ones found, the message
+     naming the missing. None found with a non-zero exit is `ErrNotFound` when the kept stderr
+     carries podman's "no such secret" (a `Rule`), otherwise a plain failure. A caller counts any
+     error as changed (gdu 10).
+8. `IDMap` (op `podman info`): one call, `info --format <UIDMap range>|<GIDMap range>`, the
+   two templates of the shipped builder joined by `|` (the map text is digits, ':' and spaces),
+   so no newline goes on argv. The answer is split at the one `|` after dropping the final
+   newline; `IDMaps` keeps each half as printed, trailing space included, and empty halves are an
+   answer (rootful). A failed read is `ErrUnanswered` keeping the code, stderr and cause (both
+   tools stop with "cannot read the range"), a program that never started stays
+   `ErrNotStarted`, and a cancel passes through, as T3's reads do; output without exactly one `|`
+   is `ErrUnanswered`. Smoke row 4 also checks the joined template on podman.
+9. `Unshare` (op `podman unshare`), `Run` and `Output`: arguments through `CheckArgs`, class ACT
+   (`Output` ANS). The ops of `Run` and `Output` are `podman (Run)` and `podman (Output)`, not
+   `podman run`, which would name podman's own subcommand.
+10. `Owned(l, id)`: `l["services.solace.com/product"] == id.Tool` and
+    `l["deploy.solace.com/instance"] == id.Instance`; an identity with an empty Tool or Instance,
+    and nil `Labels`, own nothing.
+11. Each shipped builder and parser gains a "Replaced by `Client.X`" line (settled point 1);
+    the package doc says the client runs `podman` by its fixed name and the builders stay until
+    the last adoption step. The lifted A names in the test list all exist at the lines given.
+    Smoke rows add: a 4.5 host for `--label` and `rm --ignore` (row 1); whether `secret ls
+    --format {{.Name}}` prints a header, and what `secret inspect` prints before failing on a
+    missing name (row 3). Coverage floor 99.9%, the T3 total.
+
 ## T5 to T9 (less detail, see "Order of parts")
 
 ### T5: `rootless.Host` and the pure refusals (ruling 7, catalogue 5)

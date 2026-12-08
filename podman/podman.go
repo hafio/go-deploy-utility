@@ -2,6 +2,14 @@
 // same way: the client version, secrets on stdin, the user's id mappings, and where
 // a quadlet unit is written.
 //
+// Client is the way to run these commands: one method per operation, run through the
+// runner.Runner of a runner.Setup, which reads podman's version once, picks replace or
+// remove-then-create for a secret, and reads the answers for the caller. It runs `podman`
+// by its fixed name, resolved on PATH, and decides nothing about a command a tool
+// supplies. The builders and parsers below stay exported and unchanged until the last
+// adoption step, when they go private; each says which method replaces it, except
+// QuadletDir and SystemQuadletDir, which stay.
+//
 // Every builder takes base, the engine argv the tool has already built and checked
 // with execguard (["podman"], or the operator's configured command), and copies it,
 // so appending never writes into the caller's slice. Nothing here executes: a tool
@@ -24,6 +32,8 @@ const SystemQuadletDir = "/etc/containers/systemd"
 
 // Version asks for the client version, such as 5.8.2. Read stdout alone
 // (runner.Output or runner.Split): podman can print warnings on stderr first.
+// Replaced by Client.CreateSecret and Client.SecretMatches, which read it once for
+// themselves; a tool has no other use for it.
 func Version(base []string) runner.Cmd {
 	return build.Cmd(base, "version", "--format", "{{.Client.Version}}")
 }
@@ -31,7 +41,8 @@ func Version(base []string) runner.Cmd {
 // SupportsReplace reports whether version, as Version prints it, is podman 4.7 or
 // newer, where `secret create --replace` exists. Surrounding space and a leading v
 // are ignored. A version that does not parse is not, so the caller keeps to
-// removing the secret and then creating it.
+// removing the secret and then creating it. Replaced by Client.CreateSecret and
+// Client.SecretMatches, which ask it of the version they read.
 func SupportsReplace(version string) bool {
 	num := func(s string) (int, bool) {
 		end := 0
@@ -60,6 +71,9 @@ func SupportsReplace(version string) bool {
 // the host's version. Otherwise run RemoveSecrets for the name first, then this
 // with replace false. Each step's error is the caller's to word.
 //
+// Replaced by Client.CreateSecret, which picks the path itself and labels the secret
+// from a workload.Identity.
+//
 // name is not checked here: both tools derive it from names validated at load, and
 // podman refuses one it cannot store.
 func CreateSecret(base []string, name string, value []byte, replace bool, labels ...string) runner.Cmd {
@@ -86,6 +100,8 @@ func CreateSecret(base []string, name string, value []byte, replace bool, labels
 // runner.Split, compare it with SecretMatches, and never print it. Nothing about the
 // value is written as a label, since a label goes on `secret create`'s argv, which
 // any local user can read. An empty name is refused.
+//
+// Replaced by Client.SecretMatches, which reads and compares in one call.
 func SecretData(base []string, name string) (runner.Cmd, error) {
 	if name == "" {
 		return runner.Cmd{}, errors.New("podman: reading a secret's value needs the secret's name")
@@ -97,13 +113,17 @@ func SecretData(base []string, name string) (runner.Cmd, error) {
 // prints the template's output followed by one newline. Anything else reads as a
 // change, which costs at most a rewrite, never a stale secret kept: a value "abc"
 // is not matched by a stored "abc\n", nor the other way round.
+//
+// Replaced by Client.SecretMatches, which compares bytes and never holds the stored value
+// as a string.
 func SecretMatches(out string, value []byte) bool {
 	return out == string(value)+"\n"
 }
 
 // RemoveSecrets removes every named secret in one call, `secret rm --ignore
 // <names...>`, so a name that is already gone is not an error. With no names there
-// is nothing to run, and ok is false.
+// is nothing to run, and ok is false. Replaced by Client.RemoveSecrets, whose no-names
+// answer is a not-run Result instead of ok.
 func RemoveSecrets(base []string, names ...string) (c runner.Cmd, ok bool) {
 	if len(names) == 0 {
 		return runner.Cmd{}, false
@@ -115,7 +135,8 @@ func RemoveSecrets(base []string, names ...string) (c runner.Cmd, ok bool) {
 // set, as space-separated containerID:size pairs ("0:1 1:65536 "). This is what
 // podman will actually map, whichever backend granted the ranges (the files, or an
 // NSS source such as SSSD), and rootless.CheckIDMap reads it. Rootful podman
-// reports no mappings, so ask only when deploying rootless.
+// reports no mappings, so ask only when deploying rootless. Replaced by Client.IDMap,
+// which reads both maps in one call.
 func IDMap(base []string, gid bool) runner.Cmd {
 	field := "UIDMap"
 	if gid {

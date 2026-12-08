@@ -264,6 +264,27 @@ over `runner.Exec` from a scratch program until the first tool adopts it.
       what `show -p LoadState -p NRestarts` prints (the client reads it as unanswered unless
       `LoadState` is `loaded`).
 
+## T4: `podman.Client` (not yet run)
+
+Run on a Linux host with rootless podman, on a 4.7 or later and a pre-4.7 host (and a 4.5 host for row
+1); each row drives the `Client` over `runner.Exec` from a scratch program until the first tool adopts it.
+
+- [ ] 4.7 and a pre-4.7 host: `CreateSecret` twice leaves one secret with the identity's labels, and
+      `secret ls` shows UPDATED. On a 4.5 host, record that `secret create --label` and `secret rm
+      --ignore` exist (both tools document 4.5 as their floor; not verified on a host).
+- [ ] `SecretMatches` after `CreateSecret` is true; after changing the value false; on 4.6 false with
+      no `--showsecret` run (no error on stderr).
+- [ ] `SecretLabels`, `SecretIDs` and `Owned` against a secret created by hand with no labels. Record
+      whether `secret ls --format {{.Name}}` prints a header line, and what `secret inspect --format
+      "{{.Spec.Name}} {{.ID}}"` prints before it fails on a missing name (the client reads the rows
+      printed and keeps `ErrNotFound` for podman's "no such secret").
+- [ ] `IDMap` one-call template (`{{range .Host.IDMappings.UIDMap}}...|{{range ...GIDMap}}...`) on
+      podman, rootless and rootful; the output matches `podman info` by hand, and rootful gives empty
+      halves.
+- [ ] `Unshare` `test -w` on a bind source owned by a mapped uid.
+- [ ] A remote podman machine (macOS or Windows): `CreateSecret` works, the quadlet path does not
+      apply.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

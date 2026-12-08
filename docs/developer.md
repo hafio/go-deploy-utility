@@ -88,6 +88,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | T1 | `charset`, `internal/clientcore`, `runner`, `runner/runnertest`, `execguard`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T1, with its go-ahead note. `charset`: the character rules and `CheckValue`, `execguard` re-exporting them. `execguard.CheckHostPath`. `runner`: `Setup`, `Result`, `Error` with eight kinds, `DisplayQuote`, `Printable`, `PrintableLines`. `runnertest`: `Fake.Setup`, `AssertResult`, and a `Reply.Code` read by `Run`. `confirm.NoPromptName`. `internal/clientcore`: the executor core every client will share (five stream classes, the bounded stderr tail, the secret buffer that is wiped, `Classify`, per-client `State`). No client yet and no exported name removed or changed; every shipped builder keeps working until the last adoption step |
 | T2 | `internal/terminal`, `internal/clientcore`, `runner`, `confirm`, `watch` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T2, with its go-ahead note. `internal/terminal`: `IsCharDevice` (moved from `confirm`), `IsTerminal` (the core's stderr test: the `TCGETS` ioctl on Linux, `GetConsoleMode` on Windows, a character device that is not the null device elsewhere), `EnableVT` returning `(on, restore)` and `CatchInterrupt`, lifted from A's `ignoreInterruptWhileAttached` and `enableVirtualTerminal`. `runner`: `AttachOptions`, `LogOptions` and the `Target` interface, types only. `internal/clientcore`: `Core.Attach`, the interactive session (a session that ran is a success whose code the tool returns; only one that never ran is `ErrNotStarted`), and the stderr tail is now kept under any `2>` redirect, null device included. `confirm.IsCharDevice` and `watch.CanRedraw` delegate to `terminal`; `watch`'s two `enableVT` files become one in `watch.go`. No exported name removed or changed |
 | T3 | `systemd`, `internal/clientcore` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T3, with its go-ahead note. `systemd.Client` (`New`, `With`, `DaemonReload`, `Start`, `Stop`, `Restart`, `State`, `LoadState`, `NRestarts`, `Show`, `Linger`, `EnableLinger`, `Run`, `Output`), `UnitState` with `Active` and `Stopped` ("unknown" is stopped), `ShowOptions`, `RunOptions`, `ValidUnit` and `ValidProperty`. `internal/clientcore`: `Cmd.AnyExit`, read by `Answer` for a command whose stdout is its answer whatever the exit code. Every shipped builder and parser keeps working and now says which method replaces it |
+| T4 | `podman`, `containerart/workload` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T4, with its go-ahead note. `podman.Client` (`New`, `With`, `CreateSecret`, `RemoveSecrets`, `SecretMatches`, `SecretLabels`, `SecretIDs`, `IDMap`, `Unshare`, `Run`, `Output`), `Config`, `RunOptions`, `IDMaps`, `Labels` and `Owned`. The podman version is read once per client, behind a pointer `With` shares, and an unreadable one counts as below 4.7. `workload.CheckSecretName`: the store-name rule a `Secret`'s `Name` passes, exported for the client. Every shipped builder and parser keeps working and now says which method replaces it, except `QuadletDir` and `SystemQuadletDir`, which stay |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -467,16 +468,34 @@ Notes on the available packages:
   probe is a `runner.Cmd` or a seam parameter (`getenv`, `home`, `isDir`), so a
   tool runs it through its own runner, a fake sees it and a preview skips it.
   Each tool keeps its own reads (the subid files, the account name), its
-  memoising and its reports. `systemd` also has a `Client` (T3), the way to run
-  these commands; its builders and parsers stay exported until the last adoption
-  step, and each doc line says which method replaces it.
+  memoising and its reports. `systemd` also has a `Client` (T3) and `podman` a
+  `Client` (T4), the way to run these commands; their builders and parsers stay
+  exported until the last adoption step, and each doc line says which method
+  replaces it (`podman.QuadletDir` and `SystemQuadletDir` stay for good).
 - A podman builder takes `base`, the engine argv the tool built and checked with
   execguard, and copies it.
-- Secrets: `CreateSecret` writes
-  `secret create [--replace] [--label l]... <name> -` with the value on stdin
-  only, as a non-nil copy. When `SupportsReplace` holds for `Version`'s answer,
-  one create with replace set does it; otherwise `RemoveSecrets` for the name
-  runs first. Each step's error is the tool's to word.
+- Secrets: `podman.Client.CreateSecret` writes
+  `secret create [--replace] --label k=v... <name> -` with the value on stdin
+  only, as a non-nil copy that is never in a `Result`, an error or a label, and
+  the labels are the identity's (`Identity.Labels`, after
+  `Identity.Check(SinkQuadlet)`). The client picks replace or remove-then-create:
+  it reads `version` once per client (shared by `With` copies, behind a pointer
+  and a `sync.Once`; any error counts as below 4.7 and is cached, not reported),
+  and at 4.7 or later one create with `--replace` does it; otherwise
+  `secret rm --ignore <name>` runs first, a failed remove runs no create, and a
+  failed create after it keeps its kind, code and stderr and says the secret stays
+  gone until the next deploy. Every secret name any method takes is held to
+  `workload.CheckSecretName` (the rule a quadlet `Secret=` line passes) before
+  anything runs; a refusal is `ErrNotStarted` and never shows the name.
+  `SecretMatches` (class SEC) reads the stored value with `--showsecret` at 4.7 or
+  later, compares bytes and clears them; every outcome of a run is false with a
+  nil error, and below 4.7 it runs nothing. `RemoveSecrets` with no names runs
+  nothing and returns the not-run `Result`. `SecretLabels` and `SecretIDs` decide
+  from the rows printed (the inspect calls set `AnyExit`), with space-separated
+  templates so no tab or newline goes on argv: some rows missing is `ErrPartial`,
+  none found with "no such secret" is `ErrNotFound`. `Owned` compares the product
+  and instance labels. `IDMap` reads both maps in one `info` call, the two
+  templates joined by one `|`; empty halves (rootful) are an answer.
 - `systemd.IsActive` exits non-zero for every state but an active one, so
   `Client.State` reads stdout alone (the core's `AnyExit`) and ignores the exit
   code: a printed word is the `UnitState` with a nil error, and `Result.ExitCode`
