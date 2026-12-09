@@ -89,6 +89,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | T2 | `internal/terminal`, `internal/clientcore`, `runner`, `confirm`, `watch` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T2, with its go-ahead note. `internal/terminal`: `IsCharDevice` (moved from `confirm`), `IsTerminal` (the core's stderr test: the `TCGETS` ioctl on Linux, `GetConsoleMode` on Windows, a character device that is not the null device elsewhere), `EnableVT` returning `(on, restore)` and `CatchInterrupt`, lifted from A's `ignoreInterruptWhileAttached` and `enableVirtualTerminal`. `runner`: `AttachOptions`, `LogOptions` and the `Target` interface, types only. `internal/clientcore`: `Core.Attach`, the interactive session (a session that ran is a success whose code the tool returns; only one that never ran is `ErrNotStarted`), and the stderr tail is now kept under any `2>` redirect, null device included. `confirm.IsCharDevice` and `watch.CanRedraw` delegate to `terminal`; `watch`'s two `enableVT` files become one in `watch.go`. No exported name removed or changed |
 | T3 | `systemd`, `internal/clientcore` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T3, with its go-ahead note. `systemd.Client` (`New`, `With`, `DaemonReload`, `Start`, `Stop`, `Restart`, `State`, `LoadState`, `NRestarts`, `Show`, `Linger`, `EnableLinger`, `Run`, `Output`), `UnitState` with `Active` and `Stopped` ("unknown" is stopped), `ShowOptions`, `RunOptions`, `ValidUnit` and `ValidProperty`. `internal/clientcore`: `Cmd.AnyExit`, read by `Answer` for a command whose stdout is its answer whatever the exit code. Every shipped builder and parser keeps working and now says which method replaces it |
 | T4 | `podman`, `containerart/workload` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T4, with its go-ahead note. `podman.Client` (`New`, `With`, `CreateSecret`, `RemoveSecrets`, `SecretMatches`, `SecretLabels`, `SecretIDs`, `IDMap`, `Unshare`, `Run`, `Output`), `Config`, `RunOptions`, `IDMaps`, `Labels` and `Owned`. The podman version is read once per client, behind a pointer `With` shares, and an unreadable one counts as below 4.7. `workload.CheckSecretName`: the store-name rule a `Secret`'s `Name` passes, exported for the client. Every shipped builder and parser keeps working and now says which method replaces it, except `QuadletDir` and `SystemQuadletDir`, which stay |
+| T5 | `rootless` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T5, with its go-ahead note. `rootless.Host` (`ReadFile`, `Stat`, `Getenv`, `LookupID`, `Linux`), `OSHost`, and its reads `SubIDs`, `RuntimeDir`, `UserSession`, `HardLimit` (`ErrNoLimits`), `AccountName` and `Login`; the pure `CheckIDMaps` (`*IDMapError`), `SubIDRefusal` and `LingerFix`. No child process is started for a read. A name printed into a line an administrator pastes is held to a login-name grammar; a name from `$LOGNAME` or `$USER` is printed with a request to check it, and with no name the usermod line carries a placeholder, since usermod takes a login name and not a uid (owner 2026-12-09). The shipped `UserSession`, `CheckIDMap`, `NextFreeRange`, `SubIDFix`, `ProcLimits` and `HardLimit` keep working and say what replaces them |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -464,14 +465,17 @@ Notes on the available packages:
   ownership. The module stamps the lib annotation itself
   (`internal/libver`), so a tool sets only `Identity` and its own annotations.
 - `podman`, `systemd` and `rootless` build commands, read answers and check
-  facts; they never execute, read a file or read the environment. Every host
-  probe is a `runner.Cmd` or a seam parameter (`getenv`, `home`, `isDir`), so a
+  facts; they never execute. `podman` and `systemd` read nothing themselves:
+  every probe is a `runner.Cmd` or a seam parameter (`getenv`, `home`), so a
   tool runs it through its own runner, a fake sees it and a preview skips it.
-  Each tool keeps its own reads (the subid files, the account name), its
-  memoising and its reports. `systemd` also has a `Client` (T3) and `podman` a
-  `Client` (T4), the way to run these commands; their builders and parsers stay
-  exported until the last adoption step, and each doc line says which method
-  replaces it (`podman.QuadletDir` and `SystemQuadletDir` stay for good).
+  `rootless` reads through the injected `rootless.Host` (the two subid files,
+  `/proc/self/limits`, the runtime directory, the account lookup and the
+  environment), starts no child process, and `OSHost` is the real one; a tool
+  keeps its memoising and its reports. `systemd` also has a `Client` (T3) and
+  `podman` a `Client` (T4), the way to run these commands; their builders and
+  parsers stay exported until the last adoption step, and each doc line says
+  which method replaces it (`podman.QuadletDir` and `SystemQuadletDir` stay for
+  good).
 - A podman builder takes `base`, the engine argv the tool built and checked with
   execguard, and copies it.
 - Secrets: `podman.Client.CreateSecret` writes
@@ -524,15 +528,24 @@ Notes on the available packages:
   podman is deployed only when asked for, by root. A tool passes its rootful
   setting (false when unset) and the setting's key, which the refusals name; no
   shared package hard-codes a tool's config key.
-- `rootless.UserSession` derives `XDG_RUNTIME_DIR` and the D-Bus address only
-  when unset, after the runtime directory is proven to exist; `Env` is the
-  derived entries alone, for `os.Setenv` or `Cmd.Env`.
+- `rootless.Host.UserSession` derives `XDG_RUNTIME_DIR` and the D-Bus address
+  only when unset, after the runtime directory is proven to exist, and repairs
+  nothing off Linux (`Host.Linux`) or without a euid; `Env` is the derived
+  entries alone, for `os.Setenv` or `Cmd.Env`. It replaces the function
+  `rootless.UserSession`, which stays until adoption. `Host.RuntimeDir`,
+  `Host.SubIDs` and `Host.HardLimit` (`ErrNoLimits` for a host with no /proc)
+  are the other reads.
 - Subordinate ids are checked against podman's own mapping (`podman.IDMap`,
-  `rootless.CheckIDMap`), for rootless deploys only, and a run-as id outside it
-  is refused (decided 2026-11-04). The refusal reads: the diagnosis, a period, a
-  newline, `rootless.SubIDFix` with a block from `NextFreeRange`, then the
-  tool's own alternatives. `CheckCore` and `CheckLinger` are generic too; a tool
-  appends its drop-in file or config key to the error.
+  `rootless.CheckIDMaps`, which returns a `*IDMapError`), for rootless deploys
+  only, and a run-as id outside it is refused (decided 2026-11-04). The
+  refusal, `rootless.SubIDRefusal`, reads: the cause, a period, a newline, then
+  the fix, a block computed from `Host.SubIDs` and sized for both ids, for the
+  account `Host.Login` found (a name outside its grammar is never printed; a
+  number does not work in a usermod line), then the tool's own alternatives.
+  `LingerFix` is the matching line for `CheckLinger`. The old `CheckIDMap`,
+  `SubIDFix`, `NextFreeRange`, `ProcLimits` and `HardLimit` are replaced by
+  these and stay until adoption. `CheckCore` and `CheckLinger` are generic
+  too; a tool appends its drop-in file or config key to the error.
 - `containercli` builds engine commands from `base`, the guarded engine argv,
   and compose commands from `compose`, the guarded compose argv; how a tool
   derives either stays tool config. Compose takes its file on stdin only

@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-95 test files, 733 test functions. Two are not tests, and both are os/exec
+97 test files, 762 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -53,7 +53,7 @@ helper-process shims that the tests re-execute as a child:
 | containerart/writer | 6 | 32 |
 | podman | 6 | 59 |
 | systemd | 6 | 41 |
-| rootless | 1 | 15 |
+| rootless | 3 | 44 |
 | containercli | 1 | 18 |
 | containercli/inspect | 1 | 9 |
 | watch | 2 | 16 |
@@ -65,7 +65,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **95** | **731** |
+| **Total** | **97** | **760** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -1056,6 +1056,45 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 | `TestNextFreeRange` | Past every allocation in any order, junk skipped, widened for a large need | new; cases from B `TestSuggestSubIDRangeAvoidsExistingAllocations` |
 | `TestSubIDFix` | The usermod line for the next free block, named literally, and the caveat only when not computed | new; from B `TestIDMappingErrProposesTheNextFreeBlock` and `TestSuggestSubIDRangeSaysWhenItIsGuessing` |
 
+### rootless, host_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestHostSubIDsUnreadableSetsReadableFalse` | Both files read; one unreadable keeps the other's text and `Readable` false; a missing file is unreadable; both missing | new |
+| `TestHostRuntimeDirMissingIsNotAnError` | A missing runtime directory is false with a nil error, and only `/run/user/<euid>` is statted | new |
+| `TestHostRuntimeDirKeepsAnInheritedValueAndRefusesAFile` | An inherited `XDG_RUNTIME_DIR` is kept as it is; a directory exists and a file does not | new |
+| `TestHostRuntimeDirStatErrorReturned` | Any other `Stat` error is returned, wrapped, naming the directory | new |
+| `TestHostUserSessionOffLinuxReadsNothing` | `Linux` false: an empty Session, no error, and not the environment, a stat, a read or a lookup | new |
+| `TestUserSessionNoNeedToRepairOnNegativeEuid` | A negative euid on Linux: an empty Session and nothing read | new |
+| `TestHostUserSessionMatchesTheOldFunction` | On Linux the Session and the error words equal the package's `UserSession` for derived, inherited, missing, not-a-directory and stat-error cases, with one stat of the runtime directory | new |
+| `TestAccountNameFallsBackToNumber` | The database name when inside the grammar; the uid in decimal on a lookup error, an empty name, a name outside the grammar or a command substitution | new; from B `internal/container/rootless_test.go` `TestHostUserNameFallsBackToTheUID`, which says usermod takes a number and is corrected here |
+| `TestHostLogin` | The database first, then `$LOGNAME`, then `$USER`, a LOGNAME outside the grammar skipped, nothing known, and a database name outside the grammar falling through to the environment | new |
+| `TestHostHardLimitReadsProcSelfLimits` | The hard column of `/proc/self/limits`, read through `ReadFile` once per call and nothing else | new |
+| `TestHostHardLimitWithoutProcIsErrNoLimits` | A missing file, a failed read and an empty read are `ErrNoLimits` with the cause reachable; a missing line is a plain error that is not `ErrNoLimits` | new |
+| `TestOSHostFieldsAreSet` | `OSHost` fills every field, and `Linux` matches `runtime.GOOS`; none is called | new |
+| `TestLookupNameReturnsTheUsernameAndPassesTheErrorOn` | The lookup helper asks `user.LookupId` for the uid in decimal, returns the username, and passes an error on | new |
+| `TestLoginGrammar` | The grammar as a table: accepted names up to 256 bytes; empty, all digits, a leading `-`, `.` or `@`, a space, `;`, a command substitution, a backtick, a newline, `DOMAIN\user`, a non-ASCII letter and 257 bytes refused | new |
+| `TestHostNeverTouchesTheMachine` | Every method reads only the two sub-id files, `/proc/self/limits`, the runtime directory and the uid asked for, through the injected Host | new |
+
+### rootless, refusal_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestCheckIDMappingRefusesAnUnmappedRunUser` | A run-as uid past the map is a `subuid` `IDMapError` with the trimmed ranges, and the refusal names the id, the command and the migrate step | lifted from B `internal/container/rootless_test.go` `TestCheckIDMappingRefusesAnUnmappedRunUser` |
+| `TestCheckIDMappingPassesGidZeroWithAnEmptyGIDMap` | Container gid 0 needs no subgid allocation | lifted from B `internal/container/rootless_test.go` `TestCheckIDMappingPassesGidZeroWithAnEmptyGIDMap` |
+| `TestCheckIDMappingRefusesWhenNothingIsAllocated` | An empty map is refused as no allocation, with the usermod and migrate lines | lifted from B `internal/container/rootless_test.go` `TestCheckIDMappingRefusesWhenNothingIsAllocated` |
+| `TestSuggestSubIDRangeAvoidsExistingAllocations` | The range starts past every allocation in any order, skips junk, and widens for a large id | lifted from B `internal/container/rootless_test.go` `TestSuggestSubIDRangeAvoidsExistingAllocations`, through `SubIDRefusal` |
+| `TestSuggestSubIDRangeSaysWhenItIsGuessing` | Files not read: the floor range with the overlap note | lifted from B `internal/container/rootless_test.go` `TestSuggestSubIDRangeSaysWhenItIsGuessing` |
+| `TestIDMappingErrProposesTheNextFreeBlock` | The next free block for the named account, and no note when computed | lifted from B `internal/container/rootless_test.go` `TestIDMappingErrProposesTheNextFreeBlock` |
+| `TestCheckLingerRefusesWhenDisabled` | The linger refusal names the consequence and the command and no broker, and `LingerFix` names the account | lifted from B `internal/container/rootless_test.go` `TestCheckLingerRefusesWhenDisabled` |
+| `TestIDMappingCommandsNameTheAccountLiterally` | The usermod line names the account literally, and a command substitution as a name is never printed | lifted from B `internal/container/rootless_test.go` `TestIDMappingCommandsNameTheAccountLiterally` |
+| `TestSubIDRefusalRangeSizedFromLargerOfUIDAndGID` | The block holds max(65536, the larger of uid and gid, plus 1) ids | new |
+| `TestCheckIDMapErrorType` | The uid is checked before the gid, a pass is nil, `errors.As` finds the error through `SubIDRefusal`, the refusal is cause, period, newline, fix, and all four texts of `Error` | new |
+| `TestSubIDRefusalThreeTexts` | The three fixes as whole lines (database name, name from `$LOGNAME` or `$USER` under its check header, placeholder), the first equal to `SubIDFix` | new |
+| `TestSubIDRefusalRejectsALoginOutsideTheRules` | A hand-built `Login` with a bad Name or a From that is not one of the three gets the placeholder, and the rejected text is never printed | new |
+| `TestSubIDRefusalSaysWhenTheFilesWereNotRead` | The overlap note is on the usermod line of all three texts when `Readable` is false, and absent when true | new |
+| `TestLingerFixNamesTheAccount` | A name or a number is printed; text outside the grammar, a command substitution and nothing give the placeholder and are never printed | new |
+
 ### containercli, containercli_test.go
 
 | Test | What it covers | Source |
@@ -1282,7 +1321,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from T3 (2026-12-07; T2 was 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from T5 (2026-12-09; T4 was 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

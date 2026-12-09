@@ -285,6 +285,26 @@ Run on a Linux host with rootless podman, on a 4.7 or later and a pre-4.7 host (
 - [ ] A remote podman machine (macOS or Windows): `CreateSecret` works, the quadlet path does not
       apply.
 
+## T5: `rootless.Host` (not yet run)
+
+Run on a Linux host with rootless podman, as an ordinary user; each row drives `OSHost()` and the
+refusals from a scratch program until the first tool adopts them.
+
+- [ ] An account that is not in /etc/passwd (a directory account, from LDAP or AD):
+      `AccountName` gives the uid, and `LingerFix` prints it, so `sudo loginctl enable-linger
+      <uid>` runs on a real host. `Login` finds the `$LOGNAME` name, and `SubIDRefusal` prints the
+      usermod line under its "after checking that ... is the login name of uid ... (it is the
+      value of $LOGNAME)" header. With `LOGNAME` and `USER` both unset the line ends in `<login
+      name of uid N>` under the "with the login name of uid N in its place" header. Run the
+      usermod line with a directory account's name on a real host, and record whether it is
+      accepted.
+- [ ] `HardLimit("Max core file size")` on a container host (no /proc, or a read-only one): record
+      whether the read fails or returns nothing, and that either is `ErrNoLimits`.
+- [ ] `RuntimeDir` after `su` (no `XDG_RUNTIME_DIR`, no `/run/user/<euid>`): false with a nil
+      error, and `UserSession` refuses with the sudo/su/linger words.
+- [ ] `SubIDs` as an ordinary user: `/etc/subuid` and `/etc/subgid` are read (Readable true), and
+      with one made unreadable the other's text is kept and Readable is false.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

@@ -1044,6 +1044,113 @@ Smoke: a number in the linger fix line on a host whose account is not in /etc/pa
 Least privilege: reads only what the invoking user can read; an unreadable file is a fact
 (`readable=false`), never a failure that blocks.
 
+#### T5 settled at its go-ahead (2026-12-09)
+
+Approved 2026-12-09, with point 8 ruled b. Points 4, 6, 7, 11 and 12 carry what that ruling
+changes.
+
+Checked against the shipped code (`rootless/rootless.go`, `podman.IDMaps` after T4) and the
+tools' call sites (A `cmd/solmq-conn-util/rootless.go` `checkSubIDs`, `subIDRefusal`,
+`runas.go` `currentUserName`, `internal/runner/runner.go` `ResolveQuadletScope`, `statIsDir`,
+`EnsureLinger`; B `internal/container/rootless.go` `ensureUserSession`, `checkIDMapping`,
+`idMappingErr`, `suggestSubIDRange`, `hostUserName`, `ensureLinger`, `limits.go`
+`sessionCoreLimit`). Where these points differ from the T5 text above, they win.
+
+1. Names: `UserSession` and `CheckIDMap` are shipped with other signatures, and the old forms
+   stay until adoption, so the T5 text's names cannot be built beside them. The new forms are the
+   method `Host.UserSession(euid int) (Session, error)` and the function
+   `CheckIDMaps(maps podman.IDMaps, uid, gid int) *IDMapError`. Both names stay for good; the
+   old `UserSession(euid, getenv, isDir)` and `CheckIDMap(out, file, id, key, value)` go at the
+   last adoption step. `Host.HardLimit(name)` is a method, so it stands beside the old
+   `HardLimit(procLimits, name)` function. One private core serves the old and the new form of
+   each, so their words cannot differ.
+2. `Host` gains a fifth field, `Linux bool`, for N39: the session repair applies on Linux with a
+   real uid only, and `OSHost` sets it from `runtime.GOOS`. `Host.UserSession` returns the empty
+   `Session` and nil when `Linux` is false or euid is negative, and reads nothing. A field, not
+   a build tag, so the off-Linux branch is tested on any machine. Every field is required;
+   `OSHost` fills all five and a test host fills what its test reads. There is no nil guard.
+3. `Host.SubIDs() SubIDs`, with `type SubIDs struct { Subuid, Subgid string; Readable bool }`,
+   in place of three results, so the value goes straight into `SubIDRefusal`. It keeps what
+   was read when one file fails and sets `Readable` false, as A does (B drops both files'
+   text today). A missing file counts as unreadable, as in both tools.
+4. `SubIDRefusal(cause error, login Login, uid, gid int, ids SubIDs) error` is pure; uid and gid
+   are the container's run-as ids, and `login` (point 8) is the account on the host. It returns
+   cause, a period, a newline, then the fix, and wraps cause, so `errors.As` still finds the
+   `*IDMapError`. The range starts past every range in both files, at 100000 or above, and
+   holds max(65536, max(uid, gid)+1) ids (N41), so one command fixes both maps. With
+   `Readable` false the line carries the "check this does not overlap" note. The tool appends
+   only its own alternative.
+5. `CheckIDMaps` checks the uid against `maps.UID`, then the gid against `maps.GID`, and returns
+   the first that fails. Id 0 always passes. `IDMapError` has `File` ("subuid" or "subgid"),
+   `ID` and `Ranges` (empty when the user has no allocation), so B words its report row from the
+   fields. Its text names no config key: the tool puts its own key in front. The doc says to
+   compare the result with nil before it is assigned to an `error`.
+6. `Host.AccountName(uid int) string`: `LookupID`, then the uid in decimal when the lookup fails
+   or the name is empty, as A's `currentUserName` does (N40). `LookupID` under `CGO_ENABLED=0`
+   reads `/etc/passwd` only, so a directory (LDAP or AD) account gets the number. A name
+   outside point 8's grammar gets the number too. It serves the linger line and the match
+   against `/etc/subuid` lines; the usermod line takes `Host.Login` (point 8).
+7. `LingerFix(user string) string` is the two lines both tools print: "Ask an administrator to
+   run:" and `sudo loginctl enable-linger <user>`. A number works there: loginctl "takes one or
+   more user names or numeric UIDs" (its man page). A `user` that is neither all digits nor
+   inside point 8's grammar is never printed: the line then ends in `<login name or uid>`.
+8. **Ruled 2026-12-09: b.** The usermod line does not work with a number. usermod looks its
+   LOGIN argument up by name only (`prefix_getpwnam(user_name)`, then "user '%s' does not exist";
+   shadow-utils `src/usermod.c`, read 2026-12-09), so `sudo usermod --add-subuids ... 12345`
+   fails unless a login is named 12345. N40 left this "not checked on a real host". Both tools
+   print the number today when the lookup fails; with N40 a directory account in B gets it
+   every time, and those are the accounts that arrive with no sub-id range. The choices were a
+   (print `<login name of uid N>` in the number's place), b (try `$LOGNAME`, then `$USER`, held
+   to a login-name grammar, then a) and c (keep the number, as N40 decided). Built as:
+   - `type Login struct { UID int; Name, From string }`. UID is the account's uid on the host.
+     Name is its login name, empty when none is known. From is empty when Name is the account
+     database's, and "LOGNAME" or "USER" when Name is that variable's value.
+   - `Host.Login(uid int) Login` always sets UID. Name is the `LookupID` name when the lookup
+     succeeds and the name is inside the grammar; else the value of `$LOGNAME`, then of `$USER`,
+     the first inside the grammar, with From set; else empty.
+   - The grammar, private to `rootless`: 1 to 256 bytes, each an ASCII letter, a digit, `_`,
+     `.`, `-` or `@`; the first a letter, a digit or `_`; not all digits, since usermod reads a
+     number as a name. Nothing a shell reads as syntax passes, and a `DOMAIN\user` name gets
+     the placeholder, not a command that loses its backslash when pasted.
+   - `SubIDRefusal` holds `login` to the same rules itself, since a tool can build one by hand:
+     a Name outside the grammar, or a From that is not one of the three values, is treated as
+     no name known and is never printed.
+   - The text, on one private core with `SubIDFix`. A database name: the lines `SubIDFix`
+     prints today, unchanged. A name from the environment: the same command, under the header
+     "Ask an administrator to run, after checking that <name> is the login name of uid <UID>
+     (it is the value of $<From>):". No name: the command ends in `<login name of uid <UID>>`,
+     under the header "Ask an administrator to run, with the login name of uid <UID> in its
+     place (usermod takes a login name, not a uid):". Pasted unchanged, that line stops in the
+     shell at the `<` and usermod never runs.
+   - A name from the environment is not checked against the account database: the lookup has
+     already failed, which is why the header asks the administrator to check it.
+9. `Host.HardLimit(name string) (int, error)` reads `/proc/self/limits` through `ReadFile`. A
+   failed or empty read is the new sentinel `ErrNoLimits`, wrapping the cause, so B keeps its
+   "skipped" row for a host with no `/proc`. A missing line, or one with no hard limit, stays a
+   plain error, as today.
+10. `Host.RuntimeDir(euid int) (dir string, exists bool, err error)`: `$XDG_RUNTIME_DIR`, else
+    `/run/user/<euid>`. exists means it is a directory. A missing path is false with a nil
+    error; any other `Stat` error is returned (A's `statIsDir`). An inherited value is kept as it
+    is, as today.
+11. Tests. The eight lifted names stand, less one: `TestCheckIDMappingSkipsNamedRunUser` is not
+    lifted, since `CheckIDMaps` takes numbers and a named run user never reaches M; it stays in
+    B. `TestIDMappingCommandsNameTheAccountLiterally` is lifted as well. B's
+    `TestHostUserNameFallsBackToTheUID` is the source of `TestAccountNameFallsBackToNumber`;
+    its comment says usermod takes a number, which point 8 corrects. New beyond the T5 list:
+    the off-Linux row of `Host.UserSession`, `OSHost` (fields set, none called), `ErrNoLimits`,
+    one file unreadable keeping the other's text, and point 8: `Host.Login` (the database
+    first, then `$LOGNAME`, then `$USER`, and the empty answer), the grammar as a table, the
+    three texts of `SubIDRefusal`, and a hand-built `Login` outside the rules never printed.
+    The shipped tests of the old forms stay unchanged.
+12. Docs: the `rootless` package doc and docs/developer.md say reads go through the injected
+    `Host` (the "Rule change" row for developer.md:357-362). "Replaced by" lines go on
+    `UserSession`, `CheckIDMap`, `NextFreeRange`, `SubIDFix`, `ProcLimits` and `HardLimit`. The
+    smoke row for an account that is not in /etc/passwd covers both lines: the linger line
+    with the number, and the usermod line with the `$LOGNAME` name under its check header,
+    with the placeholder when both variables are unset, and usermod run with a directory
+    account's name on a real host. `rootless` imports `podman` for `IDMaps` only, and keeps `runner` for
+    `ProcLimits` until adoption. Coverage floor 99.9%, the T4 total.
+
 ### T6: `containercli.Client` and `inspect` (catalogue 2.2)
 
 Methods: `Info` (PRB, `EngineHint` in the message), `List` (label filter, ANS, `Row`, `SafeNames`),
@@ -1306,6 +1413,12 @@ written once 4 is built; 11 after 8, 9 and 10; 12 and 13 together after 4, in on
 (open point 22 below); 14 after 4 and 12; 15 to 17 last. Pieces 12 and 13 touch different
 files (artifact producers, and execution wrappers), so within the round they can run in either
 order.
+
+Ruled 2026-12-09 (owner): before v1.0.0 the module holds only what A and B need, and anything
+else comes after it. The owner also wants the changes simplified and the two tools aligned,
+starting with the env file. What this moves out of the road above (six of the seven Kubernetes
+kinds, piece 14, the `output` package of piece 8, piece 7, and the client methods with no caller
+in either tool) is proposed, not ruled; until the owner rules on that list, the table stands.
 
 ### Open point 22: when each tool adopts
 

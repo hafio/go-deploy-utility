@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "docs/developer.md": {
-    "mtime": 1796741402.584789,
-    "seen": 1796746839.715856,
-    "ast_hash": "c592864ba76dd40b2349cf7e1a2d99f6",
+    "mtime": 1796776102.5426857,
+    "seen": 1796776950.4411922,
+    "ast_hash": "a791da3b0c5c99010df6068844f23de7",
     "semantic_hash": ""
   },
   "docs/handoff/HANDOFF.md": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "docs/test.md": {
-    "mtime": 1796741976.8998063,
-    "seen": 1796746839.715903,
-    "ast_hash": "e2ee57e2a968244e44bc3bbfcf0997ea",
+    "mtime": 1796775927.2326736,
+    "seen": 1796776950.44121,
+    "ast_hash": "60a1ae07de4958c058b2923427b1383f",
     "semantic_hash": ""
   },
   "abbrev/abbrev.go": {
@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "rootless/rootless.go": {
-    "mtime": 1793945073.0,
-    "seen": 1796288048.4924586,
-    "ast_hash": "53ee11955d71b017532b2184ad5a827e",
+    "mtime": 1796775761.481203,
+    "seen": 1796776950.441134,
+    "ast_hash": "bf36ee4f6de9d31a8bd940e91df84fdb",
     "semantic_hash": ""
   },
   "rootless/rootless_test.go": {
@@ -408,9 +408,9 @@
     "semantic_hash": ""
   },
   "docs/smoke.md": {
-    "mtime": 1796741410.7216635,
-    "seen": 1796746839.7159014,
-    "ast_hash": "ba17ea528f9222a4c603ca10e4c0245e",
+    "mtime": 1796776090.1253102,
+    "seen": 1796776950.441209,
+    "ast_hash": "5425bfaaaacfba93358cc8a4ff429388",
     "semantic_hash": ""
   },
   "scripts/dev-all.ps1": {
@@ -1122,9 +1122,9 @@
     "semantic_hash": ""
   },
   "docs/design/2026-12-06-plan-t-clients.md": {
-    "mtime": 1796740914.3524933,
-    "seen": 1796746839.715855,
-    "ast_hash": "4962ad4553ad6dd2c3237d20823e8d03",
+    "mtime": 1796776439.4843185,
+    "seen": 1796776950.441191,
+    "ast_hash": "4dce1bb15927cba3e1e1a1c6b9251e13",
     "semantic_hash": ""
   },
   "internal/clientcore/attach.go": {
@@ -1317,6 +1317,30 @@
     "mtime": 1796741024.3453095,
     "seen": 1796746839.715777,
     "ast_hash": "ca80f36fa067d460b74aa91472d91495",
+    "semantic_hash": ""
+  },
+  "rootless/host.go": {
+    "mtime": 1796775781.3522053,
+    "seen": 1796776950.441128,
+    "ast_hash": "c39671230e46cc9badc230bab5d35689",
+    "semantic_hash": ""
+  },
+  "rootless/host_test.go": {
+    "mtime": 1796776090.1245084,
+    "seen": 1796776950.4411302,
+    "ast_hash": "a28be7b4d7e1842152076ff862bf09a7",
+    "semantic_hash": ""
+  },
+  "rootless/refusal.go": {
+    "mtime": 1796775808.5652368,
+    "seen": 1796776950.4411316,
+    "ast_hash": "76f834c1092538c47f7335d0f1cde5f0",
+    "semantic_hash": ""
+  },
+  "rootless/refusal_test.go": {
+    "mtime": 1796775907.370104,
+    "seen": 1796776950.4411325,
+    "ast_hash": "4bcc155699bbe780b13fed91bd49fbca",
     "semantic_hash": ""
   }
 }
