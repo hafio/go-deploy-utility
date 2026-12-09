@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-97 test files, 762 test functions. Two are not tests, and both are os/exec
+107 test files, 855 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -54,8 +54,8 @@ helper-process shims that the tests re-execute as a child:
 | podman | 6 | 59 |
 | systemd | 6 | 41 |
 | rootless | 3 | 44 |
-| containercli | 1 | 18 |
-| containercli/inspect | 1 | 9 |
+| containercli | 11 | 106 |
+| containercli/inspect | 1 | 14 |
 | watch | 2 | 16 |
 | kube | 1 | 14 |
 | kube/rbac | 1 | 7 |
@@ -65,7 +65,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **97** | **760** |
+| **Total** | **107** | **853** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -1095,7 +1095,16 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 | `TestSubIDRefusalSaysWhenTheFilesWereNotRead` | The overlap note is on the usermod line of all three texts when `Readable` is false, and absent when true | new |
 | `TestLingerFixNamesTheAccount` | A name or a number is printed; text outside the grammar, a command substitution and nothing give the placeholder and are never printed | new |
 
-### containercli, containercli_test.go
+### containercli, containercli_test.go, client_test.go, list_test.go, inspect_client_test.go, stats_test.go, endpoint_test.go, compose_test.go, lifecycle_test.go, exec_test.go, target_test.go, pull_test.go
+
+The builder tests (`containercli_test.go`) are in package `containercli` and are unchanged, except that
+the `Remove` row is gone with the function. The client tests are an external package (`containercli_test`,
+as `podman`'s and `systemd`'s are): a rig is a `Client` over a fake with two buffers as writers, carrying a
+session environment, and the `bothEngines` table runs a row on Docker and Podman. Every refusal row asserts that no
+command ran and that the refused value (a name, a path, an env entry, a reference, `marker`) is absent from
+the error text. A failed pull is tested through `Client.Pull` with captured engine messages, since the
+classifier is private. Lifted names are kept. `TestListLabelFilterMatchesInGo` is not written: the owner
+ruled label lookups out (2026-12-09).
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -1103,7 +1112,7 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 | `TestInfoErrorPerEngine` | The cause is wrapped; the engine, the command and the hint are named for docker, rootful and rootless podman, another engine and none | new; cases from B `internal/container/preflight_test.go` `TestPreflightFailureStopsTheDeploy` and `TestPreflightHintIsPlatformShaped`, and A `internal/runner/runner_test.go` `TestPreflightFailureWrapsPlatformHint` |
 | `TestInfoErrorCarriesTheEngineOutput` | Captured engine output sits between the cause and the hint | new |
 | `TestComposeUpAndDown` | `-f - --project-directory <dir> up -d [--force-recreate]` and `down`, the file on stdin, the secrets in env | new; cases from A `TestDockerUpAndDown` |
-| `TestLifecycleArgv` | `start`, `stop`, `restart` and `rm` on the container, after the base's flags | new; cases from A `TestLifecycleArgv` |
+| `TestLifecycleArgv` | `start`, `stop` and `restart` on the container, after the base's flags | new; cases from A `TestLifecycleArgv` |
 | `TestListArgvAndTabs` | The `ps` argv, plain and running-only, with real tab bytes in the template | new |
 | `TestParseList` | Fields trimmed, blank and short rows skipped, a CR dropped | new |
 | `TestHasNameIsExact` | An exact name only: a sibling, a prefix and an empty name do not match | new; listings from B `internal/container/manager_test.go` `TestContainerRunningMatchesNameExactly`, as three-column rows |
@@ -1117,6 +1126,94 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 | `TestNoPrevious` | The `--previous` refusal names the flag, Kubernetes and the engine | new |
 | `TestBuildersCopyInputs` | No builder writes through the base or keeps the caller's file or env | new |
 | `TestComposeDigest` | 64 hex digits; independent of env order; moved by the file, a value, an extra entry, merged entries or an entry moved into the file; the caller's slice keeps its order | new |
+| `TestNewRefusesWordsOutsideTheirList` | Each `Config` word outside its list and each Docker word on Podman is the plain error naming the field, with no `Client` and no value shown | new |
+| `TestNewChecksEnv` | An env entry that is not `KEY=VALUE` is refused on both engines and not shown | new |
+| `TestNewNilRunner` | A `Setup` with no `Runner` is refused and nothing is built | new |
+| `TestNewAcceptsEachWord` | `docker`, its CLI word and both compose words build a `Client` | new |
+| `TestComposeCores` | The plugin core is the engine core with `compose` first (after the context flag), the standalone binary a core of its own with no flags; both carry the env | new; cases from B `internal/container/manager_test.go` `TestManagerDockerComposeCommandOverride` |
+| `TestContextFlagOnEveryEngineCommand` | A `Context` is `--context=<name>` after the program on every engine command | new |
+| `TestComposeVersionOnPodmanIsUnsupportedBeforeAnyRun` | Podman has no compose: `ErrUnsupported`, code -1, nothing runs | new |
+| `TestComposeVersionFailureIsUnsupported` | A compose probe that ran and failed is `ErrUnsupported` with the command, the cause and the install hint, no config key, and the code and stderr kept; a missing binary and a cancelled run keep the core's error | new; cases from B `TestManagerDockerCheckFailsWhenComposeMissing` |
+| `TestEnvOnEveryCommand` | The `Config` env reaches every command of both cores and the `Result` names keys only | new |
+| `TestRunOutputProgram` | The arguments follow the program, stdin is fed, `Output` returns stdout unwritten, and none or a control character is refused with nothing run | new |
+| `TestWithMovesWritersOfBothCores` | `With` moves the streams of an engine command and a compose command, on both compose forms, and leaves the original alone | new |
+| `TestPreflightDockerArgvIsInfo` | `docker info`, behind the context flag when there is a context | A `internal/runner/runner_test.go` `TestPreflightDockerArgvIsInfo` |
+| `TestPreflightPodmanArgvIsInfo` | `podman info` | A `internal/runner/runner_test.go` `TestPreflightPodmanArgvIsInfo` |
+| `TestPreflightFailureWrapsPlatformHint` | A failed info is `ErrUnanswered` naming the engine, keeping the cause, the code and the stderr, and ending in the engine's hint | A `internal/runner/runner_test.go` `TestPreflightFailureWrapsPlatformHint` |
+| `TestPreflightFailureDropsControlCharactersFromEngineOutput` | An escape in the engine's output does not reach the message | A `internal/runner/runner_test.go` `TestPreflightFailureDropsControlCharactersFromEngineOutput` |
+| `TestInfoNeverStartedAndCancelledKeepTheCoreError` | A missing binary, a done context and a cancelled run are not "cannot talk to the engine" | new |
+| `TestCheckName` | A DNS label passes; anything else is refused by `workload.CheckName`'s rule without echoing the name | new |
+| `TestNeverEscalates` | Every command runs `docker`, `docker-compose` or `podman` directly, and no argv token is an escalation wrapper | new |
+| `TestErrorsShowNoEnvValue` | A failure's error text, stderr and `Result` show no env value | new |
+| `TestEngineTitle` | `Title` is the engine's name as a message spells it | new |
+| `TestListArgvAndRows` | The `List` argv on each engine, all or running only, read by `ParseList` in listing order, nothing on stdout | new |
+| `TestListNoContainersIsAnEmptyList` | An engine that prints nothing and exits 0 has no containers: an empty list and a nil error | new |
+| `TestListFailureIsUnanswered` | A failed listing is `ErrUnanswered` with the code and stderr and a pointer at `Info`; a missing binary or a cancelled run keeps the core's error | new |
+| `TestSafeNames` | Names that pass `ValidName` in listing order, and the rows that do not, whole | new |
+| `TestFindRow` | The row named exactly, never a sibling or a prefix, never for an empty name | new |
+| `TestInspectContainerArgv` | `container inspect <name>` on both engines | B `internal/container/inspect_test.go` `TestInspectContainerArgv` |
+| `TestEngineInspectJSONArgv` | Every target in one invocation, in the order asked | A `internal/runner/runner_test.go` `TestEngineInspectJSONArgv` |
+| `TestEngineInspectJSONNoNamesIsAnErrorAndRunsNothing` | No name, or one the grammar refuses, asks nothing of the engine and is not shown | A `internal/runner/runner_test.go` `TestEngineInspectJSONNoNamesIsAnErrorAndRunsNothing` |
+| `TestEngineInspectJSONFailureNamesTheTargets` | None found is `ErrNotFound` naming them and keeping code and stderr; a failure without a list is plain, never "not found" | A `internal/runner/runner_test.go` `TestEngineInspectJSONFailureNamesTheTargets` |
+| `TestInspectDecodesPartialOutput` | A field the engine stopped emitting is unknown, not a failure | B `internal/container/inspect_test.go` `TestInspectDecodesPartialOutput` |
+| `TestInspectVerdicts` | The verdict comes from the printed array, whatever the exit code | new |
+| `TestInspectPartialListsMissing` | Some asked and missing: the containers found with `ErrPartial`, whose text lists exactly the missing names in order | new |
+| `TestInspectNotStartedAndCancelledKeepTheCoreError` | A missing binary and a cancelled run are neither "not found" nor "unanswered" | new |
+| `TestEngineImageInspectJSONArgv` | `image inspect <ref>` on podman and docker | A `internal/runner/runner_test.go` `TestEngineImageInspectJSONArgv` |
+| `TestInspectImageDecodes` | The digests, entrypoint and command of the first image; a non-zero exit with a list is still the answer; no env value | new |
+| `TestInspectImageVerdicts` | An empty list is `ErrNotFound` on either exit code; a non-zero exit without a list is plain; a zero exit without one is `ErrUnanswered` | new |
+| `TestInspectImageRefusesBeforeAnyRun` | An empty reference, a control character, whitespace, a metacharacter or a leading `-` is refused unshown; a bare ID and a digest reference pass | new |
+| `TestEngineStatsArgv` | `stats --no-stream --format <template> <names...>`, template and `--no-stream` pinned | A `internal/runner/runner_test.go` `TestEngineStatsArgv` |
+| `TestStatsParsing` | One line at a time, split on tabs and trimmed; short lines, empty names and blanks skipped; the strings stay the engine's | new; loop from A `internal/statusreport/parse.go` `ApplyStats` |
+| `TestStatsRefusesBeforeAnyRun` | No name, and a name that is not a container name, run nothing and are not shown | new |
+| `TestStatsFailureIsPlain` | A failed sample is the plain failure with its code and stderr | new |
+| `TestEndpointDocker` | The current context, or the named one; the answer trimmed; stdout kept off the writer | new |
+| `TestEndpointDockerFailures` | An empty answer is `ErrUnanswered`; a failed command is the plain failure | new |
+| `TestEndpointPodmanRunsNothing` | Podman is local only: an empty endpoint, no error, no command | new |
+| `TestRemote` | An endpoint is another host's unless it is empty or a `unix://` or `npipe://` one | new |
+| `TestComposeUpProjectFlag` | `-f - -p <project> --project-directory <dir> up -d [--force-recreate]` and `down` on the plugin (with and without a context) and the standalone binary, the file on stdin, both streams on the writers | new; cases from A `TestDockerUpAndDown` |
+| `TestManagerDeployDockerFeedsComposeOnStdin` | The file goes to compose on stdin, nothing else is on stdin, and the secret and the digest entry ride the child's env, never argv | B `internal/container/manager_test.go` `TestManagerDeployDockerFeedsComposeOnStdin` |
+| `TestComposeUpEnvMaskedInResult` | The `Result` names env keys only; neither it, the error of a failed call nor the `Echo` of a dry run shows a value or the file | new |
+| `TestComposeRefusals` | An empty file, a bad project, a directory that is empty, leads with `-`, or fails `CheckHostPath`, and a bad env entry are refused on both verbs and both cores, unshown | new |
+| `TestComposePodmanIsUnsupportedBeforeAnyRun` | `ErrUnsupported` on all three compose methods before any run and before any argument check | new |
+| `TestComposeFailureIsPlain` | A failed compose is the plain failure with its code and stderr; a done context never starts it | new |
+| `TestComposeDigestEntry` | The digest is `ComposeDigest`'s and the entry is `<var>=<digest>`; order-independent, value-sensitive, `env` untouched | new |
+| `TestStartStopRestartArgv` | `<engine> <verb> <name>` on both engines and behind a context, both streams on the writers | new; cases from A `TestLifecycleArgv` |
+| `TestStartStopRestartFailureIsPlain` | A failed verb is the plain failure with its code, op and stderr; a done context never starts it | new |
+| `TestStartStopRestartRefuseABadName` | A name failing `ValidName` is refused unshown before anything runs | new |
+| `TestLogsArgv` | `logs [-f] [--timestamps] [--tail <n>] [--since <n>s] <name>` in order on both engines; zero leaves a flag out; `Since` in whole seconds rounded up | new; cases from A `TestLogsArgvPerPlatform` |
+| `TestLogsPreviousRefusedBeforeAnyRun` | `Previous` is `ErrUnsupported` before any run, in `NoPrevious`'s words with no flag spelled | new |
+| `TestLogsRefusals` | A bad name and a negative `Tail` or `Since` are refused unshown before anything runs | new |
+| `TestLogsFailureIsPlain` | A failed `logs` is the plain failure; the stream was not kept, so no stderr is | new |
+| `TestExecArgvPerPlatform` | `exec [-i] [-t] <name> <argv...>` for `Exec`, `ExecOutput` with and without stdin and `Attach` with each flag, on both engines, no `--` or `-c`, env carried | A `internal/runner/runner_test.go` `TestExecArgvPerPlatform` (docker and podman rows) |
+| `TestExecArgvRefusesAnEmptyCommand` | No command is refused on `Exec`, `ExecOutput` and `Attach` on both engines | A `internal/runner/runner_test.go` `TestExecArgvRefusesAnEmptyCommand` |
+| `TestExecArgvRefusesATTYWithoutStdin` | A terminal without input is `ErrNotStarted` and nothing runs | A `internal/runner/runner_test.go` `TestExecArgvRefusesATTYWithoutStdin` |
+| `TestExecRefusals` | A NUL byte in any argument, and a bad or empty name, are refused on all three methods unshown | new |
+| `TestExecPassesAMultiLineScriptAsOneArgument` | A script with newlines, a tab and a carriage return reaches `sh -c` as one untouched argument on all three methods | new; scenario from B `internal/container/transport_test.go` `TestTransportEchoHidesUploadBody` |
+| `TestExecWritersAndFailures` | `Exec` streams both streams and keeps a failure's stderr; `ExecOutput` returns stdout unwritten and nothing on failure | new |
+| `TestExecOutputFeedsStdin` | Non-nil stdin (empty included) adds `-i` and is fed; nil adds neither; `Result.Stdin` counts it | new |
+| `TestTransportExecArgs` | `exec [-i] <name> argv...` with no `--`, stdin on the command | B `internal/container/transport_test.go` `TestTransportExecArgs` |
+| `TestAttachRunsASessionOnTheFiles` | A session that ran is a nil error with its exit code; the runner attaches with the session env and no stdin bytes; one that never ran, or has no files, is `ErrNotStarted` | new |
+| `TestTransportUpload` | The body goes on stdin through `sh -c 'cat > <dest>'`, never argv, a `Result` or an error | B `internal/container/transport_test.go` `TestTransportUpload` |
+| `TestTransportUploadQuotesDest` | A quote in the destination cannot break out of the redirect | B `internal/container/transport_test.go` `TestTransportUploadQuotesDest` |
+| `TestTransportEchoHidesUploadBody` | Over `runner.Echo` the upload is a byte count and the exec line is shown; the body is not | B `internal/container/transport_test.go` `TestTransportEchoHidesUploadBody` |
+| `TestUploadMkdirAndEmptyBody` | `mkdir -p` of the parent first when asked; a nil or empty body is still stdin | new |
+| `TestUploadRefusals` | A bad name, a destination that is empty, relative, `~` or holds a control character, refused unshown | new |
+| `TestCopyArgv` | `cp <local> <name>:<dest>` and `cp <name>:<remote> <local>` on both engines; a failed copy is plain | new; cases from B `internal/container/transport_test.go` `TestTransportCopy` |
+| `TestCopyColonRule` | A relative local with a colon that does not start with `.` is refused with the `./` advice; `./a:b`, `../a:b`, `.x:y`, `/abs/a:b` and a plain name pass | new |
+| `TestCopyRefusals` | A bad name, an empty local, a leading `-`, a control character and an empty remote are refused on both methods unshown | new |
+| `TestContainerTargetIsATarget` | The `Container` value satisfies `runner.Target`, and its seven methods run the client's commands with the name bound | new |
+| `TestContainerTargetChecksTheNameWhenItRuns` | `Container` returns no error; each method refuses a bad name as `ErrNotStarted` before anything runs, unshown | new |
+| `TestContainerTargetFollowsWith` | A target of the client `With` returns writes to the new writers | new |
+| `TestPullAlways` | `always` is one `pull <ref>` with both streams on the writers, on both engines | new |
+| `TestPullMissingInspectsFirst` | The empty word, `missing` and `if_not_present` inspect first and pull only when the image is absent; another inspect failure is returned and nothing is pulled | new |
+| `TestPullNeverStopsWhenAbsent` | `never` inspects and pulls nothing; absent is `ErrNotFound` naming the policy; another failure is returned | new |
+| `TestPullLeavesTheEngineToDecide` | `newer`, `daily`, `weekly` and `every_<d>` run nothing and return the not-run `Result` and a nil error | new |
+| `TestPullRefusals` | A reference that is not one, and a word the engine's sink does not take (compose words on Docker, quadlet words on Podman), are refused unshown | new |
+| `TestPullClassifiesLoginImageUnreachable` | Captured docker and podman messages read as image (`ErrNotFound`), unreachable (`ErrUnanswered`), login (`ErrRefused`) or plain, with the code and stderr kept; image wins over login; no kept text stays plain | new |
+| `TestPullClassifierLeavesOtherFailuresAlone` | A pull that never started, or was cancelled, keeps the core's error | new |
+| `TestPullNoLoginEver` | For every captured failure exactly one command runs (two behind an inspect), none is a login, `sudo` or `--config`, and the last is the pull | new |
+| `TestPullHubDeniedNamesBothCauses` | A login failure names `<cli> login <registry>` of the reference (`docker login` for Docker Hub, `podman login <registry>` for a short name); "denied" also says the repository may not exist, "unauthorized" does not | new |
 
 ### containercli/inspect, inspect_test.go
 
@@ -1131,6 +1228,11 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 | `TestDecodeRefuses` | Empty, blank, invalid, object and mistyped answers fail; `[]` and `null` are no containers | new; cases from B `TestInspectRejectsAnEmptyReply` and A `TestParseInspectFilterAndErrors` |
 | `TestDecodePartial` | Missing fields decode as zero values | new; from B `TestInspectDecodesPartialOutput` |
 | `TestPrintable` | C0, DEL and C1 controls and format characters (a bidi override, a zero-width space, a BOM) dropped; printable text, UTF-8 included, kept | new; cases from B `TestPrintableStripsControlCharacters` |
+| `TestDecodeSecretRefs` | Podman's secrets come back with their IDs beside the shipped names, in the engine's order; a listing without IDs gives empty ones; docker gives none | new |
+| `TestFind` | The container named exactly, never a prefix or an ID, never for an empty name | new |
+| `TestDecodeImages` | The digests, entrypoint and command of each image in the engine's order; missing fields empty; no env field | new |
+| `TestDecodeImagesRefuses` | Under `Decode`'s rules: no answer, a broken one and a single object are errors; an empty array is none | new |
+| `TestPrintableIsRunnerPrintable` | `Printable` gives `runner.Printable`'s answer for every character class the package ever dropped | new |
 
 ### watch, watch_test.go
 
@@ -1321,7 +1423,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from T5 (2026-12-09; T4 was 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from T6 (2026-12-10; T5 was 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

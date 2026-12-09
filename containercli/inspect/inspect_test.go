@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/hafio/go-deploy-utility/runner"
 )
 
 func TestContainersArgv(t *testing.T) {
@@ -240,6 +242,112 @@ func TestPrintable(t *testing.T) {
 	} {
 		if got := Printable(in); got != want {
 			t.Errorf("Printable(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestDecodeSecretRefs: the secrets podman created the container with come back with
+// their IDs beside the shipped names, in the engine's order; a listing without IDs gives
+// empty ones, and docker, which lists none, gives none.
+func TestDecodeSecretRefs(t *testing.T) {
+	cs, err := Decode(podmanInspect)
+	if err != nil || len(cs) != 1 {
+		t.Fatalf("Decode = %+v, %v", cs, err)
+	}
+	want := []Secret{
+		{Name: "solace-admin-password", ID: "2f1c0a9e8d7b6c5a4f3e2d1c0"},
+		{Name: "solace-tls-servercertificate", ID: "9a8b7c6d5e4f3a2b1c0d9e8f7"},
+	}
+	if !reflect.DeepEqual(cs[0].SecretRefs, want) {
+		t.Errorf("SecretRefs = %+v, want %+v", cs[0].SecretRefs, want)
+	}
+	if names := []string{"solace-admin-password", "solace-tls-servercertificate"}; !reflect.DeepEqual(cs[0].Secrets, names) {
+		t.Errorf("Secrets = %v, want %v", cs[0].Secrets, names)
+	}
+
+	topLevel := `[{"Name": "solbroker", "Config": {"Image": "i"}, "Secrets": [{"Name": "a"}, {"Name": "b", "ID": "9"}]}]`
+	if cs, err = Decode(topLevel); err != nil || len(cs) != 1 {
+		t.Fatalf("Decode = %+v, %v", cs, err)
+	}
+	if want := []Secret{{Name: "a"}, {Name: "b", ID: "9"}}; !reflect.DeepEqual(cs[0].SecretRefs, want) {
+		t.Errorf("SecretRefs = %+v, want %+v", cs[0].SecretRefs, want)
+	}
+
+	if cs, err = Decode(dockerInspect); err != nil || len(cs) != 1 || cs[0].SecretRefs != nil {
+		t.Errorf("docker: Decode = %+v, %v; want no SecretRefs", cs, err)
+	}
+}
+
+// TestFind: the container named exactly name, as Decode spelled it, never a prefix or an
+// ID, and never for an empty name.
+func TestFind(t *testing.T) {
+	cs, err := Decode(`[{"Name": "/solace", "Created": "c1"}, {"Name": "solace-edge", "Created": "c2"}, {"Created": "c3"}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := Find(cs, "solace"); !ok || c.Created != "c1" {
+		t.Errorf("Find(solace) = %+v, %v; want the first container", c, ok)
+	}
+	if c, ok := Find(cs, "solace-edge"); !ok || c.Created != "c2" {
+		t.Errorf("Find(solace-edge) = %+v, %v; want the second container", c, ok)
+	}
+	for _, name := range []string{"sol", "/solace", "Solace", ""} {
+		if c, ok := Find(cs, name); ok || !reflect.DeepEqual(c, Container{}) {
+			t.Errorf("Find(%q) = %+v, %v; want nothing", name, c, ok)
+		}
+	}
+	if _, ok := Find(nil, "solace"); ok {
+		t.Error("Find over no containers must find nothing")
+	}
+}
+
+// TestDecodeImages: the digests, entrypoint and command of each image, in the engine's
+// order; fields the engine leaves out are empty, and the environment has no field.
+func TestDecodeImages(t *testing.T) {
+	const out = `[
+	  {"RepoDigests": ["solace/x@sha256:aa"], "Config": {"Entrypoint": ["/entry.sh"], "Cmd": ["run", "--now"],
+	   "Env": ["TOKEN=hunter2"]}},
+	  {"Id": "sha256:bb"},
+	  {"RepoDigests": null, "Config": {"Entrypoint": null, "Cmd": null}}
+	]`
+	is, err := DecodeImages(out)
+	if err != nil || len(is) != 3 {
+		t.Fatalf("DecodeImages = %+v, %v", is, err)
+	}
+	want := Image{RepoDigests: []string{"solace/x@sha256:aa"}, Entrypoint: []string{"/entry.sh"}, Cmd: []string{"run", "--now"}}
+	if !reflect.DeepEqual(is[0], want) {
+		t.Errorf("image 0 = %+v, want %+v", is[0], want)
+	}
+	if !reflect.DeepEqual(is[1], Image{}) || !reflect.DeepEqual(is[2], Image{}) {
+		t.Errorf("images 1 and 2 = %+v and %+v, want empty ones", is[1], is[2])
+	}
+	if strings.Contains(fmt.Sprintf("%+v", is), "hunter2") {
+		t.Errorf("a value from Config.Env reached the decoded image: %+v", is)
+	}
+}
+
+// TestDecodeImagesRefuses: under Decode's rules, no answer, a broken one and a single
+// object are errors, so a failed probe never reads as "no images"; an empty array is none.
+func TestDecodeImagesRefuses(t *testing.T) {
+	for _, out := range []string{"", "  \n", "not json", `{"RepoDigests": []}`, `[{"RepoDigests": 3}]`} {
+		if _, err := DecodeImages(out); err == nil {
+			t.Errorf("DecodeImages(%q) must fail", out)
+		}
+	}
+	for _, out := range []string{"[]", " [] \n", "null"} {
+		if is, err := DecodeImages(out); err != nil || len(is) != 0 {
+			t.Errorf("DecodeImages(%q) = %+v, %v; want no images", out, is, err)
+		}
+	}
+}
+
+// TestPrintableIsRunnerPrintable: Printable is runner.Printable, so the two give the same
+// answer for every character class this package ever dropped.
+func TestPrintableIsRunnerPrintable(t *testing.T) {
+	for _, in := range []string{"plain", "esc\x1b[2J", "nul\x00del\x7f", "csi\xc2\x9b31m", "rtl\u202etxt", "zw\u200bsp",
+		"bom\ufeff", "tab\tnl\ncr\r", "caf\xc3\xa9", ""} {
+		if got, want := Printable(in), runner.Printable(in); got != want {
+			t.Errorf("Printable(%q) = %q, runner.Printable gives %q", in, got, want)
 		}
 	}
 }

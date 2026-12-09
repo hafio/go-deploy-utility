@@ -1200,6 +1200,190 @@ missing; `nerdctl` as Docker (open 18). Least privilege: engine calls only, no `
 login`, no `--config`; `ComposeVersion` and `Info` are PRB probes whose refusal is the tool's
 warning.
 
+#### T6 settled at its go-ahead (2026-12-09)
+
+Approved 2026-12-10, with the three owner points ruled: A on 2026-12-10, B and C on 2026-12-09.
+
+Checked against the shipped code (`containercli/containercli.go`, `containercli/inspect`,
+`internal/clientcore`, `runner/target.go`, `podman/client.go` as the model) and the tools' call
+sites (A, branch `adopt/go-deploy-utility`: `internal/runner/runner.go` `Docker`, `Preflight`,
+`DockerImageCommand`, `DockerImagePull`, `EngineInspectJSON`, `EngineImageInspectJSON`,
+`EngineStats`, `ExecArgv`, `InstallScript`, `cmd/solmq-conn-util/main.go` the deploy digest,
+`instances.go`, `logs.go`, `internal/statusreport/parse.go` `ApplyStats`; B, `main`:
+`internal/container/manager.go` `Reachable`, `registryLogin`, `deployDocker`, `listContainers`,
+`solaceRows`, `Logs`, `transport.go` `exec`, `Upload`, the two `cp` calls, `preflight.go`,
+`inspect.go`). Where these points differ from the T6 text above or from catalogue 2.2, they win.
+
+Owner points:
+
+- **A. nerdctl.** Ruled 2026-12-10: after v1.0.0. `Config.CLI` takes `docker` only. Reasons:
+  nerdctl has no `--context` flag and no `context` command, so `Context` and `Endpoint` would
+  both need a refusal for it; `EngineHint` and the pull classifier have no nerdctl wording; no
+  smoke row has run on it. A word added to the list later breaks no caller. When it is added:
+  `nerdctl` is a second CLI word, `Context` and `Compose: standalone` with it are refused in
+  `New` (its compose is built in), `Endpoint` answers `ErrUnsupported`, and the hint is the
+  generic line with the title `nerdctl`. The owner asked how far nerdctl is from docker
+  (2026-12-09). From nerdctl's command reference, read that day and not run on a host: every
+  command T6 runs exists under the same name with the flags T6 passes, except `context inspect`
+  and `--context` (`docker context` is listed as unimplemented; the engine is chosen with
+  `--address` and `--namespace`). Not documented, so open until a host is checked: the
+  `container inspect` spelling (the reference shows `inspect`), which fields the
+  Docker-compatible `inspect` and `image inspect` fill, the `ps` and `stats` template fields,
+  the answer for a missing name, compose reading `-f -`, and the pull failure wording. Two
+  documented limits: `logs` covers containers created detached, and `cp` is described for
+  running containers. B's env accepts the word `nerdctl` today and A's does not, so waiting
+  adds one line to B's adoption plan (the word is refused at load).
+- **B. The label filter of `List` (N31).** Ruled 2026-12-09: never. The owner: lookups are
+  "only ever by names (namespace, sts, deployment, project, container name, etc.)".
+  `ListOptions` gets no label field, N31 is closed unbuilt and
+  `TestListLabelFilterMatchesInGo` is dropped. The planner reads the ruling as covering
+  `kube.Client.ListLabelled` of T8 as well; T8's go-ahead records it. Labels are still written
+  on every artifact (R3); nothing is found through one.
+- **C. One part or two.** Ruled 2026-12-09: one part (the owner's "1"). T6 is built, reviewed
+  and gated once.
+
+Settled points:
+
+1. `Config{Engine Engine; CLI, Compose, Context string; Rootless bool; Env []string}`, checked
+   once in `New`, whose error is plain (N1), names the `Config` field and the words allowed, and
+   shows no value. Docker: `CLI` is empty or `docker`; `Compose` is empty, `plugin` or
+   `standalone`; empty means `docker` and `plugin`, so both tools default alike. `Context` is
+   optional: when set it holds no control character and does not start with `-`, and it is
+   written `--context=<name>` after the program on every engine command. `standalone` with a
+   `Context` is refused (open 10). Podman: the program is `podman`, and a set `CLI`, `Compose`
+   or `Context` is refused, since it would be ignored without a word. No message names a tool's
+   config key.
+2. The core runs one program, and standalone compose is a second one. The client holds two
+   cores: the engine core (the program and the context flag) and the compose core, which for
+   `plugin` is the engine core with `compose` as the first argument and for `standalone` is a
+   core for `docker-compose` with no flags and the same `Env`. `With` copies both. T6 caches
+   nothing.
+3. A container name on any method passes `ValidName` (the engine grammar, N30) before anything
+   runs; a refusal is `ErrNotStarted`, names the rule and never shows the name.
+   `CheckName(name) error` is added for a name a tool creates and returns
+   `workload.CheckName`'s answer; `ComposeOptions.Project` is held to it.
+4. No method classifies a refused engine socket. Catalogue 2.2 lists REF for `List` and
+   `Inspect`, but the two engines word it differently, no tool acts on the difference, and
+   `Info`'s hint already names the `docker` group. The kinds T6 returns are `ErrNotStarted`,
+   `ErrUnanswered`, `ErrNotFound`, `ErrPartial`, `ErrUnsupported`, `ErrRefused` (a pull only)
+   and the plain failure.
+5. `Info(ctx) (Result, error)`: PRB, `<engine> info`. A command that ran and failed is
+   `ErrUnanswered` with the text "cannot talk to the <Title> engine: <cause>; <hint>", the hint
+   from `EngineHint(engine, rootless)`, and it keeps the code and the stderr. A command that
+   never started or was cancelled keeps the core's error. B's `<engine> version` probe is
+   dropped at adoption.
+6. `List(ctx, ListOptions{RunningOnly bool}) ([]Row, Result, error)`: ANS, the shipped `List`
+   argv, decoded by `ParseList`. A listing that ran and failed is `ErrUnanswered`. New pure
+   helpers (N34): `SafeNames(rows []Row) (names []string, unsafe []Row)`, the names that pass
+   `ValidName` in listing order and the rows that do not, and `FindRow(rows, name) (Row, bool)`
+   by exact name. `HasName`, `ByImage` and `ValidName` stay.
+7. `Inspect(ctx, names ...string) ([]inspect.Container, Result, error)`: `container inspect
+   <names...>`, ANS with `AnyExit`. No name is `ErrNotStarted`. The verdict comes from the
+   printed array, as in T4: the answer is decoded by `inspect.Decode`, and a name is missing
+   when no decoded container carries it. One name asked and missing is `ErrNotFound`. Several
+   asked and some missing returns the containers found with `ErrPartial`, whose text lists the
+   missing names (they passed `ValidName`). Several asked and none found is `ErrNotFound`. A
+   non-zero exit whose stdout is not a list stays the core's plain failure, so an engine that
+   is down is never read as "not found". A zero exit with an undecodable answer is
+   `ErrUnanswered`. A name is a container name: an ID is not matched, and the doc says so.
+   `inspect.Find(cs []Container, name string) (Container, bool)` picks one by exact name (N34).
+8. `inspect` changes: `type Secret struct{ Name, ID string }` and `Container.SecretRefs
+   []Secret`, decoded from `Config.Secrets` beside the shipped `Secrets []string`. At adoption
+   `Secrets` goes and `SecretRefs` keeps its name, so the tools rename once. `type Image
+   struct{ RepoDigests, Entrypoint, Cmd []string }` and `DecodeImages(out string) ([]Image,
+   error)` under `Decode`'s rules. `Containers` stays, documented as replaced by
+   `containercli.Client.Inspect`. `Printable` becomes a call to `runner.Printable` (T1 point
+   14: same set, no output changes).
+9. `InspectImage(ctx, ref string) (inspect.Image, Result, error)`: `image inspect <ref>`, ANS
+   with `AnyExit`, decoded by `DecodeImages`. An empty list is `ErrNotFound`, on either exit
+   code; a non-zero exit without a list stays the plain failure. The reference may be one the
+   engine reported (A reads it from a container's inspect), so it is held to
+   `charset.CheckValue` and no leading `-`, not to `workload.Image.Check`, which demands a tag
+   or a digest. One method replaces A's template read and its plain read.
+10. `Stats(ctx, names ...string) ([]StatRow, Result, error)`, `StatRow{Name, CPUPerc, MemUsage,
+    MemPerc string}`: `stats --no-stream --format
+    "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}" <names...>`, ANS. No name is
+    `ErrNotStarted`. The parser is A's `ApplyStats` loop: split on tabs, trim, skip a line with
+    fewer than four fields or an empty name. The strings are the engine's own; M converts none.
+    A failure is the plain failure, which A turns into a note.
+11. `Endpoint(ctx) (string, Result, error)` is method 22 (open 19, approved with the plan, and
+    missing from the T6 text). Docker: `context inspect [<Context>] --format
+    "{{.Endpoints.docker.Host}}"`, ANS, trimmed; an empty answer is `ErrUnanswered`. Podman:
+    nothing runs and the answer is empty, since podman is local only (E24). The pure
+    `Remote(endpoint string) bool` is true for a non-empty endpoint that starts with neither
+    `unix://` nor `npipe://`. Each tool refuses a bind-mount source when it is true (the flatten
+    answer of 2026-11-18).
+12. `ComposeOptions{File []byte; Project, Dir string; Env []string; Recreate bool}`. `ComposeUp`
+    is `<compose> -f - -p <project> --project-directory <dir> up -d [--force-recreate]` and
+    `ComposeDown` the same with `down`; both ACT, the file on stdin. Refused before anything
+    runs: an empty `File`; a `Project` that fails `CheckName`; a `Dir` that is empty, starts
+    with `-` or fails `execguard.CheckHostPath`; an `Env` entry that is not `KEY=VALUE` with a
+    key `envref.ValidName` takes (the entry is not shown). `Env` goes through `Cmd.Env`, so the
+    `Result` holds keys only. `Project` is the name the tool gave the renderer; `-p` and the
+    file's `name:` then agree. On Podman all three compose methods are `ErrUnsupported` before
+    any run. New pure helper (N34): `ComposeDigestEntry(file []byte, env []string, envVar
+    string) (digest, entry string)`, the `ComposeDigest` and `envVar=digest`, with `envVar` the
+    `workload.DigestLabel.EnvVar` the tool gave the renderer.
+13. `ComposeVersion(ctx) (Result, error)`: PRB, `<compose> version`. A command that ran and
+    failed is `ErrUnsupported`: "the compose command did not answer (<argv> failed): <cause>;
+    install the docker compose plugin, or use the standalone docker-compose binary". The text
+    names no config key (B's hint named `docker.compose`); the tool adds its own. A standalone
+    binary that is not on PATH never started, so it stays `ErrNotStarted`.
+14. `Start`, `Stop`, `Restart(ctx, name) (Result, error)`: ACT, the plain failure with the
+    engine's stderr (N29). `Remove` is deleted with its test row (M7): neither tool calls it.
+15. `Logs(ctx, name string, o runner.LogOptions) (Result, error)`: STR, `logs [-f]
+    [--timestamps] [--tail <n>] [--since <n>s] <name>`. `Previous` is `ErrUnsupported` before
+    any run, in `NoPrevious`'s words with the option named by meaning (N33). A negative `Tail`
+    or `Since` is refused; zero leaves the flag out, as T2 fixed the type. `Since` is written
+    in whole seconds, rounded up. A typed `--since 0s` is therefore each tool's to refuse (N32);
+    the adoption plan carries that line for B.
+16. `Exec(ctx, name, argv...)` is `exec <name> <argv...>`, ACT. `ExecOutput(ctx, name, stdin,
+    argv...)` adds `-i` when stdin is non-nil, ANS. `Attach(name, o runner.AttachOptions,
+    argv...)` adds `-i` and `-t` as `o` says and runs through `Core.Attach`, which refuses a
+    terminal without input. argv is refused when it is empty or holds a NUL byte and for nothing
+    else: B hands a script of several lines to `sh -c`, so the control-character rule of `Run`
+    cannot apply here.
+17. `Upload(ctx, name, dest string, body []byte, mkdir bool)`: `exec -i <name> sh -c <script>`
+    with `build.UploadScript`, ACT, body on stdin. `dest` starts with `/` and holds no control
+    character; every destination in A and B is built from a fixed absolute directory.
+18. `CopyTo(ctx, name, local, dest)` is `cp <local> <name>:<dest>` and `CopyFrom(ctx, name,
+    remote, local)` is `cp <name>:<remote> <local>`; both ACT. `local` is non-empty, holds no
+    control character and does not start with `-`. A relative `local` that holds a colon and
+    does not start with `.` is refused, because the engine would read it as
+    `<container>:<path>`; the message says to write `./` in front. `dest` and `remote` are
+    non-empty with no control character.
+19. `Container(name string) runner.Target` returns a bound value whose seven methods call the
+    client's own. It returns no error: each method checks the name when it runs.
+    `var _ runner.Target` pins it at compile time.
+20. `Pull(ctx, ref, policy string) (Result, error)`: ACT. `ref` passes `workload.ParseImage` and
+    `Image.Check`; `policy` passes `workload.ValidPullPolicy` for `SinkCompose` on Docker and
+    `SinkQuadlet` on Podman. `always` runs `<engine> pull <ref>`. Empty, `missing` and
+    `if_not_present` run point 9's inspect first and pull only on `ErrNotFound`; any other
+    inspect failure is returned and nothing is pulled. `never` inspects and returns
+    `ErrNotFound` when the image is absent ("the image is not on this host and the policy is
+    never"). `newer`, `daily`, `weekly` and `every_<d>` run nothing and return a `Result` with
+    `ExitCode` -1. The `Result` is that of the last command run.
+21. A failed pull is read by a pure function over the kept stderr, tested with captured
+    messages. Image ("manifest unknown", "manifest for ... not found", "name unknown") is
+    `ErrNotFound`. Unreachable ("no such host", "connection refused", "i/o timeout", "network
+    is unreachable") is `ErrUnanswered`. Login ("unauthorized", "authentication required",
+    "denied") is `ErrRefused`, and its text names `<cli> login <registry>` with the registry of
+    the parsed reference; when the engine said "denied" the text also says that a registry
+    answers so for a repository that does not exist. Anything else is the plain failure.
+    Nothing is retried and no login runs. When stderr is a live terminal no tail is kept (open
+    3), so the failure stays plain; the doc says so.
+22. `Engine.Title()` is exported and `title()` calls it until adoption. Every shipped builder
+    stays exported with a "Replaced by `Client.X`" line: `Info`, `InfoError`, `EngineHint`,
+    `ComposeUp`, `ComposeDown`, `Start`, `Stop`, `Restart`, `List`, `ParseList`, `Exec`,
+    `Upload`, `Logs`, `NoPrevious`, `LogOptions`, `ExecOptions`. The package doc says the
+    builders are the old form.
+23. Tests keep the lifted names of the T6 text, less `TestListLabelFilterMatchesInGo` (point
+    B). Added: a row per `New` refusal, the two-core argv for `plugin` and `standalone`, the
+    `Inspect` verdicts from printed arrays, `Endpoint` and `Remote`, the copy colon rule, the
+    exec NUL rule, every `Pull` policy word, and the pure helpers. Smoke rows as the T6 text,
+    plus: `context inspect` with `DOCKER_HOST` set, and the missing-image exit code and stdout
+    of `image inspect` on both engines. The `nerdctl` row waits with point A.
+
 ### T7: `kube.Client` part 1 (catalogue 2.5)
 
 Methods: `Pin` (Context given: it wins, nothing runs; else `config current-context`; `ErrNoContext`

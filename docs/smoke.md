@@ -305,6 +305,45 @@ refusals from a scratch program until the first tool adopts them.
 - [ ] `SubIDs` as an ordinary user: `/etc/subuid` and `/etc/subgid` are read (Readable true), and
       with one made unreadable the other's text is kept and Readable is false.
 
+## T6: `containercli.Client` (not yet run)
+
+Run on a Linux host with docker (24 or later, the compose plugin) and on a host with podman; each row
+drives the `Client` over `runner.Exec` from a scratch program until the first tool adopts it. No row
+runs nerdctl: it waits until after v1.0.0 (owner, 2026-12-10).
+
+- [ ] `inspect` of a container that does not exist, on docker 24 or later and on podman: record the
+      exit code and what stdout holds (`[]` or nothing). `Inspect` reads the printed array, so one
+      name asked and missing must be `ErrNotFound` on both, and an engine that is down must stay a
+      plain failure, never "not found". With two names, one present, `ErrPartial` carries the one
+      found.
+- [ ] `image inspect` of an image the host does not have, on both engines: record the exit code and
+      stdout (`[]`, or nothing with a message on stderr). `InspectImage` must give `ErrNotFound` on
+      either; `Pull` with `missing` pulls only then.
+- [ ] `image inspect` of a local-only image (built or loaded, never pulled): `RepoDigests` is empty
+      and the call still answers.
+- [ ] Piped compose and pull output (`ComposeUp`, `ComposeDown` and `Pull` with stdout and stderr as
+      pipes, then at a terminal): progress is readable in both, and at a terminal no stderr is kept,
+      so a failed pull there stays a plain failure.
+- [ ] `stats --no-stream` with the four-field template on both engines: the fields are the engine's
+      own strings, the name has no leading slash, and a stopped container gives a line or none
+      (record which).
+- [ ] `ComposeUp` on the compose plugin and on the standalone `docker-compose`: `-f -`, `-p` and
+      `--project-directory` are accepted, `-p` agrees with the file's `name:`, and a secret passed in
+      `Env` reaches the file's `${VAR}` without appearing in `ps` output.
+- [ ] `Pull` of a private image without a login: the failure reads as `ErrRefused` and names
+      `docker login <registry>`; record the exact stderr on docker and on podman, and whether Docker
+      Hub's "denied" text for a missing repository matches the classifier. A wrong tag reads as
+      `ErrNotFound`; with the registry down or unresolvable, `ErrUnanswered`. No login runs.
+- [ ] Compose plugin missing (a docker with no `compose` subcommand): `ComposeVersion` is
+      `ErrUnsupported` with the install hint, and the message names no config key.
+- [ ] `Endpoint` with `DOCKER_HOST` set and no `Context`, then with a named context: `context
+      inspect --format "{{.Endpoints.docker.Host}}"` answers the host in both, and `Remote` is true for
+      a `tcp://` or `ssh://` one. Record what an unset `DOCKER_HOST` prints.
+- [ ] `Logs` with `Tail` and `Since` on both engines (`--since 90s`, `--tail 20`); `Previous` is
+      refused before any run. `CopyTo` and `CopyFrom` with a `./` local that holds a colon.
+- [ ] `Attach` with `Stdin` and `TTY` to a running container, then `exit 5`: the `Result` carries 5
+      and the error is nil; Ctrl-C reaches the child and not the tool.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

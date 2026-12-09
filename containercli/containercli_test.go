@@ -116,7 +116,6 @@ func TestLifecycleArgv(t *testing.T) {
 		{Start(base, "connector").Argv, "start"},
 		{Stop(base, "connector").Argv, "stop"},
 		{Restart(base, "connector").Argv, "restart"},
-		{Remove(base, "connector").Argv, "rm"},
 	} {
 		if want := []string{"docker", "--context", "prod", c.verb, "connector"}; !reflect.DeepEqual(c.got, want) {
 			t.Errorf("argv = %v, want %v", c.got, want)

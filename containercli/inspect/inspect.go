@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"unicode"
 
 	"github.com/hafio/go-deploy-utility/runner"
 )
@@ -22,7 +21,8 @@ import (
 // container subcommand answers for containers alone, so an image or a volume with
 // the same name never does. base is the engine argv the tool built and checked with
 // execguard, and it is copied. With no names there is nothing to ask, and ok is
-// false.
+// false. Replaced by containercli.Client.Inspect, which runs the command, decodes the
+// answer and names a missing container by kind.
 func Containers(base []string, names ...string) (c runner.Cmd, ok bool) {
 	if len(names) == 0 {
 		return runner.Cmd{}, false
@@ -62,9 +62,18 @@ type Container struct {
 	Networks []string
 
 	// Secrets are the names of the secrets podman created the container with; docker
-	// reports none, since its compose secrets arrive as mounts.
+	// reports none, since its compose secrets arrive as mounts. SecretRefs carries the
+	// same secrets with their IDs, and replaces this field at adoption.
 	Secrets []string
+
+	// SecretRefs are the secrets podman created the container with, each with its ID,
+	// in the order the engine listed them. Docker reports none.
+	SecretRefs []Secret
 }
+
+// Secret is one secret a container was created with: its name and its ID, which is
+// what tells a secret of that name replaced since the container was made.
+type Secret struct{ Name, ID string }
 
 // State is the container's run state.
 type State struct {
@@ -104,9 +113,7 @@ type wire struct {
 	Config       struct {
 		Image   string
 		Labels  map[string]string
-		Secrets []struct {
-			Name string
-		}
+		Secrets []wireSecret
 	}
 	HostConfig struct {
 		NanoCpus, Memory int64
@@ -117,10 +124,11 @@ type wire struct {
 	}
 	// Secrets is a fallback for an answer that lists them outside Config. Podman
 	// reports them under Config (libpod's InspectContainerConfig).
-	Secrets []struct {
-		Name string
-	}
+	Secrets []wireSecret
 }
+
+// wireSecret is one secret of the engine's answer.
+type wireSecret struct{ Name, ID string }
 
 // Decode reads Containers' answer, a JSON array, in the order the engine returned
 // it. An empty answer, one that is not JSON and one that is not an array are errors;
@@ -169,6 +177,7 @@ func Decode(out string) ([]Container, error) {
 		}
 		for _, s := range secrets {
 			c.Secrets = append(c.Secrets, s.Name)
+			c.SecretRefs = append(c.SecretRefs, Secret{Name: s.Name, ID: s.ID})
 		}
 		cs = append(cs, c)
 	}
@@ -186,17 +195,59 @@ func health(spellings ...*Health) Health {
 	return Health{}
 }
 
-// Printable drops every control character and every format character (category
-// Cf) from s. Names, statuses, error text and mount paths come from the engine,
-// about a container the tool did not necessarily create. A terminal escape inside
-// one would be acted on by the terminal that prints it, and a bidi override or a
-// zero-width character makes the line read differently from its bytes, which is
-// why execguard refuses the same characters in a command.
-func Printable(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return -1
+// Find picks the container named exactly name out of cs, as Decode reported it (docker's
+// leading slash already gone). An empty name matches nothing, and an ID is not a name.
+func Find(cs []Container, name string) (Container, bool) {
+	if name != "" {
+		for _, c := range cs {
+			if c.Name == name {
+				return c, true
+			}
 		}
-		return r
-	}, s)
+	}
+	return Container{}, false
 }
+
+// Image is one image as the engine reported it: the fields a tool reads to decide
+// whether a container's image command is its own.
+type Image struct {
+	// RepoDigests are the digests the image is known by, as the engine wrote them
+	// (name@sha256:...), empty for an image built or loaded locally.
+	RepoDigests []string
+
+	// Entrypoint and Cmd are the image's own (Config.Entrypoint and Config.Cmd), empty
+	// when the image sets none.
+	Entrypoint, Cmd []string
+}
+
+// imageWire is the shape of one element of `image inspect`.
+type imageWire struct {
+	RepoDigests []string
+	Config      struct {
+		Entrypoint, Cmd []string
+	}
+}
+
+// DecodeImages reads `image inspect`'s answer, a JSON array, in the order the engine
+// returned it, under Decode's rules: an empty answer, one that is not JSON and one that
+// is not an array are errors; an empty array is no images.
+func DecodeImages(out string) ([]Image, error) {
+	out = strings.TrimSpace(out)
+	if out == "" {
+		return nil, errors.New("inspect: the engine answered nothing; check that the image exists " +
+			"and that the engine is reachable")
+	}
+	var ws []imageWire
+	if err := json.Unmarshal([]byte(out), &ws); err != nil {
+		return nil, fmt.Errorf("inspect: the engine's answer is not a list of images: %w", err)
+	}
+	is := make([]Image, 0, len(ws))
+	for _, w := range ws {
+		is = append(is, Image{RepoDigests: w.RepoDigests, Entrypoint: w.Config.Entrypoint, Cmd: w.Config.Cmd})
+	}
+	return is, nil
+}
+
+// Printable drops every control character and every format character (category Cf)
+// from s: it is runner.Printable, kept under this name until the tools have adopted it.
+func Printable(s string) string { return runner.Printable(s) }

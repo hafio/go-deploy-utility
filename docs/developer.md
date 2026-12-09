@@ -90,6 +90,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | T3 | `systemd`, `internal/clientcore` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T3, with its go-ahead note. `systemd.Client` (`New`, `With`, `DaemonReload`, `Start`, `Stop`, `Restart`, `State`, `LoadState`, `NRestarts`, `Show`, `Linger`, `EnableLinger`, `Run`, `Output`), `UnitState` with `Active` and `Stopped` ("unknown" is stopped), `ShowOptions`, `RunOptions`, `ValidUnit` and `ValidProperty`. `internal/clientcore`: `Cmd.AnyExit`, read by `Answer` for a command whose stdout is its answer whatever the exit code. Every shipped builder and parser keeps working and now says which method replaces it |
 | T4 | `podman`, `containerart/workload` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T4, with its go-ahead note. `podman.Client` (`New`, `With`, `CreateSecret`, `RemoveSecrets`, `SecretMatches`, `SecretLabels`, `SecretIDs`, `IDMap`, `Unshare`, `Run`, `Output`), `Config`, `RunOptions`, `IDMaps`, `Labels` and `Owned`. The podman version is read once per client, behind a pointer `With` shares, and an unreadable one counts as below 4.7. `workload.CheckSecretName`: the store-name rule a `Secret`'s `Name` passes, exported for the client. Every shipped builder and parser keeps working and now says which method replaces it, except `QuadletDir` and `SystemQuadletDir`, which stay |
 | T5 | `rootless` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T5, with its go-ahead note. `rootless.Host` (`ReadFile`, `Stat`, `Getenv`, `LookupID`, `Linux`), `OSHost`, and its reads `SubIDs`, `RuntimeDir`, `UserSession`, `HardLimit` (`ErrNoLimits`), `AccountName` and `Login`; the pure `CheckIDMaps` (`*IDMapError`), `SubIDRefusal` and `LingerFix`. No child process is started for a read. A name printed into a line an administrator pastes is held to a login-name grammar; a name from `$LOGNAME` or `$USER` is printed with a request to check it, and with no name the usermod line carries a placeholder, since usermod takes a login name and not a uid (owner 2026-12-09). The shipped `UserSession`, `CheckIDMap`, `NextFreeRange`, `SubIDFix`, `ProcLimits` and `HardLimit` keep working and say what replaces them |
+| T6 | `containercli`, `containercli/inspect` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T6, with its go-ahead note. `containercli.Client` (`New`, `With`, `Info`, `ComposeVersion`, `List`, `Inspect`, `InspectImage`, `Stats`, `Endpoint`, `ComposeUp`, `ComposeDown`, `Start`, `Stop`, `Restart`, `Logs`, `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom`, `Pull`, `Container`, `Run`, `Output`), `Config{Engine, CLI, Compose, Context, Rootless, Env}` checked once in `New` (`CLI` takes `docker` only: nerdctl waits until after v1.0.0 by the owner's ruling of 2026-12-10), `ListOptions`, `ComposeOptions`, `RunOptions`, `StatRow`. Docker holds two cores, the engine's and compose's (the plugin, or the standalone `docker-compose`); Podman has no compose and answers `ErrUnsupported` before any run. `Container(name)` is a `runner.Target`, pinned by `var _ runner.Target`. `Pull` applies the pull policy word and reads a failed pull's kept stderr into `ErrNotFound`, `ErrUnanswered` or `ErrRefused` (a pure function; no login runs, nothing is retried). New pure helpers: `CheckName`, `SafeNames`, `FindRow`, `Remote`, `ComposeDigestEntry` and `Engine.Title`. `inspect`: `Secret`, `Container.SecretRefs`, `Find`, `Image` and `DecodeImages`; `Printable` calls `runner.Printable`. `Remove` is deleted (neither tool calls it); every other shipped builder stays and now says which method replaces it. Lookups are by name only: there is no label filter (owner 2026-12-09) |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -146,7 +147,8 @@ installs a signal handler or a console mode for longer than the call (least priv
 `runner.Target` (T2) is the interface `containercli` and `kube` will bind to one container, pod
 or container-in-pod: `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom` and `Logs`,
 with `runner.AttachOptions{Stdin, TTY, In, Out, Err}` and `runner.LogOptions{Follow, Timestamps,
-Previous, Tail, Since}`. T2 adds the types only; no client implements `Target` until T6 and T8.
+Previous, Tail, Since}`. T2 added the types only; `containercli.Client.Container` (T6) implements
+`Target`, and `kube` follows at T8.
 
 `internal/terminal` (T2) is what the core and the shared packages ask of the terminal, with no
 state and no import of any other package of the module. `IsCharDevice` is the test `confirm` and
@@ -578,6 +580,18 @@ Notes on the available packages:
   `inspect.Decode` strips docker's leading slash, takes health from the first of
   `State.Health` and `State.Healthcheck` with a status, and never decodes the
   environment. A tool prints engine text through `inspect.Printable`.
+- `containercli.Client` (T6) runs the same commands through a `runner.Setup`, and
+  the builders above are its old form. A container name passes `ValidName` before
+  anything runs, and a refusal is `ErrNotStarted` that never shows the value.
+  Compose takes `-p <project>` as well, the project held to `CheckName`, and the
+  environment travels on `Cmd.Env`, so a `Result` names keys only. Exec's argv is
+  refused only when empty or holding a NUL byte, since a script of several lines
+  is one `sh -c` argument. `Pull` applies the policy word of the sink
+  (`SinkCompose` on Docker, `SinkQuadlet` on Podman) and never logs in: a login
+  failure names `<cli> login <registry>` for the user to run. A pull's failure is
+  classified only from the stderr the core kept, which is none when stderr is a
+  live terminal, so there it stays plain. Lookups are by name; there is no label
+  filter.
 - `watch.Loop` redraws only when `watch.CanRedraw` says the output is a terminal
   that takes escape sequences, and appends 60-column section lines otherwise. A
   refresh error goes to the tool's `Warn` and the loop carries on; a refresh that
