@@ -3,6 +3,7 @@ package deployutility
 import (
 	"testing"
 
+	"github.com/hafio/go-deploy-utility/cataloguetest"
 	"github.com/hafio/go-deploy-utility/notice"
 	"github.com/hafio/go-deploy-utility/notice/noticetest"
 )
@@ -16,4 +17,11 @@ func TestEveryDocCarriesTheSupportNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	noticetest.AssertDocs(t, n, ".", noticetest.Options{Strict: true})
+}
+
+// TestTheCatalogueMatchesTheTests: docs/test.md lists every test function in
+// the module by name, and its file and function counts match the tree, so a
+// renamed, added or removed test fails until the catalogue follows.
+func TestTheCatalogueMatchesTheTests(t *testing.T) {
+	cataloguetest.Assert(t, ".", cataloguetest.Options{})
 }

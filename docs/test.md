@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-129 test files, 1054 test functions. Two are not tests, and both are os/exec
+131 test files, 1099 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -33,7 +33,7 @@ helper-process shims that the tests re-execute as a child:
 
 | Package | Files | Tests |
 | --- | --- | --- |
-| root (`deployutility`) | 1 | 1 |
+| root (`deployutility`) | 1 | 2 |
 | exitcode | 1 | 12 |
 | abbrev | 1 | 14 |
 | notice | 1 | 8 |
@@ -56,17 +56,19 @@ helper-process shims that the tests re-execute as a child:
 | rootless | 3 | 44 |
 | containercli | 11 | 106 |
 | containercli/inspect | 1 | 14 |
-| watch | 2 | 16 |
+| watch | 2 | 21 |
 | kube | 15 | 129 |
 | kube/rbac | 2 | 18 |
 | kube/nsgate | 5 | 44 |
 | atomicfile | 2 | 31 |
+| goldentest | 1 | 2 |
+| cataloguetest | 1 | 37 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 4 | 43 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **129** | **1054** |
+| **Total** | **131** | **1099** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -91,6 +93,7 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestEveryDocCarriesTheSupportNotice` | README.md and every `docs/*.md` open with this module's notice directly under the H1; `docs/handoff/` is not checked | B `internal/cli/commanddoc_test.go`, re-targeted |
+| `TestTheCatalogueMatchesTheTests` | `docs/test.md` lists every test by name, and its summary sentence and package table match the tree, checked by `cataloguetest.Assert` | new |
 
 ### exitcode, exitcode_test.go
 
@@ -1265,6 +1268,11 @@ ruled label lookups out (2026-12-09).
 | `TestLoopFramesDrawsNothingForARefreshCutShort` | A refresh that returns once the context is done, with nil or an error, writes nothing, warns nothing and ends with nil without another pause | new; from A `TestWatchStatusDrawsNothingForARefreshCutShort`, mirrors `TestLoopEndsQuietlyOnCancel` |
 | `TestLoopFramesRefusesBadOptions` | An interval below 1s, no Out, no Warn or no refresh fails before anything is written | new; mirrors `TestLoopRefusesBadOptions` |
 | `TestCanRedraw` | A regular file, no file and an unreadable file are not redrawn; a character device is, except the Windows null device, which is no console | new |
+| `TestLoopEndsOnAUsageError` | A usage error from the refresh ends Loop after one pass and is returned as it is, with no Warn and no pause | new |
+| `TestLoopEndsOnAWrappedUsageError` | A usage error wrapped with `%w` is still one and ends Loop the same way | new |
+| `TestLoopFramesDrawsNothingForAUsageError` | After one good frame, a refresh that writes to its frame and returns a usage error draws nothing, so Out holds exactly the first frame; the error comes back and nothing is warned | new |
+| `TestLoopFramesWritesNothingForAUsageErrorOnTheFirstPass` | With no earlier frame, a usage error leaves Out empty: no clear, no header, no frame | new |
+| `TestAUsageErrorAfterCtrlCEndsBothFormsWithNil` | A usage error returned once the context is done is not returned; Ctrl-C wins and both forms end with nil | new |
 
 ### watch, vt_windows_test.go
 
@@ -1542,6 +1550,55 @@ Built on unix only.
 | `TestLinkPlantedBeforeRenameIsReplaced` | A link at the target that the check did not see (lstat reports nothing there) is replaced by the rename, and its destination is untouched, for both the output and the install form | new |
 | `TestTakenTemporaryNameIsNotFollowed` | A symbolic link already at the first temporary name is not opened (O_EXCL): the create fails with fs.ErrExist, another name is used, and the link's destination is untouched | new |
 
+### goldentest, goldentest_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestDiffEqualTextsReportNothing` | Equal texts, empty ones included, give an empty report | new |
+| `TestDiffReports` | Every report shape in full: zero to three context lines, which text ends first, an empty text, the final newline alone, characters the quoting makes visible, and a long line printed whole | new |
+
+### cataloguetest, cataloguetest_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestMatchingTreeLayoutM` | Backticked names, Test / What it covers / Source columns, "### pkg, file_test.go" headings, several tables for one directory, a root row that carries the module name and bold Total numbers all pass | new |
+| `TestMatchingTreeLayoutB` | Backticked names under "## internal/x" and "### file_test.go" headings, one table per file, a directory that is not the root | new |
+| `TestMatchingTreeLayoutA` | Bare names under Test / Case / Verifies columns, with one name repeated down a single table once per case, count as one listing | new |
+| `TestTestWithNoRow` | A test function that no table lists is named with its directory and told to get a row | new |
+| `TestRowWithNoTest` | A row for a name that no test file defines is reported with its line and told to be removed or corrected | new |
+| `TestRenamedTestReportsBothFindings` | A renamed test is one row with no test and one test with no row, reported together, the row first because it has a line | new |
+| `TestTwinRemovedFromOnePackage` | A name defined in two directories passes with two tables, and fails once one of the functions is removed | new |
+| `TestNameListedInMoreTablesThanFunctions` | A second table that lists a name one function carries is reported with both lines | new |
+| `TestNameListedInFewerTablesThanFunctions` | A name that two directories define and one table lists is reported with both directories | new |
+| `TestTwoNamesInOneCellRefused` | A first cell that starts with a name and holds more, outside its backticks or inside them, is refused with its line, and the name it dropped has no row | new |
+| `TestHeaderCellAndProseAreNotNames` | The header cell Test is never read, and a first cell that is prose, Tests, a lower-case continuation, an unclosed backtick or an indented line is not a test row | new |
+| `TestWhatCountsAsATest` | Test alone, Test_x, Test1, TestX with a named, unnamed or blank parameter and a dot-imported *T are tests; TestMain, a method, two parameters, a result, a lower-case continuation, a type parameter and a parameter that is not a pointer to T are not | new |
+| `TestBuildConstrainedFileIsCounted` | A file behind //go:build windows is read and counted, so the catalogue does not depend on the host | new |
+| `TestWhatIsNotWalked` | Testdata, vendor, a dot directory, an underscore directory, a nested module and a Skip entry are left out at any depth, and other directories and non-test files are read as usual | new |
+| `TestSkipEntries` | An Options.Skip entry, also one written with a trailing slash or a leading ./, keeps its directory out, and one that does not exist is not an error | new |
+| `TestRootWithoutGoModRefused` | A root with no go.mod is the wrong directory, and the error names it | new |
+| `TestMissingCatalogueRefused` | A catalogue that does not exist stops the check, naming the default path and a custom one | new |
+| `TestInvalidDocPathRefused` | A catalogue path that is absolute or climbs out of the root is refused before anything is read | new |
+| `TestUnparsableTestFileRefused` | A test file that does not parse stops the check, names the file and keeps the parser's error | new |
+| `TestFailedReadsRefused` | A test file or the catalogue that cannot be read stops the check, names the path and keeps the cause | new |
+| `TestWalkErrorRefused` | A directory that cannot be listed stops the check, naming it and keeping the cause | new |
+| `TestSummarySentenceWrong` | A wrong file count or function count is reported at its line with both pairs of numbers | new |
+| `TestSummarySentenceMissing` | A catalogue without the sentence is told to add it, with the tree's numbers | new |
+| `TestPackageTableMissing` | A catalogue whose table is not headed Package, Files, Tests is told to add one | new |
+| `TestPackageRowWrongNumbers` | A row whose numbers differ from its directory's is reported with both pairs | new |
+| `TestPackageRowMissing` | A directory with a test file and no row is reported with its two numbers and the row to add | new |
+| `TestPackageRowForDirectoryWithoutTests` | A row for a directory that holds no _test.go file is reported | new |
+| `TestPackageDirectoryNamedTwice` | A directory named by two rows is reported at the second, with the line of the first | new |
+| `TestTotalRowWrongOrMissing` | A Total row that differs from the tree is reported with both pairs, and a table with no Total row is told to add one | new |
+| `TestPackageNumberNotANumber` | A Files or Tests cell that is not a decimal number, or is missing, is reported with its line and the other checks on that row are left out | new |
+| `TestPackageRowWithoutDirectoryName` | A row whose first cell is only bold marks or backticks names no directory | new |
+| `TestFileWithoutTestFunctionCounts` | A _test.go file with no test function is a file in its directory's row, and adds nothing to Tests | new |
+| `TestCRLFCatalogue` | A catalogue with CRLF line ends passes | new |
+| `TestFindingsComeTogetherInOrder` | Every finding comes back in one error under one header, those with a catalogue line first by line, then the rest by text | new |
+| `TestCheckOnARealDirectory` | Check reads a directory on disk, passes when the catalogue matches and names the mismatch when it does not | new |
+| `TestCustomDocPath` | Options.Doc points at another catalogue under the root, and the findings name that path | new |
+| `TestAssertReportsOnce` | A matching catalogue reports nothing, and a mismatch is reported once with every finding in that one report | new |
+
 ### internal/clientcore, core_test.go, state_test.go
 
 External package (`clientcore_test`); `export_test.go` carries the seams. A rig is a core over
@@ -1644,7 +1701,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from W, the atomic write (2026-12-10; T9 was 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from X, the golden diff, the catalogue gate and the watch loop's usage error (2026-12-10; W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

@@ -498,6 +498,25 @@ first Windows run of the package's tests is the tag pipeline's Windows runner.
 - [ ] An interrupted write (kill the process during a large `InstallFrom`) leaves the previous file
       whole and at most one `.atomicfile-*.tmp` beside it, which no directory reader picks up.
 
+## X: the watch loop's usage error and the golden diff (not yet run)
+
+Run each row on a real terminal with both tools built from this workspace through the untracked
+`go.work`. Both tools already call `watch.LoopFrames`, so the watch rows can be run now; the
+last row waits until a tool has adopted `goldentest.Diff`.
+
+- [ ] solace-util on a Kubernetes env, `broker status --watch --pod nope`: the usage error is
+      printed, no header and no cleared screen are drawn, and the exit code is 2.
+- [ ] The same command with its output piped to a file: no section line is written and the exit
+      code is 2.
+- [ ] solmq-conn-util, `status -w` with `--platform kubernetes --container <name>` and no
+      kubernetes section in env.yaml: it ends with the usage error and exit code 2, nothing drawn.
+- [ ] In either tool, a watch whose engine goes away mid-run still warns "-- trying again in
+      <interval>" and carries on, and Ctrl-C exits 0.
+- [ ] A usage error on a later pass, if one can be provoked: the last complete frame stays on
+      screen above the error.
+- [ ] A golden mismatch forced in one tool's test after adoption reads as the plan's example: the
+      header, three lines of context, then the got and want lines.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

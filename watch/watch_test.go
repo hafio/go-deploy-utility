@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hafio/go-deploy-utility/exitcode"
 )
 
 // clock starts at a fixed time and moves on by the interval each call.
@@ -450,6 +452,140 @@ func TestCanRedraw(t *testing.T) {
 	if fi, _ := null.Stat(); fi.Mode()&os.ModeCharDevice != 0 {
 		if want := runtime.GOOS != "windows"; CanRedraw(null) != want {
 			t.Errorf("CanRedraw(%s) = %v on %s, want %v", os.DevNull, !want, runtime.GOOS, want)
+		}
+	}
+}
+
+// usageRig is the options for the usage-error tests, with every seam counting: a
+// pause or a warning is a failure, since neither may follow a usage error.
+type usageRig struct {
+	out    writes
+	warned []string
+	slept  int
+}
+
+func (r *usageRig) options() Options {
+	o := Options{Every: time.Second, Title: "t", Redraw: true, Out: &r.out, Now: clock()}
+	o.Warn = func(m string) { r.warned = append(r.warned, m) }
+	o.Sleep = func(context.Context, time.Duration) error {
+		r.slept++
+		return nil
+	}
+	return o
+}
+
+// checkUsageEnd asserts what every usage-error end has in common: the error comes
+// back unchanged, a tool would exit 2 on it, and there was no Warn and no pause.
+func checkUsageEnd(t *testing.T, r *usageRig, err, want error, calls int) {
+	t.Helper()
+	if err != want || calls != 1 {
+		t.Errorf("returned %v after %d refreshes, want %v unchanged after 1", err, calls, want)
+	}
+	if !exitcode.IsUsage(err) || exitcode.Code(err) != exitcode.Usage {
+		t.Errorf("exitcode.Code(%v) = %d, want %d", err, exitcode.Code(err), exitcode.Usage)
+	}
+	if len(r.warned) != 0 || r.slept != 0 {
+		t.Errorf("warned %q and paused %d times, want neither after a usage error", r.warned, r.slept)
+	}
+}
+
+// TestLoopEndsOnAUsageError: a usage error from the refresh ends Loop after one pass
+// and is returned as it is, with no Warn and no pause.
+func TestLoopEndsOnAUsageError(t *testing.T) {
+	var r usageRig
+	usage := exitcode.Usagef("unknown flag --bogus")
+	calls := 0
+	err := Loop(context.Background(), r.options(), func(time.Time) error {
+		calls++
+		return usage
+	})
+	checkUsageEnd(t, &r, err, usage, calls)
+}
+
+// TestLoopEndsOnAWrappedUsageError: a usage error wrapped with %w is still one, and
+// ends Loop the same way.
+func TestLoopEndsOnAWrappedUsageError(t *testing.T) {
+	var r usageRig
+	wrapped := fmt.Errorf("status: %w", exitcode.Usagef("unknown flag --bogus"))
+	calls := 0
+	err := Loop(context.Background(), r.options(), func(time.Time) error {
+		calls++
+		return wrapped
+	})
+	checkUsageEnd(t, &r, err, wrapped, calls)
+}
+
+// TestLoopFramesDrawsNothingForAUsageError: after one good frame, a second refresh
+// that writes to its frame and then returns a usage error draws nothing, so the
+// output is exactly the first frame; the error comes back and nothing is warned.
+func TestLoopFramesDrawsNothingForAUsageError(t *testing.T) {
+	var r usageRig
+	usage := exitcode.Usagef("unknown flag --bogus")
+	calls := 0
+	err := LoopFrames(context.Background(), r.options(), func(_ time.Time, frame io.Writer) error {
+		calls++
+		if calls == 1 {
+			io.WriteString(frame, "report\n")
+			return nil
+		}
+		io.WriteString(frame, "half a report\n")
+		return usage
+	})
+	if err != usage || calls != 2 || r.slept != 1 || len(r.warned) != 0 {
+		t.Errorf("returned %v after %d refreshes, %d pauses, warned %q; want the usage error after 2, 1 and none",
+			err, calls, r.slept, r.warned)
+	}
+	want := []string{ClearScreen + "Every 1s: t   2026-11-04 09:30:00   Ctrl-C to stop\n\nreport\n"}
+	if !reflect.DeepEqual(r.out.calls, want) {
+		t.Errorf("writes =\n%q\nwant only the first frame:\n%q", r.out.calls, want)
+	}
+	if !exitcode.IsUsage(err) || exitcode.Code(err) != exitcode.Usage {
+		t.Errorf("exitcode.Code(%v) = %d, want %d", err, exitcode.Code(err), exitcode.Usage)
+	}
+}
+
+// TestLoopFramesWritesNothingForAUsageErrorOnTheFirstPass: with no earlier frame, a
+// usage error leaves Out empty: no clear, no header, no frame.
+func TestLoopFramesWritesNothingForAUsageErrorOnTheFirstPass(t *testing.T) {
+	var r usageRig
+	usage := exitcode.Usagef("unknown flag --bogus")
+	calls := 0
+	err := LoopFrames(context.Background(), r.options(), func(_ time.Time, frame io.Writer) error {
+		calls++
+		io.WriteString(frame, "half a report\n")
+		return usage
+	})
+	checkUsageEnd(t, &r, err, usage, calls)
+	if len(r.out.calls) != 0 {
+		t.Errorf("a usage error must draw nothing, got %q", r.out.calls)
+	}
+}
+
+// TestAUsageErrorAfterCtrlCEndsBothFormsWithNil: a usage error returned once the
+// context is done is not returned; Ctrl-C wins and both forms end with nil.
+func TestAUsageErrorAfterCtrlCEndsBothFormsWithNil(t *testing.T) {
+	usage := exitcode.Usagef("unknown flag --bogus")
+	for name, form := range map[string]func(ctx context.Context, cancel func(), o Options) error{
+		"Loop": func(ctx context.Context, cancel func(), o Options) error {
+			return Loop(ctx, o, func(time.Time) error {
+				cancel()
+				return usage
+			})
+		},
+		"LoopFrames": func(ctx context.Context, cancel func(), o Options) error {
+			return LoopFrames(ctx, o, func(time.Time, io.Writer) error {
+				cancel()
+				return usage
+			})
+		},
+	} {
+		var r usageRig
+		ctx, cancel := context.WithCancel(context.Background())
+		err := form(ctx, cancel, r.options())
+		cancel()
+		if err != nil || len(r.warned) != 0 || r.slept != 0 {
+			t.Errorf("%s: returned %v, warned %q, paused %d times; want nil, no warning and no pause",
+				name, err, r.warned, r.slept)
 		}
 	}
 }

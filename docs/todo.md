@@ -355,6 +355,15 @@ solmq-conn-util keeps one local copy until the shared helper exists (decided 202
 - The output shape: the first differing line with context, or a full line diff.
 - Whether `paritydoc` uses the same function for its own message.
 
+### Ruled 2026-12-10 (plan X, docs/design/2026-12-10-plan-diff-catalogue-watch.md)
+
+- The package is `goldentest`, with one function, `Diff(got, want string) string`.
+- The output is the first differing line with the three lines before it.
+- `paritydoc` keeps its own message: it names the doc line and the body line and carries the
+  remedy.
+- Correction to "Today": solmq-conn-util's three copies are in three packages and do not
+  print alike, and both tools' copies miss texts that differ only in the final newline.
+
 ## 6. Every artifact states its network mode
 
 Raised 2026-11-13 from the solmq-conn-util review of its container posture.
@@ -495,6 +504,17 @@ solmq-conn-util's gate compares names (decided 2026-11-13).
 ### Undecided
 
 - The catalogue format the check reads, since the three files differ today.
+
+### Ruled 2026-12-10 (plan X, docs/design/2026-12-10-plan-diff-catalogue-watch.md)
+
+- The package is `cataloguetest`.
+- The gate holds the catalogue to names and totals. The three layouts stay: a name is the
+  first cell of a table row, and a name is listed in as many tables as functions carry it.
+- The totals are the summary sentence and the per-package table this module and solace-util
+  have. solmq-conn-util's snapshot line becomes that summary at adoption, its own
+  three-totals test goes, and its case-row count is no longer gated.
+- `TestMain` is not a test, so solace-util's count drops by one at adoption, and its two
+  rows that hold two names are split.
 
 ## 9. Remove is idempotent on every platform
 
@@ -755,6 +775,17 @@ corrected 2026-11-15), so the rule changes both tools.
 ### Undecided
 
 - Nothing in this item.
+
+### Ruled 2026-12-10 (plan X, docs/design/2026-12-10-plan-diff-catalogue-watch.md)
+
+- A usage error draws nothing: `LoopFrames` returns it before the header and the frame are
+  written, and the tool prints it as it does without `--watch`.
+- Correction to "Decided": solace-util does not check `--pod` before the loop yet. That is
+  an adoption line.
+- Neither tool calls `watch.Loop`; each calls `watch.LoopFrames` once.
+- Rule 13 of the parity body is edited with the parity edit list, not in this step: "A
+  failed refresh is reported and retried, unless it is a usage error, which ends the loop
+  with that error."
 
 ## 14. One check for the log tail count
 

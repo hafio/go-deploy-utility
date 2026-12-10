@@ -98,6 +98,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | T8 | `kube`, `runner`, `containercli` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T8, with its go-ahead note. `kube.Pod{Namespace, Name, Container}` and `Client.Pod`, a `runner.Target` pinned by `var _ runner.Target`, whose seven methods call the client's own `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom` and `Logs` (each takes a `Pod`); `WorkloadLogs` (kind and name, for `deployment`, `statefulset`, `daemonset`, `replicaset` and `job`); `SecretKeys` (names only, from a constant template), `CheckSecretKeys` with the pure `MissingKeys`, and `SecretValue` (base64 decoded in the module); `Top` and `TopRow{Pod, Container, CPU, Memory}` (one call for the namespace, rows kept by pod name); `ServerVersion` and `Versions{Client, Server}`. `runner.LogOptions.FromNow` is `--tail 0`, refused together with a `Tail`, and `containercli.Client.Logs` honours it as `kube` does. The seven target methods carry no rule and do not set `KeepStderr`, since kubectl's stderr and the command's are one stream, so a failure there is the plain failure. A local path of `CopyTo` and `CopyFrom` holds no colon (kubectl reads the first one as the end of a pod name). `SecretValue` keeps no stderr, so a refused read is the plain failure. `Exec`, `Upload`, `Logs`, `ExecOptions` and `LogOptions` stay and now say which method replaces them. Not built, by the owner's rulings of 2026-12-10: `ListLabelled` (lookups are by name only), `WhoAmI` (after v1) and `NamespaceLabels`. Least privilege: the Secret reads need `get` on the one Secret, `Top` needs `list` on pod metrics, `ServerVersion` only reaches the API server, and no method escalates |
 | T9 | `kube`, `kube/rbac`, `kube/nsgate`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T9, with its go-ahead note. `kube`: `RunOptions.AnyExit` (read by `Output` only: a command that started and exited non-zero returns the stdout it wrote with the error), `Object{Kind, Name}` with `String()` and `ValidResource`. `kube/rbac`: `Run(ctx, kc, p)` asks the question on a `kube.Client` with `AnyExit`, keeps both streams off the writers and returns a `*RefusedError` (which now answers `errors.Is(err, runner.ErrRefused)`), `ErrUnanswered` with the login hint for no verdict, and `ErrNotStarted` for an argument outside its rule; a probe of `namespaces` with a `Name` is asked `auth can-i <verb> namespaces/<name> -n <name>`, so an identity that may delete only that namespace passes. `rbac` imports `kube` and `charset`. `kube/nsgate`: `DeleteNamespaceName`, `Object` as an alias of `kube.Object`, `DeleteProbeFor(ns)`, `Read(ctx, kc, ns)` and the `Listing` it returns with `Listing.Occupants(owned)`, and the pure `Decide(Facts)` with `Facts` and `Action` (`Keep`, `Delete`, `Ask`). `Read` reads no label and, through one fixed template, only metadata, so no Secret or ConfigMap value leaves kubectl. `nsgate` imports `confirm`. `confirm`: `Prompter.AskName(prompt, want)`, for the typed namespace name. The gate's order is now `Decide`, `Protected`, `Read` and `Occupants`, `rbac.Run` of `DeleteProbeFor`, the questions (a yes, then the typed name), `kube.Client.DeleteNamespace`; `--no-prompt` alone never deletes a namespace. `CanI`, `Check`, `List`, `Occupants(out, owned)` and `DeleteProbe()` stay until adoption and now say what replaces them; `Answer`, `Refused` and `Verdict` stay |
 | W | `atomicfile` | new; plan 2026-12-10 (docs/design/2026-12-10-plan-atomic-write.md). The module's one file-writing helper, standard library only: `Output(path, content)` for a `generate` output, `Install(path, content, mode)` and `InstallFrom(path, reader, mode)` for a file a tool installs, and `Check(path)`, which runs the refusals a write would make and reports whether a regular file is there. Every entry refuses an empty path and a target that exists and is a symbolic link (a dangling one too), a directory or anything else that is not a regular file; only the last element of the path is checked. `Output` leaves the mode to the umask (0666 less the umask, no chmod, secrets included) and creates no directory, so a missing one is an error. `Install` and `InstallFrom` set the exact mode on the open temporary file before the first byte, whatever the umask is, and create missing directories with 0755 (an install only); a mode is refused unless it holds only permission bits and gives the owner read and write; a nil reader is refused. The temporary file is `.atomicfile-<16 hex>.tmp`, created with O_EXCL beside the target, so a file or link planted under its name is never opened. The sequence ends with a sync, a close and a rename over the target; any failure closes and removes the temporary file and returns an error naming the step and the path. The directory is not synced. On Windows the rename is tried once, and a failure says the file may be open in another program, with a hint to close it and run again; the previous file stays whole. No tool changes until adoption |
+| X | `goldentest`, `cataloguetest`, `watch` | new; plan 2026-12-10 (docs/design/2026-12-10-plan-diff-catalogue-watch.md). `goldentest.Diff(got, want)` returns "" for equal texts and otherwise a report of the first line where they part: the header "first difference at line N:", up to three numbered lines of context, then the got and want lines, each shown with `%q` and none clipped; one text with no line N, or only the final newline differing, has its own one-line shape. It reads no file, owns no update flag and imports only the standard library, no `testing`. `cataloguetest.Check(root, Options{Doc, Skip})` and `Assert(t, root, Options)` check a catalogue (`docs/test.md` by default) against the tree: every test function has a row (one test name alone in the first cell), a name is listed in as many tables as functions carry it, the sentence "<F> test files, <N> test functions" is right, and the Package / Files / Tests table has the right row per directory (the word root for the module root) and a Total row; every finding is returned in one error with its line. Imports the standard library only, with `testing`, `go/parser`, `go/ast` and `go/token`. `watch`: a refresh error for which `exitcode.IsUsage` is true ends `Loop` and `LoopFrames` and is returned unchanged, `LoopFrames` draws nothing for it, and every other error is still warned and retried; Ctrl-C still ends both with nil. `watch` now imports `exitcode`. The root test `TestTheCatalogueMatchesTheTests` runs `cataloguetest.Assert` on `docs/test.md`. At adoption they replace A's three `lineDiff` copies and `TestTestCatalogSnapshotInSync`, and B's two `firstDiff` copies; no tool changes until then |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -139,7 +140,8 @@ program, with a `State` of its own, for a client that pins its context. To add a
 3. Add its row to the package's `client_test.go` with the fake: argv, what it captures,
    what goes to each writer, every `Kind`.
 4. Add it to the catalogue table of [test.md](test.md) and, when only a real engine can
-   confirm it, to [smoke.md](smoke.md).
+   confirm it, to [smoke.md](smoke.md). The root test `TestTheCatalogueMatchesTheTests` gates
+   the catalogue: a missing row, a wrong count or a stale name fails it.
 
 `Core.Attach(op, cmd, runner.AttachOptions)` (T2) is the sixth way to run a command and takes
 none of the five classes, because the child gets the operator's own three files and there is no
@@ -449,6 +451,22 @@ Notes on the available packages:
   `compose.ServiceSecrets`, `compose.TopSecrets` and `quadlet.Secret` are the
   secret wiring: values come from the environment compose runs with or from
   podman's secret store, never from the file, and targets are absolute.
+- `goldentest.Diff(got, want)` is what a golden test puts in its mismatch message: "" for
+  equal texts, else the first line where they part with up to three lines before it, the got
+  and want lines shown with `%q` (so a tab, a trailing space or a carriage return can be
+  seen), or one sentence when only the final newline differs. It imports no `testing`, reads
+  no file and owns no update flag; the tool's message names the stale file and says how to
+  regenerate it.
+- `cataloguetest` checks a test catalogue (`docs/test.md` by default, `Options.Doc`) against
+  the test functions of the tree. A catalogue keeps one test name alone in the first cell of a
+  row (the name may be in one pair of backticks), lists a name in as many tables as functions
+  carry it, holds the sentence "<F> test files, <N> test functions", and has a Package /
+  Files / Tests table with a row per directory that holds a `_test.go` file (the word `root`
+  for the module root) and a Total row. A test is a top-level `TestXxx(t *testing.T)` with no
+  receiver, type parameter or result; every `_test.go` file is read whatever its build
+  constraint. The walk skips `testdata`, `vendor`, directories starting with "." or "_",
+  nested modules and `Options.Skip`. Every finding comes back in one error, with its line in
+  the catalogue.
 - `artifacttest` checks rendered artifacts, and a tool passes every shape it
   renders. It covers:
   - the widening spellings of both tools (`Widening()`);
@@ -607,15 +625,18 @@ Notes on the available packages:
   filter.
 - `watch.Loop` redraws only when `watch.CanRedraw` says the output is a terminal
   that takes escape sequences, and appends 60-column section lines otherwise. A
-  refresh error goes to the tool's `Warn` and the loop carries on; a refresh that
-  reports its own failure returns nil. The loop ends with nil when its context
-  does, so Ctrl-C exits 0.
+  refresh error goes to the tool's `Warn` and the loop carries on, except a usage error
+  (`exitcode.IsUsage`, wrapped or not), which no retry can fix: it ends the loop and is
+  returned unchanged. A refresh that reports its own failure returns nil. The loop ends with
+  nil when its context does, so Ctrl-C exits 0, and it wins over a usage error returned once
+  the context is done.
 - `watch.LoopFrames` is the same loop for a slow refresh, such as a status report
   that runs commands inside containers. The refresh writes its frame to the
   writer it is given; the clear, header and frame then go to `Out` in one Write,
   so the last frame stays on screen while the next is collected. A refresh that
   returns once the context is done writes nothing, and a refresh error is written
-  with its header before `Warn`. `Loop` stays for a refresh that is quick or
+  with its header before `Warn`, but a usage error draws nothing, so the last complete frame
+  stays above it. `Loop` stays for a refresh that is quick or
   streams its own output.
 - `kube` builders take `base`, the guarded kubectl argv with any `--context` or
   `--kubeconfig`, and put a namespace after the subcommand's own arguments as

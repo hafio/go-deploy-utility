@@ -37,9 +37,11 @@ may change the API.
 | `containerart/compose`, `containerart/quadlet`, `containerart/artifacttest` | Compose and quadlet escaping and quoting, hardening lines, secret wiring, posture checks | available |
 | `containerart/kubernetes`, `internal/libver` | Kubernetes documents (Secret, TLS and registry Secret, Namespace, ConfigMap, volume, claim, Service, custom and raw) and the workloads (Deployment, StatefulSet, ReplicaSet, DaemonSet, Job, CronJob, Pod) with hardening stated, ownership labels and the lib annotation | available |
 | `podman`, `systemd`, `rootless` | Podman and systemd commands, rootless rules, host checks | available |
-| `containercli`, `containercli/inspect`, `watch` | Docker and compose commands, inspect decoding, the watch loop and a variant that collects before it clears | available |
+| `containercli`, `containercli/inspect`, `watch` | Docker and compose commands, inspect decoding, the watch loop (a failed refresh is retried, a usage error ends it) and a variant that collects before it clears | available |
 | `kube`, `kube/rbac`, `kube/nsgate` | kubectl (or oc) commands and the `Client` that runs them (pods as a `runner.Target`, Secret key reads, top, server version), pod names by naming convention, permission probes (`rbac.Run`), the namespace gate (a metadata-only listing and the question table) | available |
 | `atomicfile` | The module's one file-writing helper: writes through a temporary file and a rename; `Output` for a `generate` output (mode by umask), `Install` and `InstallFrom` for an installed file (exact mode), `Check` before a tool's "overwrite?" question | available |
+| `goldentest` | Where two texts first part: the first differing line with three lines of context, for a golden-file test's message | available |
+| `cataloguetest` | The test-catalogue gate: checks `docs/test.md` against the test functions that exist | available |
 
 ## Using it
 

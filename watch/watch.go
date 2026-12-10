@@ -2,7 +2,9 @@
 // solace-util. On a terminal each refresh redraws the screen in place; anywhere
 // else (a pipe, a file, a console without escape processing) each refresh is
 // appended under a timestamped section line, so no escape bytes reach a log. A
-// refresh that fails is reported and retried. Ctrl-C ends the loop with success.
+// refresh that fails is reported and retried, unless it is a usage error
+// (exitcode.IsUsage), which no retry can fix: that ends the loop with the error
+// unchanged. Ctrl-C ends the loop with success.
 //
 // Loop writes the header and then lets the refresh print as it goes. LoopFrames
 // collects each refresh first and draws it only once it is complete, so the last
@@ -19,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hafio/go-deploy-utility/exitcode"
 	"github.com/hafio/go-deploy-utility/internal/terminal"
 )
 
@@ -77,8 +80,11 @@ type Options struct {
 // signal.NotifyContext(ctx, os.Interrupt), and Ctrl-C exits 0. Each pass writes the
 // header (or the section line), calls refresh with the pass's time, and sleeps
 // Every. A refresh error goes to Warn and the loop carries on; a refresh that
-// reports its own failure returns nil, so nothing is printed twice. An error
-// returned after ctx is done is the interruption itself and ends the loop quietly.
+// reports its own failure returns nil, so nothing is printed twice. An error that
+// is a usage error (exitcode.IsUsage) ends the loop and is returned unchanged,
+// with no Warn and no pause, because no retry can fix it; the header of that pass
+// is already out. An error returned after ctx is done is the interruption itself
+// and ends the loop quietly with nil, usage error or not.
 //
 // Options that cannot work (an interval out of range, no Out, Warn or refresh) are
 // an error before anything runs.
@@ -101,10 +107,13 @@ func Loop(ctx context.Context, o Options, refresh func(now time.Time) error) err
 // written before the first refresh returns, and the last frame stays on screen
 // until the next is complete. A refresh that returns once ctx is done was cut
 // short, so it writes nothing at all, not even the header, and the loop ends with
-// nil: Ctrl-C leaves the last complete frame in place. A refresh error is written
-// first, with the header and whatever the refresh wrote before failing, and then
-// goes to Warn, so no clear can wipe the message. Otherwise it is Loop: the same
-// Options, checks, pause, retry and quiet end.
+// nil: Ctrl-C leaves the last complete frame in place. A refresh that returns a
+// usage error (exitcode.IsUsage) draws nothing either, dropping what it wrote to
+// its frame, so the last complete frame stays, and the loop ends with that error
+// unchanged. Any other refresh error is written first, with the header and
+// whatever the refresh wrote before failing, and then goes to Warn, so no clear
+// can wipe the message. Otherwise it is Loop: the same Options, checks, pause,
+// retry and quiet end.
 func LoopFrames(ctx context.Context, o Options, refresh func(now time.Time, frame io.Writer) error) error {
 	var frame, screen bytes.Buffer
 	return loop(ctx, o, refresh != nil, func(t time.Time) error {
@@ -112,6 +121,9 @@ func LoopFrames(ctx context.Context, o Options, refresh func(now time.Time, fram
 		err := refresh(t, &frame)
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if exitcode.IsUsage(err) {
+			return err
 		}
 		screen.Reset()
 		screen.WriteString(o.head(t))
@@ -123,9 +135,10 @@ func LoopFrames(ctx context.Context, o Options, refresh func(now time.Time, fram
 
 // loop checks o and then makes one pass per interval until ctx is done. set says
 // whether the caller's refresh function is present. A pass error goes to Warn,
-// unless ctx is done, which ends the loop with nil. The error text is trimmed
-// first: one that carries a command's stderr often ends in a newline, which would
-// push the retry onto a line of its own.
+// unless ctx is done, which ends the loop with nil, or it is a usage error, which
+// ends the loop with that error unchanged (the ctx check comes first). The error
+// text is trimmed first: one that carries a command's stderr often ends in a
+// newline, which would push the retry onto a line of its own.
 func loop(ctx context.Context, o Options, set bool, pass func(t time.Time) error) error {
 	if err := CheckInterval(o.Every); err != nil {
 		return err
@@ -144,6 +157,9 @@ func loop(ctx context.Context, o Options, set bool, pass func(t time.Time) error
 		if err := pass(now()); err != nil {
 			if ctx.Err() != nil {
 				return nil
+			}
+			if exitcode.IsUsage(err) {
+				return err
 			}
 			o.Warn(fmt.Sprintf("%s -- trying again in %s", strings.TrimSpace(err.Error()), o.Every))
 		}
