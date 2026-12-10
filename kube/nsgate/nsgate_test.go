@@ -107,8 +107,8 @@ func TestOccupantsDiscountsClusterDefaults(t *testing.T) {
 // name, what they own followed by uid or kind and name, a root that is not listed,
 // and anything already terminating with its children.
 func TestOccupantsDiscountsOwnedAndTerminating(t *testing.T) {
-	owned := []Object{{"Deployment", "solmq-connector"}, {"ConfigMap", "solmq-connector-config"},
-		{"pubsubpluseventbroker", "dev-broker"}}
+	owned := []Object{{Kind: "Deployment", Name: "solmq-connector"},
+		{Kind: "ConfigMap", Name: "solmq-connector-config"}, {Kind: "pubsubpluseventbroker", Name: "dev-broker"}}
 	got := occupants(t, listing(
 		obj("Deployment", "solmq-connector", `"uid": "d1"`, ""),
 		obj("ConfigMap", "solmq-connector-config", "", ""),
@@ -138,7 +138,7 @@ func TestOccupantsNameCollisionAcrossKinds(t *testing.T) {
 		obj("Deployment", "broker", "", ""),
 		obj("PersistentVolumeClaim", "broker", "", ""),
 		obj("Pod", "broker-x", `"ownerReferences": [{"kind": "PersistentVolumeClaim", "name": "broker"}]`, ""),
-	), []Object{{"deployment", "broker"}})
+	), []Object{{Kind: "deployment", Name: "broker"}})
 	if want := []string{"persistentvolumeclaim/broker", "pod/broker-x"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Occupants = %v, want %v", got, want)
 	}
@@ -151,7 +151,7 @@ func TestOccupantsStatefulSetPVCsCount(t *testing.T) {
 	got := occupants(t, listing(
 		obj("StatefulSet", "dev-broker-pubsubplus-p", "", ""),
 		obj("PersistentVolumeClaim", "data-dev-broker-pubsubplus-p-0", "", ""),
-	), []Object{{"StatefulSet", "dev-broker-pubsubplus-p"}})
+	), []Object{{Kind: "StatefulSet", Name: "dev-broker-pubsubplus-p"}})
 	if want := []string{"persistentvolumeclaim/data-dev-broker-pubsubplus-p-0"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Occupants = %v, want %v", got, want)
 	}

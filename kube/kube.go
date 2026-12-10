@@ -258,6 +258,23 @@ func ValidKind(s string) bool {
 	return true
 }
 
+// ValidResource reports whether s is a resource name as `api-resources -o name` prints it
+// and `auth can-i` takes it, such as `pods` or `deployments.apps`: 1 to 253 characters
+// of lower-case ASCII letters, digits, '-' and '.', with a letter or digit at each end.
+func ValidResource(s string) bool {
+	if s == "" || len(s) > 253 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		alnum := c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+		if !alnum && !((c == '-' || c == '.') && i > 0 && i < len(s)-1) {
+			return false
+		}
+	}
+	return true
+}
+
 // ValidContext reports whether s is a kubeconfig context name that is safe to write
 // as the one argv token --context=<s>: it passes charset.CheckValue (no control,
 // whitespace or shell character; the ':', '/', '@' and '_' that cloud contexts carry

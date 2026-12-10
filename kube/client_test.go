@@ -905,3 +905,47 @@ func TestWithRedirectsOutput(t *testing.T) {
 		t.Errorf("a nil writer wrote %q to the original's", r.stdout.String())
 	}
 }
+
+// TestOutputAnyExitKeepsStdoutOnANonZeroExit: `auth can-i` prints "no" and exits 1, so with
+// AnyExit Output returns the stdout together with the error (code and stderr kept); without
+// it the bytes are dropped, and Run ignores the option.
+func TestOutputAnyExitKeepsStdoutOnANonZeroExit(t *testing.T) {
+	ctx := context.Background()
+	args := []string{"auth", "can-i", "delete", "pods"}
+	reply := runnertest.Reply{Stdout: "no\n", Stderr: "Warning: x\n", Code: 1}
+
+	r := newRig(t, kube.Config{}, always(reply))
+	out, res, err := r.client.Output(ctx, args, kube.RunOptions{AnyExit: true})
+	if string(out) != "no\n" {
+		t.Errorf("Output with AnyExit = %q, want the stdout %q", out, "no\n")
+	}
+	if e := asError(t, err); e.Code != 1 || e.Stderr != "Warning: x\n" {
+		t.Errorf("Code = %d, Stderr = %q, want 1 and the stderr kept", e.Code, e.Stderr)
+	}
+	assertArgvs(t, r, res, kc(args...))
+
+	r = newRig(t, kube.Config{}, always(reply))
+	out, _, err = r.client.Output(ctx, args, kube.RunOptions{})
+	if out != nil || err == nil {
+		t.Errorf("Output without AnyExit = %q, %v, want nil bytes and the error", out, err)
+	}
+
+	r = newRig(t, kube.Config{}, always(reply))
+	_, err = r.client.Run(ctx, args, kube.RunOptions{AnyExit: true})
+	if err == nil || r.stdout.String() != "no\n" {
+		t.Errorf("Run with AnyExit: err = %v, stdout = %q, want the error and the stdout on the writer", err, r.stdout)
+	}
+}
+
+// TestOutputAnyExitReturnsNothingWhenNotRun: a command that never started or was cancelled
+// has no answer, whatever AnyExit says.
+func TestOutputAnyExitReturnsNothingWhenNotRun(t *testing.T) {
+	done, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := newRig(t, kube.Config{}, always(runnertest.Reply{Stdout: "no\n", Code: 1}))
+	out, _, err := r.client.Output(done, []string{"auth", "can-i", "get", "pods"}, kube.RunOptions{AnyExit: true})
+	if out != nil {
+		t.Errorf("Output = %q, want nil", out)
+	}
+	assertDoneContext(t, r, err)
+}

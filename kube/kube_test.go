@@ -274,6 +274,26 @@ func TestValidKind(t *testing.T) {
 	}
 }
 
+// TestValidResource: a resource name as `api-resources -o name` prints it, with a letter or
+// digit at each end and at most 253 characters.
+func TestValidResource(t *testing.T) {
+	for _, c := range []struct {
+		s    string
+		want bool
+	}{
+		{"pods", true}, {"deployments.apps", true}, {"events.events.k8s.io", true},
+		{"pubsubpluseventbrokers.pubsubplus.solace.com", true}, {"a", true}, {"1a", true}, {"a-1", true},
+		{strings.Repeat("a", 253), true},
+		{"", false}, {"Pods", false}, {"-pods", false}, {"pods-", false}, {".pods", false}, {"pods.", false},
+		{"po ds", false}, {"a,b", false}, {"pods/log", false}, {"a_b", false}, {"pods\n", false},
+		{"-", false}, {".", false}, {strings.Repeat("a", 254), false},
+	} {
+		if got := ValidResource(c.s); got != c.want {
+			t.Errorf("ValidResource(%q) = %v, want %v", c.s, got, c.want)
+		}
+	}
+}
+
 // TestValidContext: one word charset.CheckValue accepts, not starting with '-', so the cloud
 // contexts with ':', '/', '@' and '_' pass.
 func TestValidContext(t *testing.T) {

@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-121 test files, 970 test functions. Two are not tests, and both are os/exec
+127 test files, 1023 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -40,7 +40,7 @@ helper-process shims that the tests re-execute as a child:
 | notice/noticetest | 1 | 15 |
 | paritydoc | 1 | 9 |
 | charset | 1 | 7 |
-| confirm | 3 | 21 |
+| confirm | 3 | 25 |
 | execguard | 3 | 29 |
 | envref | 1 | 10 |
 | runner | 6 | 73 |
@@ -57,15 +57,15 @@ helper-process shims that the tests re-execute as a child:
 | containercli | 11 | 106 |
 | containercli/inspect | 1 | 14 |
 | watch | 2 | 16 |
-| kube | 14 | 125 |
-| kube/rbac | 1 | 7 |
-| kube/nsgate | 1 | 10 |
+| kube | 15 | 129 |
+| kube/rbac | 2 | 18 |
+| kube/nsgate | 5 | 44 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 4 | 43 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **121** | **968** |
+| **Total** | **127** | **1021** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -217,6 +217,10 @@ names and rows unchanged.
 | `TestIsNotTerminalThroughWrapping` | The check sees through wrapping | new |
 | `TestUnansweredWrapsEOF` | The end-of-input error wraps `io.EOF` | new |
 | `TestNoPromptName` | `NoPromptName` is `no-prompt` and `DefaultNoPromptFlag` is that name with the dashes | new (T1) |
+| `TestAskNameMatchesOnlyTheExactName` | The typed name must equal the wanted one byte for byte, case included; white space around the reply is trimmed; an empty `want` never matches, even an empty reply; the prompt is written | new (T9) |
+| `TestAskNameOnANonTerminalNeitherWritesNorReads` | No terminal is a `*NotTerminalError`, with no prompt written and nothing read | new (T9) |
+| `TestAskNameEndOfInputIsUnanswered` | Input that ends before a reply is not answered and not an error, and the next message starts on a new line | new (T9) |
+| `TestAskNameFollowsAnAskOnTheSameInput` | One write answers an `Ask` and then `AskName`, since both read through the run's one buffered reader | new (T9) |
 
 ### execguard, execguard_test.go
 
@@ -1284,9 +1288,9 @@ hosted runner is not; smoke S8 is the other check.
 | `TestShQuote` | One sh word with nothing expanded, a single quote included | new |
 | `TestUploadScript` | The cat, and the quoted mkdir of the destination's directory first when asked | new |
 
-### kube, kube_test.go, clientutil_test.go, client_test.go, pods_test.go, rollout_test.go, get_test.go, pods_client_test.go, namespace_test.go, pod_test.go, logs_test.go, target_test.go, secret_test.go, top_test.go, version_test.go
+### kube, kube_test.go, clientutil_test.go, client_test.go, pods_test.go, rollout_test.go, get_test.go, pods_client_test.go, namespace_test.go, pod_test.go, logs_test.go, target_test.go, secret_test.go, top_test.go, version_test.go, object_test.go
 
-The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` is too, since it reaches private helpers. The client tests are an external package (`kube_test`): a rig (`client_test.go`) is a `Client` over a fake with two buffers as writers. Every refusal row asserts the error kind, that no command ran and that the refused value (`marker`) is absent from the error text; the Secret rule of `Get` is run in each spelling. A test that carries a lifted name keeps it, and `docs/design/2026-12-06-plan-t-clients.md` parts T7 and T8 list the rest. The T8 files (`pod_test.go`, `logs_test.go`, `target_test.go`, `secret_test.go`, `top_test.go`, `version_test.go`) are external too; a pod-target method carries no rule, so its tests assert the plain failure. `NamespaceLabels`, `WhoAmI` and `ListLabelled` are not built, so no test names them.
+The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` is too, since it reaches private helpers. The client tests are an external package (`kube_test`): a rig (`client_test.go`) is a `Client` over a fake with two buffers as writers. Every refusal row asserts the error kind, that no command ran and that the refused value (`marker`) is absent from the error text; the Secret rule of `Get` is run in each spelling. A test that carries a lifted name keeps it, and `docs/design/2026-12-06-plan-t-clients.md` parts T7 and T8 list the rest. The T8 files (`pod_test.go`, `logs_test.go`, `target_test.go`, `secret_test.go`, `top_test.go`, `version_test.go`) are external too; a pod-target method carries no rule, so its tests assert the plain failure. `object_test.go` (T9) is external too. `NamespaceLabels`, `WhoAmI` and `ListLabelled` are not built, so no test names them.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -1305,6 +1309,7 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestValidLabel` | The DNS-1123 label rule, 63 characters at most | new; the rule is A's `lifecycleNameRE` (`cmd/solmq-conn-util/lifecycle.go`) |
 | `TestBuildersCopyInputs` | No builder writes through the base | new |
 | `TestValidKind` | Lower-case letters, digits, `.` and `-`, starting with a letter | new (T7) |
+| `TestValidResource` | A resource name as `api-resources -o name` prints it (`pods`, `deployments.apps`, a long group), a letter or digit at each end, 253 characters at most; an empty name, an upper-case one, a leading or trailing `-` or `.`, a space, a comma, a `/`, a `_` and a newline are refused | new (T9) |
 | `TestValidContext` | One word `charset.CheckValue` accepts and not starting with `-`, so cloud contexts with `:`, `/`, `@` and `_` pass | new (T7) |
 | `TestProtected` | The cluster's own namespaces and an empty name; `nsgate.Protected` is this function | new (T7) |
 | `TestCommandKeepsStderr` | Every command of a Client sets `KeepStderr`, puts the Forbidden rule first and carries the stdin and the extra rules after it | new (T7) |
@@ -1341,6 +1346,8 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestDeleteNamed` | The argv with the names in order, `-n` only for a namespaced kind, the timeout in whole seconds, `ErrTimedOut` for a wait that ran out | new (T7) |
 | `TestRunAndOutput` | Arguments follow the program and flags, stdin is fed, `Run` writes both streams to the writers and `Output` returns stdout; none, or a control character, is refused with nothing run | new (T7) |
 | `TestWithRedirectsOutput` | `With` returns a copy that writes to its own writers and leaves the original's alone; nil discards a stream | new (T7) |
+| `TestOutputAnyExitKeepsStdoutOnANonZeroExit` | With `AnyExit`, `Output` returns the stdout of a command that exited 1 together with the error (code and stderr kept); without it the bytes are dropped; `Run` ignores the option | new (T9) |
+| `TestOutputAnyExitReturnsNothingWhenNotRun` | A command that never started because the context had ended returns nil bytes whatever `AnyExit` says | new (T9) |
 | `TestPodsOf` | Each kind keeps the names of its own shape and nothing else, sorted: `myapp` against `myapp-web`, a StatefulSet against a Deployment, an indexed Job, a CronJob, the 63-character cut, an empty input | new (T7) |
 | `TestPodsOfRefusals` | A kind outside the six words and a name that is no subdomain are refused with no pod kept and the value not shown | new (T7) |
 | `TestScale` | `scale <kind>/<name> [-n <ns>] --replicas=<n>`; zero is a count; no namespace leaves `-n` out | new (T7) |
@@ -1415,20 +1422,34 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestServerVersionAnswers` | kubectl's shape, `oc`'s shape with its extra fields, and the answers that are no version: no `serverVersion`, an empty one, and text that is not JSON | new (T8) |
 | `TestServerVersionNoAnswer` | kubectl prints its own version and exits 1 when the server is away: `ErrUnanswered` with the hint, the code and the stderr kept, and no versions | new (T8) |
 | `TestServerVersionKeepsOtherKinds` | A refused read stays `ErrRefused` and a context that has ended starts nothing, so neither is blamed on the API server | new (T8) |
+| `TestObjectString` | The lower-case kind, a slash and the name | new (T9) |
 
-### kube/rbac, rbac_test.go
+### kube/rbac, rbac_test.go, run_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestCanIArgv` | Cluster-scoped and all-namespaces questions asked cluster-wide, namespaced ones in their namespace, a named probe, a subresource flag, the context's namespace when none is given, any case | new; cases from B `internal/k8s/preflight_test.go` `TestCanIArgsScopesByResourceKind` and A `TestPreflightReadVerbsAskOnlyWhatTheyUse` |
+| `TestCanIArgv` | Cluster-scoped and all-namespaces questions asked cluster-wide, namespaced ones in their namespace, a named probe, a subresource flag, the context's namespace when none is given, any case, and one named namespace asked in itself (`namespaces/<name> -n <name>`, whatever `Namespace` and `AllNamespaces` say) | new; cases from B `internal/k8s/preflight_test.go` `TestCanIArgsScopesByResourceKind` and A `TestPreflightReadVerbsAskOnlyWhatTheyUse` |
 | `TestClusterScoped` | The cluster-scoped resources, in any case | new; the table is B's `clusterScoped` |
 | `TestAnswer` | The last non-empty line, past warnings, blank lines and CRLF | new; cases from B `TestCanIAnswerReadsTheLastLine` |
 | `TestRefused` | `no`, `no - ...` and `no (...)`; `nope`, `no such host`, empty and `yes` are not | new; cases from B `TestCanIRefusedReadsEveryRefusalSpelling` |
 | `TestVerdict` | A refusal under exit 1 is answered; a yes with an error is not trusted | new; cases from B `TestCanIAnswersWithoutFailing` |
-| `TestCheck` | A warned yes passes; refusals name the permission, the place (a namespace, the current namespace, the cluster) and the binding to ask for; no verdict wraps the cause with kubectl's words and the login hint; an unreadable answer is refused | new; cases from B `TestPreflightRefusalIsNotAllowed`, `TestPreflightAcceptsAWarnedYes` and `TestPreflightRefusesAnUnreadableAnswer`, A `TestPreflightRefusalNamesThePermission` |
+| `TestCheck` | A warned yes passes; refusals name the permission, the place (a namespace, the current namespace, the cluster) and the binding to ask for; no verdict wraps the cause with kubectl's words and the login hint; an unreadable answer is refused; a named namespace is refused as `namespace "<name>"` with a role binding | new; cases from B `TestPreflightRefusalIsNotAllowed`, `TestPreflightAcceptsAWarnedYes` and `TestPreflightRefusesAnUnreadableAnswer`, A `TestPreflightRefusalNamesThePermission` |
 | `TestProbeString` | `get pods/log`, `bind clusterroles/<name>` | new |
+| `TestRunArgv` | Each probe shape is asked as `CanI` asks it, after the program, a named namespace in itself, and the `Result` names the command | new (T9) |
+| `TestRunReadsTheVerdict` | A yes passes, also under a warning printed above it; a warning above a refusal does not hide it | new (T9) |
+| `TestRunDeniedIsRefusedBothWays` | kubectl exits 1 on `no`, which is still an answer: a `*RefusedError` that `errors.As` finds and `errors.Is` reads as `runner.ErrRefused`, in each of kubectl's spellings | new (T9) |
+| `TestPreflightRefusalIsARefusedError` | A refusal, in any spelling and with a non-zero exit, is a `*RefusedError`; a probe nobody could answer is not and keeps its log-in advice; the advice names a role binding for a namespaced kind, a cluster role binding for a cluster-scoped one, and a role binding for a named namespace | B `internal/k8s/preflight_test.go`, same name, carried onto `Run` |
+| `TestRunRefusesBeforeRunning` | A nil client and each argument outside its rule (verb, resource, name, subresource, namespace) is `ErrNotStarted` with code -1 and the not-run `Result`; nothing runs and the value is not shown | new (T9) |
+| `TestRunNoVerdictIsUnanswered` | A command that exited non-zero with no verdict (an expired login) is `ErrUnanswered` with the code and stderr kept, the login hint and kubectl's words once, whatever kind the client gave the failure | new (T9) |
+| `TestRunExitZeroWithoutAYesIsUnanswered` | An exit 0 that is not `yes` is `ErrUnanswered`: a wrapper changed the output | new (T9) |
+| `TestRunEchoIsReturnedUnchanged` | Under `runner.Echo` the client's `ErrUnanswered` comes back as it is, with no login hint | new (T9) |
+| `TestRunCancelledContextIsReturnedUnchanged` | A context that has ended starts nothing, and the client's error is not blamed on the login | new (T9) |
+| `TestRunKeepsBothStreamsOffTheWriters` | The verdict is read, never printed, and kubectl's "not namespace scoped" warning does not reach the client's writers | new (T9) |
+| `TestRefusedErrorIs` | A `*RefusedError` is `runner.ErrRefused`, also wrapped, and no other kind | new (T9) |
 
-### kube/nsgate, nsgate_test.go
+### kube/nsgate, nsgate_test.go, rig_test.go, read_test.go, occupants_test.go, decide_test.go
+
+`rig_test.go` holds no test, only the rig (a `Client` over a fake with two buffers as writers), the argv helpers and `execTemplate`, which runs the listing template with Go's `text/template` over JSON fixtures decoded the way kubectl decodes them. The nsgate tests are in package `nsgate`, since they reach the template constant.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -1442,6 +1463,40 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestOccupantsStatefulSetPVCsCount` | A StatefulSet's claims keep the namespace | new; from B `TestRetainedPVCsKeepTheNamespace` |
 | `TestOccupantsOwnershipBlind` | With no owned objects, a deployment's own leftovers count | new |
 | `TestOccupantsRefusesUnreadable` | Empty, blank, not JSON, no items, null items, a single object, an item with no kind or name: each keeps the namespace | new; cases from A `TestNamespaceOccupantsRejectsUnreadableOutput` and B `TestNamespaceContentsErrorMeansOccupied` |
+| `TestNamespaceOccupantsDiscountsWhatKubernetesPutsThere` | The default ServiceAccount, `kube-root-ca.crt` and the default service account's token Secret are in every namespace and do not count | B `internal/k8s/namespace_test.go`, same name, over `Read` and `Listing.Occupants` |
+| `TestNamespaceOccupantsIgnoresClusterPolicyObjects` | A LimitRange, a ResourceQuota and an Event do not keep a namespace | B `internal/k8s/namespace_test.go`, same name, over `Read` and `Listing.Occupants` |
+| `TestNamespaceOccupantsReportsRealOccupants` | Another team's objects count, named as lower-case kind/name | B `internal/k8s/namespace_test.go`, same name, over `Read` and `Listing.Occupants` |
+| `TestNamespaceOccupantsDiscountsTheBrokerAndWhatItOwns` | The broker custom resource and what it owns by `ownerReferences`, and the Secrets the tool builds, do not count; a foreign Deployment does; the tool's objects are `kube.Object` values | B `internal/k8s/namespace_test.go`, same name, with `kube.Object` and the `Listing` |
+| `TestNamespaceOccupantsErrorMeansOccupied` | A listing that cannot be read is an error that says the namespace is kept, with the zero `Listing`; the namespace's name is not in the text (B also wanted it) | B `internal/k8s/namespace_test.go`, same name, adapted to `Read`'s errors |
+| `TestNamespaceOccupantsSkipsWhenTheRunnerAnswersNothing` | `Echo` and a silent runner give no listing: B's skipped check is `runner.ErrUnanswered` and the zero `Listing` here, so the namespace is kept | B `internal/k8s/namespace_test.go`, same name, adapted: an error instead of a skip |
+| `TestNamespaceOccupantsAsksOneQuestion` | Two quiet calls, not B's one: `api-resources` to find the listable kinds, then a template read, never `-o json` and never `--ignore-not-found` | B `internal/k8s/namespace_test.go`, same name, adapted to the two calls |
+| `TestListingOccupantsRows` | Each row of the built-in discount list leaves an object out, held to its API group, so the same kind and name in another group counts | new (T9) |
+| `TestListingOccupantsEndpoints` | An Endpoints follows its Service: left out when the Service is owned or itself left out, counted when no such Service does | new (T9) |
+| `TestListingOccupantsOwnedInAnyGroup` | An owned object is left out by kind (any case) and name in any API group, and what it owns goes with it | new (T9) |
+| `TestListingOccupantsRepeatsAndOrder` | One kind and name listed under two API groups counts once; the result is sorted | new (T9) |
+| `TestListingOccupantsNilOwned` | With no owned objects a deployment's own leftovers count too, and so does what they own | new (T9) |
+| `TestListingOccupantsZeroListing` | Nothing read is no occupant, with or without owned objects | new (T9) |
+| `TestListTemplateRoundTrip` | A usual list, run through the template the way kubectl does, reads back as the objects it holds, with the group, owners, type and the one annotation | new (T9) |
+| `TestListTemplateOptionalFields` | An item missing any optional field, or holding it as null, still executes and reads back as empty | new (T9) |
+| `TestListTemplateNeverPrintsValues` | A Secret's `data` and `stringData`, a ConfigMap's `data` and `binaryData`, the last-applied annotation and any other annotation are not in the output | new (T9) |
+| `TestListTemplateKeepsHostileNamesOnOneLine` | A name, uid or owner holding a tab, a newline or a quote stays one field on one line and reads back as it was | new (T9) |
+| `TestListTemplateText` | The template is plain ASCII with no control character and names no field that holds a value | new (T9) |
+| `TestReadMetadataOnly` | The `get` call carries the template and `--allow-missing-template-keys`, never `-o json`, and no Secret or ConfigMap value shows in the `Listing`, `Result`, error or either writer | new (T9) |
+| `TestReadArgv` | The exact argv of both calls, and the `Result` is the last call's | new (T9) |
+| `TestReadKindsDropRepeatsKeepOrder` | Repeated kinds in the `api-resources` answer are dropped and the order of first sightings is kept | new (T9) |
+| `TestReadRefusals` | A nil client and a namespace that is no DNS label run nothing, and the value is not shown | new (T9) |
+| `TestReadKindsGrammar` | An `api-resources` line that is no resource name, or no line at all, is `ErrUnanswered`, no second call is made and the line is not shown | new (T9) |
+| `TestReadRefusesUnreadableListing` | A `get` answer that is not exactly the template's output is `ErrUnanswered` with the zero `Listing` and none of it in the text: no first line, a top kind that is not `List`, no last line, a line that does not parse, an object with no name or kind, the raw object kubectl prints when a template fails | new (T9) |
+| `TestReadEmptyNamespace` | The template's output for an empty namespace is a listing with no occupant, not an error | new (T9) |
+| `TestReadPartialKeepsNamespace` | A command that exited non-zero, even after printing the rest, is `ErrPartial` with the code and stderr kept, the zero `Listing` and a text that says the namespace is kept; a failing `api-resources` makes no second call | new (T9) |
+| `TestReadEchoUnchanged` | A runner that only echoes gives the client's `ErrUnanswered` as it is, never `ErrPartial`, after the first call alone | new (T9) |
+| `TestReadCancelledContext` | A context that has ended stops the first command before it starts, and the client's error comes back as it is | new (T9) |
+| `TestReadKeepsBothStreamsOffTheWriters` | Both calls are quiet: no stdout or stderr of either reaches the client's writers | new (T9) |
+| `TestDecideTable` | Every row of the question table, all eight combinations of terminal, `--no-prompt` and `--delete-namespace` | new (T9) |
+| `TestDecideReasonsNameBothFlags` | A `Keep` says in one sentence which flags delete the namespace | new (T9) |
+| `TestDecideZeroActionIsKeep` | The zero `Action` keeps the namespace, so a gate that set none never deletes | new (T9) |
+| `TestDeleteNamespaceName` | The bare flag name `delete-namespace` | new (T9) |
+| `TestDeleteProbeFor` | `delete namespaces` of the one named namespace, with no namespace of its own | new (T9) |
 
 ### internal/clientcore, core_test.go, state_test.go
 
@@ -1545,7 +1600,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from T8 (2026-12-10; T7 was 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from T9 (2026-12-10; T8 was 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

@@ -30,7 +30,7 @@ may change the API.
 | `notice`, `notice/noticetest` | Support notice text and the doc gate that checks it | available |
 | `paritydoc` | Canonical `docs/parity.md` body and the check both tools run against it | available |
 | `abbrev` | Short forms for commands, platforms and roles | available |
-| `confirm` | Confirmation prompts for destructive commands | available |
+| `confirm` | Confirmation prompts for destructive commands, and a prompt answered by typing a name | available |
 | `charset` | The character rules (control, invisible and unsafe characters) and the check for a plain value | available |
 | `execguard`, `envref` | Command allowlist and token checks, the host-path check; environment-name references | available |
 | `runner`, `runner/runnertest` | The command runner seam and its test fake | available |
@@ -38,7 +38,7 @@ may change the API.
 | `containerart/kubernetes`, `internal/libver` | Kubernetes documents (Secret, TLS and registry Secret, Namespace, ConfigMap, volume, claim, Service, custom and raw) and the workloads (Deployment, StatefulSet, ReplicaSet, DaemonSet, Job, CronJob, Pod) with hardening stated, ownership labels and the lib annotation | available |
 | `podman`, `systemd`, `rootless` | Podman and systemd commands, rootless rules, host checks | available |
 | `containercli`, `containercli/inspect`, `watch` | Docker and compose commands, inspect decoding, the watch loop and a variant that collects before it clears | available |
-| `kube`, `kube/rbac`, `kube/nsgate` | kubectl (or oc) commands and the `Client` that runs them (pods as a `runner.Target`, Secret key reads, top, server version), pod names by naming convention, permission probes, the namespace gate | available |
+| `kube`, `kube/rbac`, `kube/nsgate` | kubectl (or oc) commands and the `Client` that runs them (pods as a `runner.Target`, Secret key reads, top, server version), pod names by naming convention, permission probes (`rbac.Run`), the namespace gate (a metadata-only listing and the question table) | available |
 
 ## Using it
 

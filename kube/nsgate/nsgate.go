@@ -7,12 +7,17 @@
 // this order, keeping the namespace with a warning at the first step that does not
 // pass:
 //
-//  1. Protected: the cluster's own namespaces are never deleted.
-//  2. List, then Occupants: a listing that is refused, fails or cannot be read keeps
-//     the namespace, and so does any occupant, which the warning names.
-//  3. rbac.Check of DeleteProbe, before asking, so nobody is asked and then refused.
-//  4. Confirm: --no-prompt approves; without a terminal the namespace is kept.
-//  5. kube.DeleteNamespace; a failure is a warning too.
+//  1. Decide, from the flags and whether there is a terminal. A Keep ends the gate
+//     before anything is read or probed. --no-prompt alone never deletes a namespace;
+//     it takes --delete-namespace as well.
+//  2. Protected: the cluster's own namespaces are never deleted.
+//  3. Read, then Listing.Occupants: a listing that is refused, fails or cannot be read
+//     keeps the namespace, and so does any occupant, which the warning names.
+//  4. rbac.Run of DeleteProbeFor, before asking, so nobody is asked and then refused.
+//  5. The questions, worded by the tool: a yes, then the typed namespace name
+//     (confirm.Prompter.Ask and AskName). Decide has already settled that --no-prompt
+//     with --delete-namespace needs neither.
+//  6. kube.Client.DeleteNamespace; a failure is a warning too.
 package nsgate
 
 import (
@@ -27,11 +32,16 @@ import (
 	"github.com/hafio/go-deploy-utility/runner"
 )
 
-// Object names one object a deployment created: its kind (any case) and name.
-type Object struct{ Kind, Name string }
+// DeleteNamespaceName is the bare name a tool registers its delete-namespace flag under,
+// so both tools spell it one way. Decide's reasons name it with confirm.NoPromptName.
+const DeleteNamespaceName = "delete-namespace"
 
-// matches reports whether the object is kind/name.
-func (o Object) matches(kind, name string) bool {
+// Object names one object a deployment created: its kind (any case) and name. It is
+// kube.Object, so the tools and the kube client hold one type.
+type Object = kube.Object
+
+// matches reports whether o is kind/name, the kind in any case.
+func matches(o Object, kind, name string) bool {
 	return strings.EqualFold(o.Kind, kind) && o.Name == name
 }
 
@@ -44,7 +54,7 @@ func Protected(ns string) bool { return kube.Protected(ns) }
 // all,persistentvolumeclaims,secrets,configmaps -n <ns> -o json`. It has no
 // --ignore-not-found, with which kubectl prints nothing at all for an empty list; a
 // namespace that is already gone lists as an empty one. base is the guarded kubectl
-// argv, and it is copied.
+// argv, and it is copied. Replaced by Read, which reads no Secret or ConfigMap value.
 func List(base []string, ns string) runner.Cmd {
 	argv := make([]string, 0, len(base)+6)
 	argv = append(argv, base...)
@@ -53,8 +63,15 @@ func List(base []string, ns string) runner.Cmd {
 }
 
 // DeleteProbe is the permission the delete needs, checked before the operator is
-// asked.
+// asked. Replaced by DeleteProbeFor, which asks about the one namespace.
 func DeleteProbe() rbac.Probe { return rbac.Probe{Verb: "delete", Resource: "namespaces"} }
+
+// DeleteProbeFor is the permission the delete of the one namespace ns needs, asked in the
+// namespace itself, so an identity that may delete only this namespace passes. It is
+// checked before the operator is asked.
+func DeleteProbeFor(ns string) rbac.Probe {
+	return rbac.Probe{Verb: "delete", Resource: "namespaces", Name: ns}
+}
 
 type ref struct{ Kind, Name, UID string }
 
@@ -70,7 +87,8 @@ type item struct {
 }
 
 // Occupants reads List's answer and returns what still occupies the namespace, as
-// sorted kind/name with the kind in lower case. None of these counts:
+// sorted kind/name with the kind in lower case. Replaced by Listing.Occupants. None of
+// these counts:
 //
 //   - an object being deleted (it has a deletionTimestamp);
 //   - an Event, LimitRange or ResourceQuota, which describe the namespace;
@@ -101,23 +119,18 @@ func Occupants(out string, owned []Object) ([]string, error) {
 			"unknown; it is kept")
 	}
 	items := *doc.Items
+	nodes := make([]node, len(items))
 	gone := make([]bool, len(items))
 	for i, it := range items {
 		if it.Kind == "" || it.Metadata.Name == "" {
 			return nil, fmt.Errorf("nsgate: the namespace listing holds an object with no kind or name "+
 				"(item %d); it is kept", i)
 		}
+		nodes[i] = node{kind: it.Kind, name: it.Metadata.Name, uid: it.Metadata.UID,
+			owners: it.Metadata.OwnerReferences}
 		gone[i] = discounted(it, owned)
 	}
-	// Follow ownership until nothing more changes: each pass can only add to gone.
-	for changed := true; changed; {
-		changed = false
-		for i, it := range items {
-			if !gone[i] && ownedBy(it, items, gone, owned) {
-				gone[i], changed = true, true
-			}
-		}
-	}
+	follow(nodes, gone, owned, nil)
 	var left []string
 	for i, it := range items {
 		if !gone[i] {
@@ -143,33 +156,57 @@ func discounted(it item, owned []Object) bool {
 		m.Annotations["kubernetes.io/service-account.name"] == "default":
 		return true
 	}
+	return ownedHas(owned, it.Kind, m.Name)
+}
+
+// ownedHas reports whether owned holds kind/name, the kind in any case.
+func ownedHas(owned []Object, kind, name string) bool {
 	for _, o := range owned {
-		if o.matches(it.Kind, m.Name) {
+		if matches(o, kind, name) {
 			return true
 		}
 	}
 	return false
 }
 
-// ownedBy reports whether one of it's owners is in owned or already left out.
-func ownedBy(it item, items []item, gone []bool, owned []Object) bool {
-	for _, r := range it.Metadata.OwnerReferences {
-		for _, o := range owned {
-			if o.matches(r.Kind, r.Name) {
-				return true
+// node is what the owner walk reads of an object: its kind, name and uid, and its
+// owners.
+type node struct {
+	kind, name, uid string
+	owners          []ref
+}
+
+// follow marks in gone every object that one of owned, or one already marked, owns,
+// and then every object extra (when not nil) says to leave out, until nothing more
+// changes: each pass can only add to gone.
+func follow(nodes []node, gone []bool, owned []Object, extra func(i int) bool) {
+	for changed := true; changed; {
+		changed = false
+		for i, n := range nodes {
+			if !gone[i] && (ownedBy(n, nodes, gone, owned) || (extra != nil && extra(i))) {
+				gone[i], changed = true, true
 			}
 		}
-		for j, owner := range items {
+	}
+}
+
+// ownedBy reports whether one of n's owners is in owned or already left out.
+func ownedBy(n node, nodes []node, gone []bool, owned []Object) bool {
+	for _, r := range n.owners {
+		if ownedHas(owned, r.Kind, r.Name) {
+			return true
+		}
+		for j, owner := range nodes {
 			if !gone[j] {
 				continue
 			}
-			if r.UID != "" && owner.Metadata.UID != "" {
-				if r.UID == owner.Metadata.UID {
+			if r.UID != "" && owner.uid != "" {
+				if r.UID == owner.uid {
 					return true
 				}
 				continue
 			}
-			if strings.EqualFold(r.Kind, owner.Kind) && r.Name == owner.Metadata.Name {
+			if strings.EqualFold(r.Kind, owner.kind) && r.Name == owner.name {
 				return true
 			}
 		}

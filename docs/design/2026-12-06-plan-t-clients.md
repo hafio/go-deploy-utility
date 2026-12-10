@@ -1865,8 +1865,8 @@ namespace.
 
 #### T9 settled at its go-ahead (2026-12-10)
 
-Not yet approved. The owner ruled the three points below on 2026-12-10; the build waits for its
-own go-ahead.
+Approved 2026-12-10. The owner ruled the three points below that day and gave the build its
+go-ahead once T8 was committed.
 
 Checked against the shipped code (`kube/rbac/rbac.go`, `kube/nsgate/nsgate.go`, `kube/client.go`
 `Run` and `Output`, `kube/version.go` as the model of a failure turned into `ErrUnanswered`,
@@ -2030,6 +2030,23 @@ Settled:
     Both gates move to the order of point 13 and ask the typed name through `AskName`. The
     parity body's rule 9 is rewritten. B's operator namespace is never deleted, which stays
     in B.
+
+As built (2026-12-10), beyond the points above:
+
+- A probe of one named namespace ignores `AllNamespaces`: it is always asked in that
+  namespace.
+- An error `Run` or `Read` passes on unchanged (never started, cancelled, an echo) keeps the
+  client's `Op`; the ones they build carry `auth can-i`, `api-resources` or `get`.
+- `Listing.Occupants` drops a repeat by kind and name, whatever the API group, since the
+  warning prints both the same way.
+- A top-level `type` that is not a string (a custom resource may hold any value there) reads
+  as absent.
+- `Action` has no `String`, as `confirm.Form` and `kube.NamespaceState` have none.
+- `nsgate.Object` being an alias, vet now reports an unkeyed `nsgate.Object{...}` literal as
+  one of another package's struct. M's own test file had five and they are keyed now; both
+  tools write keyed literals (checked 2026-12-10).
+- The first gate run failed vet on those literals and on one line gofmt wanted split; both
+  were fixed and every later run passed, with every T9 statement covered (99.9% in total).
 
 ## Open points for the owner
 

@@ -116,6 +116,20 @@ func (p *Prompter) Ask(prompt string, f Form) (yes, answered bool, err error) {
 	return yes, answered, nil
 }
 
+// AskName asks prompt, which the tool words, and reports whether the trimmed reply is
+// want, byte for byte and case included. It exists for a question answered by typing a
+// given name, such as the namespace a delete would remove. An empty want never matches.
+// On a non-terminal it returns a *NotTerminalError without writing the prompt or reading
+// anything. It reads through the run's one buffered reader, so it can follow an Ask.
+// answered is false when the input ended before a reply.
+func (p *Prompter) AskName(prompt, want string) (matched, answered bool, err error) {
+	text, answered, err := p.ReadLine(prompt)
+	if err != nil || !answered {
+		return false, answered, err
+	}
+	return want != "" && text == want, true, nil
+}
+
 // Gate is the destructive-command confirmation. With noPrompt it confirms without
 // asking or reading. Otherwise it asks; a non-terminal or an unanswered prompt is
 // an error worded

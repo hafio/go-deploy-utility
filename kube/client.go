@@ -105,6 +105,12 @@ func (c *Client) Context() string { return c.context }
 type RunOptions struct {
 	// Stdin, when non-nil, is fed to the command.
 	Stdin []byte
+
+	// AnyExit is read by Output only, for a command whose stdout is its answer whatever
+	// its exit code is (`auth can-i` exits 1 on "no"). When the command started and
+	// exited non-zero, Output returns the stdout it wrote together with the error. A
+	// command that never started or was cancelled returns nil bytes. Run ignores it.
+	AnyExit bool
 }
 
 // Run is `<program> <args...>` for arguments a tool supplies, with both streams on the
@@ -115,9 +121,12 @@ func (c *Client) Run(ctx context.Context, args []string, o RunOptions) (runner.R
 }
 
 // Output is Run for a command whose stdout the caller wants back; stderr goes to the
-// writer. The arguments are checked the same way.
+// writer. The arguments are checked the same way. With o.AnyExit a command that exited
+// non-zero returns what it wrote to stdout together with the error.
 func (c *Client) Output(ctx context.Context, args []string, o RunOptions) ([]byte, runner.Result, error) {
-	return c.core.Output(ctx, c.op("(Output)"), command(args, o.Stdin))
+	k := command(args, o.Stdin)
+	k.AnyExit = o.AnyExit
+	return c.core.Output(ctx, c.op("(Output)"), k)
 }
 
 // Pin returns a Client whose every command carries --context=<name>, so a context that

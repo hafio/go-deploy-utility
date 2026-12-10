@@ -225,6 +225,80 @@ func TestReadLineReturnsTrimmedText(t *testing.T) {
 	}
 }
 
+// TestAskNameMatchesOnlyTheExactName: the typed name must equal the wanted one byte for
+// byte, case included; white space around the reply is trimmed and an empty want never
+// matches, even an empty reply.
+func TestAskNameMatchesOnlyTheExactName(t *testing.T) {
+	for _, c := range []struct {
+		name, in, want string
+		matched        bool
+	}{
+		{"exact", "demo\n", "demo", true},
+		{"case differs", "Demo\n", "demo", false},
+		{"surrounding white space", "  demo \t\n", "demo", true},
+		{"another name", "demo2\n", "demo", false},
+		{"empty reply", "\n", "demo", false},
+		{"empty want and empty reply", "\n", "", false},
+		{"empty want", "demo\n", "", false},
+		{"no newline at the end", "demo", "demo", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var out strings.Builder
+			p := New(Options{IsTerminal: terminal, In: strings.NewReader(c.in), Out: &out})
+			matched, answered, err := p.AskName("Type the namespace: ", c.want)
+			if matched != c.matched || !answered || err != nil {
+				t.Errorf("AskName = %v, %v, %v; want %v, true, nil", matched, answered, err, c.matched)
+			}
+			if out.String() != "Type the namespace: " {
+				t.Errorf("wrote %q, want the prompt", out.String())
+			}
+		})
+	}
+}
+
+// TestAskNameOnANonTerminalNeitherWritesNorReads: no terminal is a *NotTerminalError, with
+// no prompt written and nothing read.
+func TestAskNameOnANonTerminalNeitherWritesNorReads(t *testing.T) {
+	var out strings.Builder
+	in := &countingReader{r: strings.NewReader("demo\n")}
+	p := New(Options{IsTerminal: notTerminal, In: in, Out: &out})
+	matched, answered, err := p.AskName("Type the namespace: ", "demo")
+	if matched || answered || !IsNotTerminal(err) {
+		t.Errorf("AskName = %v, %v, %v; want false, false, a *NotTerminalError", matched, answered, err)
+	}
+	if out.Len() != 0 || in.reads != 0 {
+		t.Errorf("wrote %q and read %d times, want neither", out.String(), in.reads)
+	}
+}
+
+// TestAskNameEndOfInputIsUnanswered: input that ends before a reply is (false, false,
+// nil), and the next message starts on a new line.
+func TestAskNameEndOfInputIsUnanswered(t *testing.T) {
+	var out strings.Builder
+	p := New(Options{IsTerminal: terminal, In: strings.NewReader(""), Out: &out})
+	matched, answered, err := p.AskName("Type the namespace: ", "demo")
+	if matched || answered || err != nil {
+		t.Errorf("AskName at end of input = %v, %v, %v; want false, false, nil", matched, answered, err)
+	}
+	if out.String() != "Type the namespace: \n" {
+		t.Errorf("wrote %q, want the prompt and a newline", out.String())
+	}
+}
+
+// TestAskNameFollowsAnAskOnTheSameInput: one write answers both questions, because AskName
+// reads through the run's one buffered reader.
+func TestAskNameFollowsAnAskOnTheSameInput(t *testing.T) {
+	p := New(Options{IsTerminal: terminal, In: strings.NewReader("yes\ndemo\n"), Out: io.Discard})
+	if yes, answered, err := p.Ask("Delete? ", Strict); !yes || !answered || err != nil {
+		t.Fatalf("Ask = %v, %v, %v; want true, true, nil", yes, answered, err)
+	}
+	matched, answered, err := p.AskName("Type the namespace: ", "demo")
+	if !matched || !answered || err != nil {
+		t.Errorf("AskName after Ask = %v, %v, %v; want true, true, nil -- the answer was buffered away",
+			matched, answered, err)
+	}
+}
+
 // TestNotTerminalErrorMessage pins the cause text the tools' error lines embed.
 func TestNotTerminalErrorMessage(t *testing.T) {
 	const want = "stdin is not a terminal, so this prompt cannot be answered interactively"

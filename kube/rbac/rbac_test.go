@@ -26,6 +26,9 @@ func TestCanIArgv(t *testing.T) {
 		{Probe{Verb: "get", Resource: "pods", Subresource: "log", Namespace: "prod"}, []string{"auth", "can-i", "get", "pods", "--subresource", "log", "-n", "prod"}},
 		{Probe{Verb: "create", Resource: "deployments"}, []string{"auth", "can-i", "create", "deployments"}},
 		{Probe{Verb: "delete", Resource: "Namespaces"}, []string{"auth", "can-i", "delete", "Namespaces", "--all-namespaces"}},
+		// One named namespace is asked in itself, whatever Namespace and AllNamespaces say.
+		{Probe{Verb: "delete", Resource: "namespaces", Name: "demo"}, []string{"auth", "can-i", "delete", "namespaces/demo", "-n", "demo"}},
+		{Probe{Verb: "delete", Resource: "Namespaces", Name: "demo", Namespace: "other", AllNamespaces: true}, []string{"auth", "can-i", "delete", "Namespaces/demo", "-n", "demo"}},
 	} {
 		if got := CanI(k, c.p).Argv; !reflect.DeepEqual(got, append(append([]string(nil), k...), c.want...)) {
 			t.Errorf("CanI(%+v) = %v, want %v after the base", c.p, got, c.want)
@@ -120,6 +123,8 @@ func TestCheck(t *testing.T) {
 			[]string{"delete namespaces in the cluster", "cluster role binding"}},
 		{Probe{Verb: "get", Resource: "pods", Subresource: "log", Namespace: "prod"},
 			[]string{"get pods/log", "granting get on pods/log"}},
+		{Probe{Verb: "delete", Resource: "namespaces", Name: "demo"},
+			[]string{`not allowed to delete namespaces/demo in namespace "demo"`, "a role binding granting delete on namespaces/demo"}},
 	} {
 		err := Check(c.p, "no\n", "", exit1)
 		var refused *RefusedError

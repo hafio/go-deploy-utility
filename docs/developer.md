@@ -93,6 +93,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | T6 | `containercli`, `containercli/inspect` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T6, with its go-ahead note. `containercli.Client` (`New`, `With`, `Info`, `ComposeVersion`, `List`, `Inspect`, `InspectImage`, `Stats`, `Endpoint`, `ComposeUp`, `ComposeDown`, `Start`, `Stop`, `Restart`, `Logs`, `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom`, `Pull`, `Container`, `Run`, `Output`), `Config{Engine, CLI, Compose, Context, Rootless, Env}` checked once in `New` (`CLI` takes `docker` only: nerdctl waits until after v1.0.0 by the owner's ruling of 2026-12-10), `ListOptions`, `ComposeOptions`, `RunOptions`, `StatRow`. Docker holds two cores, the engine's and compose's (the plugin, or the standalone `docker-compose`); Podman has no compose and answers `ErrUnsupported` before any run. `Container(name)` is a `runner.Target`, pinned by `var _ runner.Target`. `Pull` applies the pull policy word and reads a failed pull's kept stderr into `ErrNotFound`, `ErrUnanswered` or `ErrRefused` (a pure function; no login runs, nothing is retried). New pure helpers: `CheckName`, `SafeNames`, `FindRow`, `Remote`, `ComposeDigestEntry` and `Engine.Title`. `inspect`: `Secret`, `Container.SecretRefs`, `Find`, `Image` and `DecodeImages`; `Printable` calls `runner.Printable`. `Remove` is deleted (neither tool calls it); every other shipped builder stays and now says which method replaces it. Lookups are by name only: there is no label filter (owner 2026-12-09) |
 | T7 | `kube`, `containerart/kubernetes`, `internal/clientcore`, `kube/nsgate` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T7, with its go-ahead note. `kube.Client` (`New`, `With`, `Context`, `Pin`, `Apply`, `Delete`, `NamespaceState`, `DeleteNamespace`, `DeleteNamed`, `Scale`, `RolloutRestart`, `RolloutStatus`, `Get`, `Pods`, `MissingNamespace`, `Run`, `Output`), `Config{CLI, ContextFile, Context}` checked once in `New` (`CLI` is empty, `kubectl` or `oc`; a leading `~` in `ContextFile` is refused), `DeleteOptions{Timeout, CRDs}`, `RunOptions`, `DefaultDeleteTimeout` and `DefaultRolloutTimeout` (300s each), and the grammar `ValidKind` and `ValidContext`. `Protected` moves here and `nsgate.Protected` calls it. `PodsOf` is pure: it keeps the pod names a workload's name gives its pods by the naming convention of Kubernetes (six kinds, the 63-character cut), and `Client.Pods` lists a namespace's pods once and calls it. `containerart/kubernetes`: `StreamObjects`, the scan of a manifest stream that `Apply` and `Delete` read (kind, name, namespace and size of each document; it is a scan, not a parser). `internal/clientcore`: `Cmd.KeepStderr` keeps the stderr tail even at a terminal (every `kube` command sets it, so a refused rollout wait is named there too) and `Core.WithFlags` adds flags for a pinned copy. Owner rulings of 2026-12-10: the pods of a workload come from its naming convention, derived in the module and called by both tools, and `Get` refuses a label selector (lookups are by name only); `DeleteNamed` is built and `NamespaceLabels` is not; a CustomResourceDefinition in a `Delete` stream is refused unless `DeleteOptions.CRDs` is set, and a Namespace document always. `Get` refuses a Secret read unless `Output` is `name`. `Logs`, `Exec`, `Upload`, copy, `Top` and the Secret reads came with T8 (`WhoAmI` and `ListLabelled` are not built, see T8). Every shipped builder and parser that a method replaces stays and now says which one (`Exec`, `Upload` and `Logs` say so since T8) |
 | T8 | `kube`, `runner`, `containercli` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T8, with its go-ahead note. `kube.Pod{Namespace, Name, Container}` and `Client.Pod`, a `runner.Target` pinned by `var _ runner.Target`, whose seven methods call the client's own `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom` and `Logs` (each takes a `Pod`); `WorkloadLogs` (kind and name, for `deployment`, `statefulset`, `daemonset`, `replicaset` and `job`); `SecretKeys` (names only, from a constant template), `CheckSecretKeys` with the pure `MissingKeys`, and `SecretValue` (base64 decoded in the module); `Top` and `TopRow{Pod, Container, CPU, Memory}` (one call for the namespace, rows kept by pod name); `ServerVersion` and `Versions{Client, Server}`. `runner.LogOptions.FromNow` is `--tail 0`, refused together with a `Tail`, and `containercli.Client.Logs` honours it as `kube` does. The seven target methods carry no rule and do not set `KeepStderr`, since kubectl's stderr and the command's are one stream, so a failure there is the plain failure. A local path of `CopyTo` and `CopyFrom` holds no colon (kubectl reads the first one as the end of a pod name). `SecretValue` keeps no stderr, so a refused read is the plain failure. `Exec`, `Upload`, `Logs`, `ExecOptions` and `LogOptions` stay and now say which method replaces them. Not built, by the owner's rulings of 2026-12-10: `ListLabelled` (lookups are by name only), `WhoAmI` (after v1) and `NamespaceLabels`. Least privilege: the Secret reads need `get` on the one Secret, `Top` needs `list` on pod metrics, `ServerVersion` only reaches the API server, and no method escalates |
+| T9 | `kube`, `kube/rbac`, `kube/nsgate`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T9, with its go-ahead note. `kube`: `RunOptions.AnyExit` (read by `Output` only: a command that started and exited non-zero returns the stdout it wrote with the error), `Object{Kind, Name}` with `String()` and `ValidResource`. `kube/rbac`: `Run(ctx, kc, p)` asks the question on a `kube.Client` with `AnyExit`, keeps both streams off the writers and returns a `*RefusedError` (which now answers `errors.Is(err, runner.ErrRefused)`), `ErrUnanswered` with the login hint for no verdict, and `ErrNotStarted` for an argument outside its rule; a probe of `namespaces` with a `Name` is asked `auth can-i <verb> namespaces/<name> -n <name>`, so an identity that may delete only that namespace passes. `rbac` imports `kube` and `charset`. `kube/nsgate`: `DeleteNamespaceName`, `Object` as an alias of `kube.Object`, `DeleteProbeFor(ns)`, `Read(ctx, kc, ns)` and the `Listing` it returns with `Listing.Occupants(owned)`, and the pure `Decide(Facts)` with `Facts` and `Action` (`Keep`, `Delete`, `Ask`). `Read` reads no label and, through one fixed template, only metadata, so no Secret or ConfigMap value leaves kubectl. `nsgate` imports `confirm`. `confirm`: `Prompter.AskName(prompt, want)`, for the typed namespace name. The gate's order is now `Decide`, `Protected`, `Read` and `Occupants`, `rbac.Run` of `DeleteProbeFor`, the questions (a yes, then the typed name), `kube.Client.DeleteNamespace`; `--no-prompt` alone never deletes a namespace. `CanI`, `Check`, `List`, `Occupants(out, owned)` and `DeleteProbe()` stay until adoption and now say what replaces them; `Answer`, `Refused` and `Verdict` stay |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -328,7 +329,10 @@ Notes on the available packages:
 - `confirm` holds one buffered reader per `Prompter`, so a tool keeps one
   Prompter per run. A destructive question goes through `Gate`; a question
   `--no-prompt` must never answer (solace-util's widening of the operator watch
-  to every namespace) goes through `Ask` and is refused without a terminal.
+  to every namespace) goes through `Ask` and is refused without a terminal. `AskName`
+  (T9) is the question answered by typing a given name, such as the namespace a delete
+  would remove: it matches the trimmed reply byte for byte, an empty name never
+  matches, and it refuses a non-terminal like `Ask`.
 - `execguard.Check` is the one command guard. A tool calls it from its
   validator and again in every executor right before argv is built, with one
   `Rules` value per command field. `Approve` turns `--allow-command` values into
@@ -659,21 +663,47 @@ Notes on the available packages:
   fails is an error. solace-util's deploy applies a custom resource whose
   StatefulSets the operator creates later, so it reads the resource back
   instead of waiting, and a refused read-back warns the same way.
-- `rbac.CanI` asks cluster-wide (`--all-namespaces`) for a cluster-scoped
-  resource or an `AllNamespaces` probe, otherwise in its namespace, or in the
-  context's namespace when none is given. A tool reads the probe's stdout alone
-  and passes it to `rbac.Check`, whose refusal is a `*rbac.RefusedError` (find
-  it with `errors.As`). Tools probe only what they are about to write, never a
-  read. A read the step depends on fails at the read; a read taken only for
-  convenience (a rollout wait, a read-back) warns when `Forbidden` says it was
+- `rbac.Run(ctx, kc, p)` (T9) is the permission probe a tool calls. It runs `auth can-i`
+  on a `kube.Client` with `RunOptions.AnyExit`, since kubectl prints the verdict on stdout
+  and exits 1 on "no", and neither stream reaches a writer. It asks cluster-wide
+  (`--all-namespaces`) for a cluster-scoped resource or an `AllNamespaces` probe, otherwise
+  in its namespace, or in the context's namespace when none is given. A probe of
+  `namespaces` with a `Name` is the exception: it is asked `namespaces/<name> -n <name>`,
+  so an identity that may delete only that namespace passes, and a refusal names that
+  namespace and a role binding. A refusal is a `*rbac.RefusedError` (find it with
+  `errors.As`; it also answers `errors.Is(err, runner.ErrRefused)`), no verdict is
+  `ErrUnanswered` with the login hint, and an argument outside its rule (`kube.ValidResource`
+  for the resource, `charset.CheckValue` for a name) is `ErrNotStarted` before anything
+  runs. `CanI` and `Check` stay until adoption for a caller that runs the command itself and
+  say "Replaced by Run"; they share its argv and wording. Tools probe only what they are
+  about to write, never a read. A read the step depends on fails at the read; a read taken
+  only for convenience (a rollout wait, a read-back) warns when `Forbidden` says it was
   refused.
 - The namespace gate (`kube/nsgate`) runs after a successful remove and never
-  fails it: protected, then `List` and `Occupants`, then `rbac.Check` of
-  `DeleteProbe`, then the prompt, then `kube.DeleteNamespace`. Any refusal,
-  error, occupant, decline, or missing terminal without `--no-prompt` keeps the
-  namespace with a warning. `Occupants` takes the tool's own objects by kind and
-  name, follows ownerReferences from them, and leaves out terminating objects and
-  what Kubernetes puts in every namespace.
+  fails it. Its order (T9): `Decide`, then `Protected`, then `Read` and
+  `Listing.Occupants`, then `rbac.Run` of `DeleteProbeFor`, then the questions (a yes, then
+  the typed namespace name through `AskName`), then `kube.Client.DeleteNamespace`. `Decide` is a
+  pure table over `Facts{Terminal, NoPrompt, DeleteNamespace}`: `--no-prompt` with
+  `--delete-namespace` deletes without asking, `--no-prompt` alone never deletes a
+  namespace, and without `--no-prompt` a terminal asks and no terminal keeps. A `Keep` ends
+  the gate before anything is read or probed. The gate reads no label: every namespace
+  takes the yes and the typed name (owner 2026-12-10). Any refusal, error, occupant,
+  decline, or missing terminal keeps the namespace with a warning. `Read` makes two quiet
+  calls: `api-resources --verbs=list --namespaced -o name`, each line held to
+  `kube.ValidResource`, then one `get` of those kinds in the namespace through a fixed
+  go-template that prints metadata only (apiVersion, kind, name, uid, deletion timestamp,
+  owners, the service account annotation and `type`), so no Secret or ConfigMap value
+  leaves kubectl; a non-zero exit of either call is `ErrPartial` and keeps the namespace.
+  `Listing.Occupants` takes the tool's own `[]kube.Object` by kind and name in any API
+  group, follows ownerReferences from them, and leaves out terminating objects and a
+  short list held to its API groups, to be corrected at smoke: Events, LimitRanges,
+  ResourceQuotas, what Kubernetes puts in every namespace, PodMetrics, and the Endpoints
+  of a Service that does not count. `List`, `Occupants(out, owned)` and `DeleteProbe()` stay
+  until adoption and say what replaces them.
+- `kube.Client` (T9) gains `RunOptions.AnyExit` (`Output` only), `kube.Object{Kind,
+  Name}` with `String()` (lower-case kind, a slash, the name; `nsgate.Object` is an alias)
+  and `kube.ValidResource` (a name as `api-resources -o name` prints it, at most 253
+  characters of lower-case letters, digits, `-` and `.`, a letter or digit at each end).
 
 ## Adoption order
 

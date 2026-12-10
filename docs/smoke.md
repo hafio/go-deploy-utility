@@ -436,6 +436,44 @@ read-only one) for the refusal rows.
       (the note naming the pod it chose, on stderr) and for a CronJob (refused by M before any
       run; record kubectl's own wording).
 
+## T9: `rbac.Run` and `nsgate.Read` (not yet run)
+
+Run on a cluster with kubectl and, for the rows that say so, with oc; each row drives `rbac.Run`,
+`nsgate.Read` or the gate over `runner.Exec` from a scratch program until the first tool adopts
+them. Use a namespace of your own, one identity with a role binding in it and nothing else, one
+with no grant, and a cluster that holds custom resources and a Secret in the namespace.
+
+- [ ] `can-i delete namespaces/<ns> -n <ns>` for an identity with a role binding in the namespace
+      only: kubectl answers `yes` and exits 0, `Run` returns nil, and the stderr warning
+      "resource 'namespaces' is not namespace scoped" does not reach the terminal. Record whether
+      `-n` is sent as it is and whether oc words it the same way.
+- [ ] The same probe for an identity with no grant: `Run` returns a `*RefusedError` that
+      `errors.Is` reads as `runner.ErrRefused`, and the text names the namespace and a role
+      binding.
+- [ ] `Run` with an expired login (an expired token, or a wrong server address): the error is
+      `ErrUnanswered` with the code and stderr kept and the login hint, and no `ErrRefused`.
+- [ ] The listing template on a namespace with custom resources and a Secret that holds values (and
+      a ConfigMap with data and a last-applied annotation): no Secret or ConfigMap value appears in
+      the answer, the `Listing`, the `Result` or either writer, and every object is one line,
+      under kubectl and under oc.
+- [ ] A fresh namespace under the wider listing: record what `Occupants` reports on plain
+      Kubernetes (expected: nothing) and what OpenShift adds (builder, deployer and image-puller
+      service accounts and their role bindings, and whatever else); correct the discount list
+      against it, since a wrong guess keeps a namespace and never deletes one.
+- [ ] One kind the identity may not list (a role that lacks `list` on one resource): `Read` is
+      `ErrPartial`, the `Listing` is the zero value and the gate keeps the namespace.
+- [ ] `api-resources` with an API group down (an unavailable aggregated API such as the metrics
+      API): kubectl prints the groups it found and exits non-zero, which is `ErrPartial` with no
+      second call.
+- [ ] The line format of `api-resources --verbs=list --namespaced -o name`: each line is `name` or
+      `name.group` and passes `kube.ValidResource`, under kubectl and under oc; record a line
+      that does not.
+- [ ] The gate end to end at a terminal, in an empty namespace of your own: a yes and then the typed
+      name deletes it; a yes and then a wrong name (or the name in another case) keeps it with a
+      warning; no to the first question keeps it.
+- [ ] `--no-prompt` alone keeps the namespace and says so; `--no-prompt --delete-namespace` deletes
+      it without a question; the `Keep` makes no `api-resources`, `get` or `can-i` call.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |
