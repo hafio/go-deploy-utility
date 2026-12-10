@@ -91,6 +91,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | T4 | `podman`, `containerart/workload` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T4, with its go-ahead note. `podman.Client` (`New`, `With`, `CreateSecret`, `RemoveSecrets`, `SecretMatches`, `SecretLabels`, `SecretIDs`, `IDMap`, `Unshare`, `Run`, `Output`), `Config`, `RunOptions`, `IDMaps`, `Labels` and `Owned`. The podman version is read once per client, behind a pointer `With` shares, and an unreadable one counts as below 4.7. `workload.CheckSecretName`: the store-name rule a `Secret`'s `Name` passes, exported for the client. Every shipped builder and parser keeps working and now says which method replaces it, except `QuadletDir` and `SystemQuadletDir`, which stay |
 | T5 | `rootless` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T5, with its go-ahead note. `rootless.Host` (`ReadFile`, `Stat`, `Getenv`, `LookupID`, `Linux`), `OSHost`, and its reads `SubIDs`, `RuntimeDir`, `UserSession`, `HardLimit` (`ErrNoLimits`), `AccountName` and `Login`; the pure `CheckIDMaps` (`*IDMapError`), `SubIDRefusal` and `LingerFix`. No child process is started for a read. A name printed into a line an administrator pastes is held to a login-name grammar; a name from `$LOGNAME` or `$USER` is printed with a request to check it, and with no name the usermod line carries a placeholder, since usermod takes a login name and not a uid (owner 2026-12-09). The shipped `UserSession`, `CheckIDMap`, `NextFreeRange`, `SubIDFix`, `ProcLimits` and `HardLimit` keep working and say what replaces them |
 | T6 | `containercli`, `containercli/inspect` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T6, with its go-ahead note. `containercli.Client` (`New`, `With`, `Info`, `ComposeVersion`, `List`, `Inspect`, `InspectImage`, `Stats`, `Endpoint`, `ComposeUp`, `ComposeDown`, `Start`, `Stop`, `Restart`, `Logs`, `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom`, `Pull`, `Container`, `Run`, `Output`), `Config{Engine, CLI, Compose, Context, Rootless, Env}` checked once in `New` (`CLI` takes `docker` only: nerdctl waits until after v1.0.0 by the owner's ruling of 2026-12-10), `ListOptions`, `ComposeOptions`, `RunOptions`, `StatRow`. Docker holds two cores, the engine's and compose's (the plugin, or the standalone `docker-compose`); Podman has no compose and answers `ErrUnsupported` before any run. `Container(name)` is a `runner.Target`, pinned by `var _ runner.Target`. `Pull` applies the pull policy word and reads a failed pull's kept stderr into `ErrNotFound`, `ErrUnanswered` or `ErrRefused` (a pure function; no login runs, nothing is retried). New pure helpers: `CheckName`, `SafeNames`, `FindRow`, `Remote`, `ComposeDigestEntry` and `Engine.Title`. `inspect`: `Secret`, `Container.SecretRefs`, `Find`, `Image` and `DecodeImages`; `Printable` calls `runner.Printable`. `Remove` is deleted (neither tool calls it); every other shipped builder stays and now says which method replaces it. Lookups are by name only: there is no label filter (owner 2026-12-09) |
+| T7 | `kube`, `containerart/kubernetes`, `internal/clientcore`, `kube/nsgate` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T7, with its go-ahead note. `kube.Client` (`New`, `With`, `Context`, `Pin`, `Apply`, `Delete`, `NamespaceState`, `DeleteNamespace`, `DeleteNamed`, `Scale`, `RolloutRestart`, `RolloutStatus`, `Get`, `Pods`, `MissingNamespace`, `Run`, `Output`), `Config{CLI, ContextFile, Context}` checked once in `New` (`CLI` is empty, `kubectl` or `oc`; a leading `~` in `ContextFile` is refused), `DeleteOptions{Timeout, CRDs}`, `RunOptions`, `DefaultDeleteTimeout` and `DefaultRolloutTimeout` (300s each), and the grammar `ValidKind` and `ValidContext`. `Protected` moves here and `nsgate.Protected` calls it. `PodsOf` is pure: it keeps the pod names a workload's name gives its pods by the naming convention of Kubernetes (six kinds, the 63-character cut), and `Client.Pods` lists a namespace's pods once and calls it. `containerart/kubernetes`: `StreamObjects`, the scan of a manifest stream that `Apply` and `Delete` read (kind, name, namespace and size of each document; it is a scan, not a parser). `internal/clientcore`: `Cmd.KeepStderr` keeps the stderr tail even at a terminal (every `kube` command sets it, so a refused rollout wait is named there too) and `Core.WithFlags` adds flags for a pinned copy. Owner rulings of 2026-12-10: the pods of a workload come from its naming convention, derived in the module and called by both tools, and `Get` refuses a label selector (lookups are by name only); `DeleteNamed` is built and `NamespaceLabels` is not; a CustomResourceDefinition in a `Delete` stream is refused unless `DeleteOptions.CRDs` is set, and a Namespace document always. `Get` refuses a Secret read unless `Output` is `name`. `Logs`, `Exec`, `Upload`, copy, `Top`, `WhoAmI`, `ListLabelled` and the Secret reads wait for T8 and T9. Every shipped builder and parser that a method replaces stays and now says which one (`Exec`, `Upload`, `Logs` and `NamespaceManifest` say nothing yet) |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -103,7 +104,7 @@ internal, so neither tool can import it, and it changes no builder's output.
 client copies the write, capture, mask, time and classify code. `New(setup, program,
 flags, env)` checks the `Setup`, the program and the env entries once and returns the
 plain error, unmarked. A method builds a `clientcore.Cmd` (args after the program and
-flags, stdin, extra env, its `Rule` list, `Bounded`, `AnyExit`) and calls one of five
+flags, stdin, extra env, its `Rule` list, `Bounded`, `AnyExit`, `KeepStderr`) and calls one of five
 classes, which fix what happens to the two streams: `Act` (both to the writers, stderr
 also kept for the error), `Answer` (stdout returned, `ErrUnanswered` under `Echo`, also
 behind a tool's wrapper that names the `Runner` it wraps through `Unwrap() runner.Runner`;
@@ -115,12 +116,15 @@ from a private buffer that is wiped, never in a writer, `Result` or error, stder
 kept). `Run` and `Output` are `Act` and `Answer` for arguments a tool supplies, refused
 first when empty or holding a control character; they allow spaces and braces. Stderr is
 kept, last 64 KiB, unless the writer is a terminal (capturing needs a pipe and a pipe
-turns progress bars off). The terminal test is `terminal.IsTerminal`, not `IsCharDevice`: the
+turns progress bars off); `Cmd.KeepStderr` (T7) keeps it at a terminal too, at the price
+of the program's colour and progress bars, for a client whose rules must name a refusal there
+(`kube` sets it on every command). The terminal test is `terminal.IsTerminal`, not `IsCharDevice`: the
 null device is a character device, and a `2>/dev/null` or cron `>/dev/null 2>&1` redirect must
 still keep the stderr tail, or a `Rule` could not read a refusal. With no stderr writer,
 `Error()` ends with the last cleaned stderr line. A result with no exit status means the
 command never started: `-1` and `ErrNotStarted`. `With` returns a copy that writes elsewhere
-and shares the `State`. To add a client method:
+and shares the `State`; `WithFlags` (T7) returns a copy that carries more flags after the
+program, with a `State` of its own, for a client that pins its context. To add a client method:
 
 1. Write the builder (pure, in the package, taking the client's program and flags) and
    its parser.
@@ -148,7 +152,7 @@ installs a signal handler or a console mode for longer than the call (least priv
 or container-in-pod: `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom` and `Logs`,
 with `runner.AttachOptions{Stdin, TTY, In, Out, Err}` and `runner.LogOptions{Follow, Timestamps,
 Previous, Tail, Since}`. T2 added the types only; `containercli.Client.Container` (T6) implements
-`Target`, and `kube` follows at T8.
+`Target`, and `kube` follows at T8 (`kube.Client` has no `Target` yet).
 
 `internal/terminal` (T2) is what the core and the shared packages ask of the terminal, with no
 state and no import of any other package of the module. `IsCharDevice` is the test `confirm` and
@@ -609,6 +613,19 @@ Notes on the available packages:
   `-n <ns>`. They trust their names: a tool checks every namespace and object
   name with `kube.ValidLabel` at load, since a name starting with `-` would be
   read as a flag. Manifests travel on stdin (`Apply`, `Delete`).
+- `kube.Client` (T7) runs the same commands through a `runner.Setup`, and the builders
+  above are its old form (each says which method replaces it). The argv is written once,
+  in private helpers the builders and the methods share. `Config.ContextFile` and
+  `Config.Context` are each one argv token (`--kubeconfig=<file>`, `--context=<name>`), so
+  no value adds a flag, and `Pin` returns a new client that carries the context it found.
+  A namespace is a DNS label and an object name a DNS subdomain, checked before anything
+  runs; a refusal is `ErrNotStarted` and never shows the value. `Forbidden` on the kept
+  stderr is `ErrRefused`, `Delete`, `DeleteNamespace`, `DeleteNamed` and `RolloutStatus`
+  are bounded and a wait that ran out is `ErrTimedOut`, and only `Get` reads `ErrNotFound`.
+  `Get` refuses a selector and any Secret read but `-o name` (the kind is found in each
+  comma piece, before a `/`, in any case and with a group). `Pods` finds a workload's pods
+  by name alone (`PodsOf`); a name cannot tell `myapp`'s pods from another controller
+  named `myapp-<word>`, which the owner accepted.
 - Namespace create-if-absent, in each tool: `GetNamespace` and `ParseNamespace`;
   an existing namespace needs nothing more and no cluster permission. Absent:
   probe `create namespaces`, then `Apply` the `NamespaceManifest` on its own; a

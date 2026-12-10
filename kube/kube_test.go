@@ -260,3 +260,42 @@ func TestBuildersCopyInputs(t *testing.T) {
 		t.Errorf("argvs share the base: %v / %v / %v", a.Argv, b.Argv, base[:2])
 	}
 }
+
+// TestValidKind: lower-case letters, digits, '.' and '-', starting with a letter.
+func TestValidKind(t *testing.T) {
+	for s, want := range map[string]bool{
+		"deployment": true, "statefulset.apps": true, "pubsubpluseventbrokers.pubsubplus.solace.com": true,
+		"a": true, "a-1": true, "": false, "Deployment": false, "1a": false, "-a": false, ".a": false,
+		"a_b": false, "a b": false, "a/b": false, "a,b": false, "a;b": false, "a\n": false,
+	} {
+		if got := ValidKind(s); got != want {
+			t.Errorf("ValidKind(%q) = %v, want %v", s, got, want)
+		}
+	}
+}
+
+// TestValidContext: one word charset.CheckValue accepts, not starting with '-', so the cloud
+// contexts with ':', '/', '@' and '_' pass.
+func TestValidContext(t *testing.T) {
+	for s, want := range map[string]bool{
+		"prod": true, "arn:aws:eks:eu-west-1:1234:cluster/prod": true, "user@cluster": true, "gke_proj_zone_c": true,
+		"": false, "-n": false, "--context=x": false, "a b": false, "a\nb": false, "a;b": false, "~x": false,
+	} {
+		if got := ValidContext(s); got != want {
+			t.Errorf("ValidContext(%q) = %v, want %v", s, got, want)
+		}
+	}
+}
+
+// TestProtected: the cluster's own namespaces and an empty name; nsgate.Protected is this
+// function.
+func TestProtected(t *testing.T) {
+	for ns, want := range map[string]bool{
+		"default": true, "kube-system": true, "kube-public": true, "kube-node-lease": true, "": true,
+		"solace": false, "prod": false, "kube-other": false, "Default": false,
+	} {
+		if got := Protected(ns); got != want {
+			t.Errorf("Protected(%q) = %v, want %v", ns, got, want)
+		}
+	}
+}

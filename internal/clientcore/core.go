@@ -68,6 +68,12 @@ type Cmd struct {
 	// ErrUnanswered, and every other class ignores the field; Secret never returns bytes
 	// on a failure.
 	AnyExit bool
+
+	// KeepStderr keeps the stderr tail even when the stderr writer is a live terminal,
+	// so a rule can name a refusal there; stderr still reaches the writer, through a
+	// pipe, which costs a terminal-aware program its colour and progress bars. The
+	// three classes that keep stderr read it (Act, Answer, Probe); the others ignore it.
+	KeepStderr bool
 }
 
 // seams are what a test replaces: the clock Result.Duration is measured with, the test
@@ -131,6 +137,15 @@ func newCore(s runner.Setup, program string, flags, env []string, sm seams) (Cor
 // original is unchanged and the copy shares its State.
 func (c Core) With(stdout, stderr io.Writer) Core {
 	c.stdout, c.stderr = stdout, stderr
+	return c
+}
+
+// WithFlags returns a copy of c whose commands carry flags after the ones it already
+// has, and whose State is a new one: it shares nothing with c. It is how a client
+// returns a new client pinned to a context it only learned by running a command.
+func (c Core) WithFlags(flags ...string) Core {
+	c.flags = slices.Concat(c.flags, flags)
+	c.shared = &State{}
 	return c
 }
 
@@ -268,9 +283,10 @@ func (c Core) do(ctx context.Context, op string, k Cmd, cl class) ([]byte, runne
 	}
 	// stderr is also kept for Error.Stderr in the three classes that say why they
 	// failed, unless it is a live terminal: capturing needs a pipe, and a pipe would
-	// turn an engine's progress bars off.
+	// turn an engine's progress bars off. KeepStderr overrides that for a method whose
+	// rules must read the refusal.
 	if cl == classAct || cl == classAnswer || cl == classProbe {
-		if f, isFile := c.stderr.(*os.File); !isFile || !c.sm.isTerm(f) {
+		if f, isFile := c.stderr.(*os.File); k.KeepStderr || !isFile || !c.sm.isTerm(f) {
 			keeping = true
 			errW = &keep
 			if c.stderr != nil {

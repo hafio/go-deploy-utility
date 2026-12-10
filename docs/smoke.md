@@ -344,6 +344,57 @@ runs nerdctl: it waits until after v1.0.0 (owner, 2026-12-10).
 - [ ] `Attach` with `Stdin` and `TTY` to a running container, then `exit 5`: the `Result` carries 5
       and the error is nil; Ctrl-C reaches the child and not the tool.
 
+## T7: `kube.Client` part 1 (not yet run)
+
+Run on a cluster with kubectl and, for the rows that say so, with oc (OpenShift or OKD), and once
+inside a pod; each row drives the `Client` over `runner.Exec` from a scratch program until the first tool
+adopts it. Use a namespace of your own and an identity that can be refused (a read-only one) for the
+refusal rows.
+
+- [ ] `Pin` inside a pod (kubectl with only the in-cluster service account): `config current-context`
+      prints "current-context is not set" and `Pin` is `ErrNoContext` with the receiver returned.
+      Outside a pod, with the context unset in `Config`, the client it returns carries
+      `--context=<name>` and a context switched afterwards in another shell does not move it.
+- [ ] A `Delete` the identity may not make (read-only identity): the failure reads as `ErrRefused`,
+      with kubectl's Forbidden line kept in `Error.Stderr`. Then `Delete` of a stream of a deployed
+      set, `Delete(Refs())` (K3, R5's smoke row): every object goes and a second delete of the same
+      stream is a no-op because of `--ignore-not-found`.
+- [ ] A `Delete` that kubectl gives up waiting for (an object with a finalizer, a one-second
+      `Timeout`): record the wording kubectl prints and that it is read as `ErrTimedOut`; the cluster
+      goes on deleting after the call returns. Same for a `RolloutStatus` of a workload that cannot
+      become ready: `error: timed out waiting for the condition` is `ErrTimedOut`, and a refused
+      wait (a read-only identity) is `ErrRefused`.
+- [ ] kubectl's stderr through a pipe at a terminal: `Apply` and `RolloutStatus` with the tool's
+      stderr on the terminal lose only the colour of kubectl's warnings; the rollout progress, which
+      kubectl draws on stdout, is still readable, and a refused wait at a terminal is `ErrRefused`.
+- [ ] `config current-context` inside a pod, and `get namespace <ns> --ignore-not-found -o name` for
+      a namespace that exists, one that does not, and one the identity may not read
+      (`NamespaceUnknown` with `ErrRefused`).
+- [ ] `StreamObjects` over B's operator bundle: it lists the same documents, names and sizes as the
+      bundle holds, and a `---` inside a block scalar does not split a document.
+- [ ] `Apply` of a manifest with a document just over `kubernetes.ObjectLimit` is refused before
+      anything runs; the same document just under it is stored. Confirm the limit against the API
+      server's own refusal text.
+- [ ] `DeleteNamed` of a pod, a Secret and a claim by name; a name that is absent is no error; a
+      cluster-wide kind (a PersistentVolume) with no namespace. `Delete` of a stream with a
+      CustomResourceDefinition is refused, and with `DeleteOptions.CRDs` it deletes it.
+- [ ] `Scale` to zero and back, `RolloutRestart` and `RolloutStatus` on a Deployment and a
+      StatefulSet, under kubectl and under oc: the argv is accepted and the answers read as in the
+      rows above.
+- [ ] `get pods -o name` prints `pod/<name>` per line under kubectl and under oc, and `Get` with
+      `Output: "name"` of a Secret lists names only; `Get` of a named object that is absent
+      without `IgnoreNotFound` is `ErrNotFound` by kubectl's `Error from server (NotFound)` line on
+      both.
+- [ ] The naming convention on a real cluster, for each of the six kinds (Deployment, StatefulSet,
+      DaemonSet, ReplicaSet, Job, CronJob) and an indexed Job (`completionMode: Indexed`): record
+      the pod names the cluster gives each, and that `Pods` keeps all of them and none from a
+      neighbour.
+- [ ] The pod names of a Deployment whose name is 50 characters long: record what the cluster gives
+      and that `Pods` keeps them.
+- [ ] A mixed namespace: two Deployments `myapp` and `myapp-web`, a StatefulSet `myapp` and a Job
+      `myapp-db`; `Pods` of the Deployment `myapp` returns its own pods and, as recorded in
+      `PodsOf`, also the Job's (the accepted limit of a name).
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

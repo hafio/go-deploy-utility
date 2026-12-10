@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -573,6 +574,77 @@ func TestStderrTeeSkippedForTerminal(t *testing.T) {
 				t.Errorf("Error.Stderr = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestKeepStderrAtATerminal: at a live terminal the core keeps no stderr, so no rule can
+// name a refusal; with Cmd.KeepStderr set it does, in each of the three classes that keep
+// stderr, and stderr still reaches the terminal writer either way.
+func TestKeepStderrAtATerminal(t *testing.T) {
+	const text = "Error from server (Forbidden): no\n"
+	rule := clientcore.Rule{Kind: runner.ErrRefused, Match: func(_ int, stderr string) bool {
+		return strings.Contains(stderr, "Forbidden")
+	}}
+	classes := map[string]func(c clientcore.Core, k clientcore.Cmd) error{
+		"act": func(c clientcore.Core, k clientcore.Cmd) error {
+			_, err := c.Act(context.Background(), "kubectl get", k)
+			return err
+		},
+		"answer": func(c clientcore.Core, k clientcore.Cmd) error {
+			_, _, err := c.Answer(context.Background(), "kubectl get", k)
+			return err
+		},
+		"probe": func(c clientcore.Core, k clientcore.Cmd) error {
+			_, err := c.Probe(context.Background(), "kubectl get", k)
+			return err
+		},
+	}
+	for name, run := range classes {
+		for _, keep := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s keep=%v", name, keep), func(t *testing.T) {
+				f := tempFile(t)
+				fake := &runnertest.Fake{Script: runnertest.Seq(runnertest.Reply{Stderr: text, Code: 1})}
+				c, err := clientcore.NewWith(fake.Setup(nil, f), "kubectl", nil, nil, clock(time.Millisecond), isTerminal)
+				if err != nil {
+					t.Fatalf("New: %v", err)
+				}
+				err = run(c, clientcore.Cmd{Args: []string{"get"}, Rules: []clientcore.Rule{rule}, KeepStderr: keep})
+				e := asError(t, err)
+				if keep && (!errors.Is(err, runner.ErrRefused) || e.Stderr != text) {
+					t.Errorf("Error = %+v, want ErrRefused with the stderr kept", e)
+				}
+				if !keep && (e.Kind != nil || e.Stderr != "") {
+					t.Errorf("Error = %+v, want a plain failure with no stderr kept at a terminal", e)
+				}
+				got, rerr := os.ReadFile(f.Name())
+				if rerr != nil || string(got) != text {
+					t.Errorf("the terminal writer got %q (%v), want %q", got, rerr, text)
+				}
+			})
+		}
+	}
+}
+
+// TestWithFlagsSharesNothing: the copy carries the extra flags after the old ones and has a
+// State of its own; the original keeps its flags and its State.
+func TestWithFlagsSharesNothing(t *testing.T) {
+	r := newRig(t, nil, []string{"--kubeconfig=/k"}, nil)
+	cp := r.core.WithFlags("--context=prod")
+	if _, err := cp.Act(context.Background(), "podman ps", clientcore.Cmd{Args: []string{"ps"}}); err != nil {
+		t.Fatalf("Act: %v", err)
+	}
+	if _, err := r.core.Act(context.Background(), "podman ps", clientcore.Cmd{Args: []string{"ps"}}); err != nil {
+		t.Fatalf("Act: %v", err)
+	}
+	calls := r.fake.Calls()
+	if want := []string{"podman", "--kubeconfig=/k", "--context=prod", "ps"}; !slices.Equal(calls[0].Argv, want) {
+		t.Errorf("copy argv = %q, want %q", calls[0].Argv, want)
+	}
+	if want := []string{"podman", "--kubeconfig=/k", "ps"}; !slices.Equal(calls[1].Argv, want) {
+		t.Errorf("original argv = %q, want %q", calls[1].Argv, want)
+	}
+	if cp.Shared() == r.core.Shared() {
+		t.Error("the copy shares the original's State")
 	}
 }
 

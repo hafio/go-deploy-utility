@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-107 test files, 855 test functions. Two are not tests, and both are os/exec
+115 test files, 918 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -48,7 +48,7 @@ helper-process shims that the tests re-execute as a child:
 | containerart/compose | 4 | 30 |
 | containerart/quadlet | 5 | 37 |
 | containerart/artifacttest | 1 | 17 |
-| containerart/kubernetes | 16 | 73 |
+| containerart/kubernetes | 17 | 75 |
 | containerart/workload | 12 | 72 |
 | containerart/writer | 6 | 32 |
 | podman | 6 | 59 |
@@ -57,15 +57,15 @@ helper-process shims that the tests re-execute as a child:
 | containercli | 11 | 106 |
 | containercli/inspect | 1 | 14 |
 | watch | 2 | 16 |
-| kube | 1 | 14 |
+| kube | 8 | 73 |
 | kube/rbac | 1 | 7 |
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
-| internal/clientcore | 4 | 41 |
+| internal/clientcore | 4 | 43 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **107** | **853** |
+| **Total** | **115** | **916** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -709,6 +709,13 @@ were derived by hand from the plan tables, not from the builder.
 | --- | --- | --- |
 | `TestKindGoldens` | The six goldens of the other kinds: bytes, kind, ownership, posture at depths 6, 10 and 2, and the facts each fixture was built for | new (R5b) |
 
+#### stream_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestStreamObjects` | The scan splits at `---` lines at column 0 only, reads `kind:` and the `name:` and `namespace:` under a column-0 `metadata:`, leaves a field it cannot read empty, and counts each document's bytes with its final newline and without the separator | new (T7) |
+| `TestStreamObjectsAgreesWithObjects` | For every fixture manifest with no Raw, the scan of the stream `Render` wrote returns the Kind, Name, Namespace and Size, in order, that `Manifest.Objects` returns, with ClusterWide left false | new (T7) |
+
 ### containerart/workload
 
 Every refused value in these tests is built around the marker `hunter2`, and each
@@ -1277,7 +1284,9 @@ hosted runner is not; smoke S8 is the other check.
 | `TestShQuote` | One sh word with nothing expanded, a single quote included | new |
 | `TestUploadScript` | The cat, and the quoted mkdir of the destination's directory first when asked | new |
 
-### kube, kube_test.go
+### kube, kube_test.go, clientutil_test.go, client_test.go, pods_test.go, rollout_test.go, get_test.go, pods_client_test.go, namespace_test.go
+
+The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` is too, since it reaches private helpers. The client tests are an external package (`kube_test`): a rig (`client_test.go`) is a `Client` over a fake with two buffers as writers. Every refusal row asserts the error kind, that no command ran and that the refused value (`marker`) is absent from the error text; the Secret rule of `Get` is run in each spelling. A test that carries a lifted name keeps it, and `docs/design/2026-12-06-plan-t-clients.md` part T7 lists the rest. `NamespaceLabels`, `Logs`, `WhoAmI`, `Top` and `ListLabelled` are not built in T7, so no test names them.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -1295,6 +1304,65 @@ hosted runner is not; smoke S8 is the other check.
 | `TestLogs` | The target, namespace and container, then `-p`, `-f`, `--timestamps`, `--tail`, `--since`; `--tail 0` survives | new; cases from A `TestLogsArgvPerPlatform` and B `TestLogsPassthrough` |
 | `TestValidLabel` | The DNS-1123 label rule, 63 characters at most | new; the rule is A's `lifecycleNameRE` (`cmd/solmq-conn-util/lifecycle.go`) |
 | `TestBuildersCopyInputs` | No builder writes through the base | new |
+| `TestValidKind` | Lower-case letters, digits, `.` and `-`, starting with a letter | new (T7) |
+| `TestValidContext` | One word `charset.CheckValue` accepts and not starting with `-`, so cloud contexts with `:`, `/`, `@` and `_` pass | new (T7) |
+| `TestProtected` | The cluster's own namespaces and an empty name; `nsgate.Protected` is this function | new (T7) |
+| `TestCommandKeepsStderr` | Every command of a Client sets `KeepStderr`, puts the Forbidden rule first and carries the stdin and the extra rules after it | new (T7) |
+| `TestWholeSeconds` | Whole seconds rounded up, zero is the default, a negative is an error | new (T7) |
+| `TestChecks` | Each check is nil for a good value and an `ErrNotStarted` refusal that does not show the value for a bad one | new (T7) |
+| `TestBuildersShareTheClientsArgv` | The builders and the Client's helpers write the same words | new (T7) |
+| `TestNewRefusesBadConfig` | Each Config field outside its rule is refused with the plain error, no Client and no value shown | new (T7) |
+| `TestNewRefusesABadSetup` | A Setup with no Runner is refused with the plain check's error | new (T7) |
+| `TestNewRefusesNamespaceFlagInContext` | A context cannot carry a namespace flag or any second token into the argv | new (T7) |
+| `TestNewFlagsAreOneTokenEach` | The program, the kubeconfig and the context are single argv tokens before the method's own arguments | new (T7) |
+| `TestContextAccessor` | `Context` is the configured name, or empty | new (T7) |
+| `TestPinWins` | With `Config.Context` set, `Pin` returns the receiver and runs nothing | new (T7) |
+| `TestPinCurrentContext` | `Pin` reads `current-context`; the client it returns carries `--context` on every command, the receiver carries none and nothing is shared | new (T7) |
+| `TestPinKeepsTheWriters` | A client made by `With` and then pinned writes where `With` said | new (T7) |
+| `TestPinNoContextReturnsReceiver` | "current-context is not set" is `ErrNoContext` with the receiver returned | new (T7) |
+| `TestPinRefusesBadContextName` | An empty answer or one that is no context name is `ErrUnanswered` with the receiver and the name never shown; any other failure is plain | new (T7) |
+| `TestPinUnderEchoIsUnanswered` | A runner that only echoes gives no context, so `Pin` is `ErrUnanswered` with the receiver | new (T7) |
+| `TestKubernetesDeployApplyOnStdin` | A deploy is one `kubectl --context prod apply -f -` with the manifest on stdin and nowhere else | A `internal/runner/runner_test.go` |
+| `TestApplyOnStdin` | Apply is `apply -f -` with the manifest on stdin | B `internal/k8s/cluster_test.go` |
+| `TestDeployBrokerApply` | The rendered custom resource is applied in one call with the broker's name in the stdin | B `internal/k8s/deploy_test.go` |
+| `TestApplyNoNamespaceFlag` | The documents carry their namespaces, so apply never adds `-n` | new (T7) |
+| `TestApplyRefusesAnEmptyManifest` | A manifest with no document is refused and nothing runs | new (T7) |
+| `TestApplySizeRefusalNamesObjectAndSize` | A document over `kubernetes.ObjectLimit` is refused naming the object and its size and never its content; one of exactly the limit is applied; an object the scan cannot name is named by position | new (T7) |
+| `TestApplyCancelIsNotTimedOut` | Apply waits on no deadline, so a context that ended while it ran is the plain failure wrapping the context's error; one done before it started is `ErrNotStarted` | new (T7) |
+| `TestRefusedKindFromForbidden` | A Forbidden on the kept stderr is `ErrRefused` from every method, with the stderr and exit code kept; NotFound and any other failure are plain | new (T7) |
+| `TestDeleteTimeout` | The timeout in whole seconds rounded up, zero is the default, a negative is refused with nothing run; a wait that ran out, by kubectl's line or by the context, is `ErrTimedOut` | new (T7) |
+| `TestDeleteRefusesCRDAndNamespace` | A Namespace document always, a CustomResourceDefinition unless `CRDs`, a List, an unreadable kind and an empty manifest are refused naming the position, never a value | new (T7) |
+| `TestNamespaceState` | Exists and absent have a nil error; every other outcome is `NamespaceUnknown` with the kind that says why; nothing runs for a bad name | new (T7) |
+| `TestNamespaceStateUnknownWithTypedError` | The zero value `NamespaceUnknown` comes back with a typed error | new (T7) |
+| `TestEmptyAnswerIsAbsent` | An empty answer with exit 0 is a namespace that does not exist, with a nil error | new (T7) |
+| `TestNamespaceStateUnderEchoIsUnanswered` | A runner that only echoes has no answer | new (T7) |
+| `TestDeleteNamespaceProtected` | The cluster's own namespaces, an empty name and a name that is no label are refused with nothing run and no name shown; any other is deleted with the timeout | new (T7) |
+| `TestDeleteNamedRefusesNamespaceAndCRD` | A namespace or CustomResourceDefinition kind in every spelling, with or without a group, a kind outside the grammar, no name, a bad name or namespace and a negative timeout are refused with nothing run | new (T7) |
+| `TestDeleteNamed` | The argv with the names in order, `-n` only for a namespaced kind, the timeout in whole seconds, `ErrTimedOut` for a wait that ran out | new (T7) |
+| `TestRunAndOutput` | Arguments follow the program and flags, stdin is fed, `Run` writes both streams to the writers and `Output` returns stdout; none, or a control character, is refused with nothing run | new (T7) |
+| `TestWithRedirectsOutput` | `With` returns a copy that writes to its own writers and leaves the original's alone; nil discards a stream | new (T7) |
+| `TestPodsOf` | Each kind keeps the names of its own shape and nothing else, sorted: `myapp` against `myapp-web`, a StatefulSet against a Deployment, an indexed Job, a CronJob, the 63-character cut, an empty input | new (T7) |
+| `TestPodsOfRefusals` | A kind outside the six words and a name that is no subdomain are refused with no pod kept and the value not shown | new (T7) |
+| `TestScale` | `scale <kind>/<name> [-n <ns>] --replicas=<n>`; zero is a count; no namespace leaves `-n` out | new (T7) |
+| `TestScaleRefuses` | A kind, name or namespace outside its rule and a negative count are refused with nothing run and no value shown | new (T7) |
+| `TestReplicasStop` | The three StatefulSets of a high-availability set are scaled to zero one after the other with the namespace after the target; a failing scale is the plain failure | B `internal/k8s/ops_test.go` |
+| `TestRolloutRestart` | `rollout restart <kind>/<name> [-n <ns>]`; a bad kind, name or namespace is refused with nothing run | new (T7) |
+| `TestRolloutStatusZeroIsDefault` | Zero is 300s, a given timeout is whole seconds rounded up, a negative is refused, a bad kind, name or namespace is refused with nothing run | new (T7) |
+| `TestRestartPodWarnsWhenTheRolloutWaitIsRefused` | A refused wait is `ErrRefused` with the stderr kept (the warning stays in the tool); a wait that ran out, by kubectl's line or the context, is `ErrTimedOut` and not a refusal | B `internal/k8s/ops_test.go`; the policy half stays in the tool |
+| `TestRolloutAndScaleCarryTheFlags` | `oc`, the kubeconfig and the context come before the words on `Scale`, `RolloutRestart` and `RolloutStatus` | new (T7) |
+| `TestClientGet` | The builder's argv for each option, the bytes returned as they are | new (T7); cases from `TestGet` above |
+| `TestGetCarriesTheFlags` | `oc`, the kubeconfig and the context come before the words | new (T7) |
+| `TestGetErrorKinds` | NotFound is `ErrNotFound`, Forbidden `ErrRefused`, another failure plain, with the stderr kept; an empty answer with exit 0 is no error | new (T7) |
+| `TestGetRefuses` | No word, a word with a shell, space or control character or a leading `-`, an output outside the list, a selector (pointing to `Pods`), `IgnoreNotFound` with no object name: refused with nothing run and no value shown | new (T7) |
+| `TestGetRefusesSecretJSON` | A Secret read is refused unless `Output` is `name`, in every spelling (`secret`, `secrets`, `Secret`, `secrets.v1`, `pods,secrets`, `secret/x`, among several words); `-o name` is allowed, and a kind that only starts like it is no Secret | new (T7) |
+| `TestPods` | One `get pods -n <ns> -o name`; only the workload's pods come back, sorted, out of a namespace that holds others | new (T7) |
+| `TestPodsCarriesTheFlags` | `oc`, the kubeconfig and the context come before the words | new (T7) |
+| `TestPodsEmptyAnswer` | No output, blank lines or no pod that fits is an empty list and a nil error | new (T7) |
+| `TestPodsUnanswered` | A line that is not `pod/<name>` with a subdomain name is `ErrUnanswered`, the line not shown, no list | new (T7) |
+| `TestPodsReadFailures` | A refused read is `ErrRefused`; another failure is plain | new (T7) |
+| `TestPodsRefuses` | A kind `PodsOf` does not list, a name that is no subdomain and a namespace that is no label or is empty are refused with nothing run | new (T7) |
+| `TestClientMissingNamespace` | The shipped wording with the Client's own program and its `--kubeconfig=` and `--context=` tokens in the `create namespace` line; the refusal wrapped | new (T7) |
+| `TestClientMissingNamespaceAfterPin` | A pinned Client words the line with the context it found | new (T7) |
 
 ### kube/rbac, rbac_test.go
 
@@ -1364,6 +1432,8 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestResultArgvIsACopy` | Editing the `Result`'s argv or the caller's args changes neither the record nor a later `Result` | new (T1) |
 | `TestStateOnce` | One `Once` per key, the zero `State` works, many goroutines run the read once | new (T1) |
 | `TestStderrRedirectedToNullIsKept` | `New` with the real terminal test and the null device as stderr (a `2>/dev/null` redirect) still keeps the tail: the failing run's stderr is in `Error.Stderr` and a `Rule` reading it sets the kind | new (T2) |
+| `TestKeepStderrAtATerminal` | At a live terminal the core keeps no stderr, so no rule can name a refusal; with `Cmd.KeepStderr` set it does, in each of the three classes that keep stderr, and stderr still reaches the terminal writer either way | new (T7) |
+| `TestWithFlagsSharesNothing` | `WithFlags` carries the extra flags after the old ones and has a `State` of its own; the original keeps its flags and its `State` | new (T7) |
 | `TestAttachSuccessCarriesCode` | Codes 0 and 7 are a nil error and `Result.ExitCode`; the `Result` has the argv, the env key, stdin -1 and the measured `Duration`; the runner gets one Attach call with the argv and env | new (T2) |
 | `TestAttachRefusesTTYWithoutStdin` | A terminal without input is `ErrNotStarted` with code -1 and the op; no runner call, no console change, no signal sink | new (T2) |
 | `TestAttachRefusesMissingFile` | A missing In, Out or Err, and stdin bytes on the `Cmd` (never shown), are `ErrNotStarted` with no runner call and no seam called | new (T2) |
@@ -1423,7 +1493,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from T6 (2026-12-10; T5 was 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from T7 (2026-12-10; T6 was 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

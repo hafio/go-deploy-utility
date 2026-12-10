@@ -13,14 +13,19 @@
 // '-' would be read as a flag. Nothing here executes: a tool runs the returned Cmd
 // through its runner.Runner, and the flows that string commands together (create a
 // namespace only when absent, wait for a rollout) stay in the tool.
+//
+// Client runs the same operations one at a time, through the runner.Runner of a
+// runner.Setup, and builds its argv through the helpers the builders share (argv.go),
+// so the two cannot drift.
 package kube
 
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
+	"github.com/hafio/go-deploy-utility/charset"
+	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/internal/build"
 	"github.com/hafio/go-deploy-utility/runner"
 )
@@ -34,17 +39,19 @@ func nsArgs(ns string) []string {
 }
 
 // Apply creates or updates what manifest describes: `apply -f -`, the manifest on
-// stdin, so it is never written to disk.
+// stdin, so it is never written to disk. Replaced by Client.Apply, which also holds each
+// document to the size a stored object may have.
 func Apply(base []string, manifest []byte) runner.Cmd {
-	c := build.Cmd(base, "apply", "-f", "-")
+	c := build.Cmd(base, applyArgs()...)
 	c.Stdin = build.Stdin(manifest)
 	return c
 }
 
 // Delete removes what manifest describes, and is not an error for what is already
-// gone: `delete -f - --ignore-not-found`, the manifest on stdin.
+// gone: `delete -f - --ignore-not-found`, the manifest on stdin. Replaced by Client.Delete,
+// which adds a timeout and refuses a Namespace or a CustomResourceDefinition.
 func Delete(base []string, manifest []byte) runner.Cmd {
-	c := build.Cmd(base, "delete", "-f", "-", "--ignore-not-found")
+	c := build.Cmd(base, deleteManifestArgs("")...)
 	c.Stdin = build.Stdin(manifest)
 	return c
 }
@@ -80,14 +87,14 @@ const (
 )
 
 // GetNamespace reads whether ns exists: `get namespace <ns> --ignore-not-found -o
-// name`.
+// name`. Replaced by Client.NamespaceState, which also reads the answer.
 func GetNamespace(base []string, ns string) runner.Cmd {
-	return Get(base, GetOptions{IgnoreNotFound: true, Output: "name"}, "namespace", ns)
+	return build.Cmd(base, getNamespaceArgs(ns)...)
 }
 
 // ParseNamespace reads GetNamespace's answer: exactly namespace/<ns> exists, nothing
 // is absent, and anything else is unknown. A read that failed is unknown too, so do
-// not call this with its output.
+// not call this with its output. Replaced by Client.NamespaceState, which calls it.
 func ParseNamespace(out, ns string) NamespaceState {
 	switch strings.TrimSpace(out) {
 	case "namespace/" + ns:
@@ -100,29 +107,35 @@ func ParseNamespace(out, ns string) NamespaceState {
 
 // MissingNamespace is the error for a namespace known to be absent that this identity
 // may not create (err is the refused create probe, wrapped). The namespace has to
-// exist before anything is deployed into it, so it also says who can create it.
+// exist before anything is deployed into it, so it also says who can create it. Replaced by
+// Client.MissingNamespace, which words the command with the Client's own flags.
 func MissingNamespace(base []string, ns string, err error) error {
+	return missingNamespace(strings.Join(base, " "), ns, err)
+}
+
+// missingNamespace is MissingNamespace with the program and its flags as one string.
+func missingNamespace(program, ns string, err error) error {
 	return fmt.Errorf("namespace %q does not exist, and this identity may not create it (%w).\n"+
-		"  Or have a cluster admin create it: %s create namespace %s", ns, err, strings.Join(base, " "), ns)
+		"  Or have a cluster admin create it: %s create namespace %s", ns, err, program, ns)
 }
 
 // DeleteNamespace deletes ns and everything left in it: `delete namespace <ns>
-// --ignore-not-found`. Run it only through the gate in kube/nsgate.
+// --ignore-not-found`. Run it only through the gate in kube/nsgate. Replaced by
+// Client.DeleteNamespace, which adds a timeout and refuses a protected namespace.
 func DeleteNamespace(base []string, ns string) runner.Cmd {
-	return build.Cmd(base, "delete", "namespace", ns, "--ignore-not-found")
+	return build.Cmd(base, deleteNamespaceArgs(ns, "")...)
 }
 
 // Scale sets the replica count of kind/name: `scale <kind>/<name> -n <ns>
-// --replicas=<n>`.
+// --replicas=<n>`. Replaced by Client.Scale.
 func Scale(base []string, kind, name, ns string, replicas int) runner.Cmd {
-	args := append([]string{"scale", kind + "/" + name}, nsArgs(ns)...)
-	return build.Cmd(base, append(args, "--replicas="+strconv.Itoa(replicas))...)
+	return build.Cmd(base, scaleArgs(kind, name, ns, replicas)...)
 }
 
 // RolloutRestart restarts the pods of kind/name in a rolling fashion: `rollout restart
-// <kind>/<name> -n <ns>`.
+// <kind>/<name> -n <ns>`. Replaced by Client.RolloutRestart.
 func RolloutRestart(base []string, kind, name, ns string) runner.Cmd {
-	return build.Cmd(base, append([]string{"rollout", "restart", kind + "/" + name}, nsArgs(ns)...)...)
+	return build.Cmd(base, rolloutRestartArgs(kind, name, ns)...)
 }
 
 // RolloutTimeout is how long RolloutStatus waits when given no timeout.
@@ -132,17 +145,19 @@ const RolloutTimeout = "300s"
 // `rollout status <kind>/<name> -n <ns> --timeout=<t>`, RolloutTimeout when timeout
 // is "". The wait is a convenience: when it is refused (Forbidden), the change is
 // still applied, so a tool warns rather than failing. A timeout is a real result.
+// Replaced by Client.RolloutStatus, whose refused wait is runner.ErrRefused.
 func RolloutStatus(base []string, kind, name, ns, timeout string) runner.Cmd {
 	if timeout == "" {
 		timeout = RolloutTimeout
 	}
-	args := append([]string{"rollout", "status", kind + "/" + name}, nsArgs(ns)...)
-	return build.Cmd(base, append(args, "--timeout="+timeout)...)
+	return build.Cmd(base, rolloutStatusArgs(kind, name, ns, timeout)...)
 }
 
 // Forbidden reports whether kubectl's output is an RBAC refusal, as opposed to a
 // missing object, a timeout or a connection failure. A tool uses it to turn a step it
-// runs only for convenience into a warning when the identity may not take it.
+// runs only for convenience into a warning when the identity may not take it. The error
+// kind runner.ErrRefused on a Client method replaces it; the Client calls it on the kept
+// stderr.
 func Forbidden(out string) bool {
 	return strings.Contains(out, "Error from server (Forbidden)") || strings.Contains(out, " is forbidden: ")
 }
@@ -157,24 +172,10 @@ type GetOptions struct {
 }
 
 // Get reads objects: `get <what...> [--all-namespaces | -n <ns>] [-l <selector>]
-// [--ignore-not-found] [-o <output>]`.
+// [--ignore-not-found] [-o <output>]`. Replaced by Client.Get, which refuses a selector
+// and a Secret read other than by name.
 func Get(base []string, o GetOptions, what ...string) runner.Cmd {
-	args := append([]string{"get"}, what...)
-	if o.AllNamespaces {
-		args = append(args, "--all-namespaces")
-	} else {
-		args = append(args, nsArgs(o.Namespace)...)
-	}
-	if o.Selector != "" {
-		args = append(args, "-l", o.Selector)
-	}
-	if o.IgnoreNotFound {
-		args = append(args, "--ignore-not-found")
-	}
-	if o.Output != "" {
-		args = append(args, "-o", o.Output)
-	}
-	return build.Cmd(base, args...)
+	return build.Cmd(base, getArgs(o, what...)...)
 }
 
 // ExecOptions are exec's flags. Stdin keeps the child's stdin open (-i); TTY
@@ -262,16 +263,40 @@ func Logs(base []string, target string, o LogOptions) runner.Cmd {
 // ValidLabel reports whether s is a DNS-1123 label: 1 to 63 lower-case letters,
 // digits and '-', starting and ending with a letter or digit. Namespaces are labels,
 // and both tools hold their object names to the same rule.
-func ValidLabel(s string) bool {
-	if len(s) == 0 || len(s) > 63 {
+// It is workload.ValidDNSLabel, so both packages hold one rule.
+func ValidLabel(s string) bool { return workload.ValidDNSLabel(s) }
+
+// ValidKind reports whether s is a resource kind as kubectl takes it on the command
+// line: lower-case letters, digits, '.' and '-', starting with a letter. That holds
+// `deployment`, `statefulset.apps` and a custom resource with its group.
+func ValidKind(s string) bool {
+	if s == "" || s[0] < 'a' || s[0] > 'z' {
 		return false
 	}
-	for i := 0; i < len(s); i++ {
+	for i := 1; i < len(s); i++ {
 		c := s[i]
-		alnum := c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
-		if !alnum && (c != '-' || i == 0 || i == len(s)-1) {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-') {
 			return false
 		}
 	}
 	return true
+}
+
+// ValidContext reports whether s is a kubeconfig context name that is safe to write
+// as the one argv token --context=<s>: it passes charset.CheckValue (no control,
+// whitespace or shell character; the ':', '/', '@' and '_' that cloud contexts carry
+// pass) and does not start with '-'.
+func ValidContext(s string) bool {
+	return charset.CheckValue("context", s) == nil && !strings.HasPrefix(s, "-")
+}
+
+// Protected reports whether ns must never be deleted: the cluster's own namespaces,
+// and an empty name, which names nothing that could be checked. nsgate.Protected is
+// this function, and Client.DeleteNamespace refuses what it reports.
+func Protected(ns string) bool {
+	switch ns {
+	case "", "default", "kube-system", "kube-public", "kube-node-lease":
+		return true
+	}
+	return false
 }

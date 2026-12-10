@@ -1412,6 +1412,231 @@ delete continues in the cluster; `Delete(Refs())` of a deployed set (K3, R5's sm
 Least privilege: `Apply` needs only apply; the size scan is local; `RolloutStatus` and
 `RolloutRestart` refusals are `Refused`, the tool's warning (parity rule 16).
 
+#### T7 settled at its go-ahead (2026-12-10)
+
+Approved 2026-12-10. The owner ruled all three points that day: B and C first, and
+A last, after asking how the pod names can be had (the owner record each pod carries, the
+workload's own selector, or the naming convention). A is ruled for the naming convention,
+derived in M, which A and B call.
+
+Checked against the shipped code (`kube/kube.go`, `kube/nsgate`, `kube/rbac`,
+`containerart/kubernetes/manifest.go`, `internal/clientcore`, `containercli/client.go` as the
+model) and the tools' call sites (A, branch `adopt/go-deploy-utility`:
+`internal/runner/runner.go` `Kubernetes`, `KubernetesPodsJSON`, `KubernetesGetJSON`,
+`KubernetesTop`, the lifecycle and rollout calls, `cmd/solmq-conn-util/instances.go`
+`kubeDiscovery`, `secretprobe.go`, `status.go`; B, `main`: `internal/k8s/cluster.go`, `ops.go`,
+`operator.go`, `prep.go`, `deploy.go`, `adminsecret.go`, `matechannel.go`, `statusreport.go`,
+`check.go`, `internal/cli/context.go`). Where these points differ from the T7 text above or
+from catalogue 2.5, they win.
+
+Owner points:
+
+- **A. Finding a workload's pods.** Ruled 2026-12-10: M derives the pod names from the naming
+  convention, and A and B call it. The owner ruled on 2026-12-09 that lookups are "only ever by
+  names". Both tools find pods through a label they assume today: A asks for `app=<deployment
+  name>` in status and in `top` (`kubeDiscovery`, runner.go:841 and :896), and B asks for
+  `control-plane=controller-manager` to show the operator's pods (operator.go:638). `Pods`
+  (point 18) lists the pod names of the namespace and keeps those the workload's kind gives
+  its pods. `Get` refuses a selector, `ValidSelector` is not added, and `Top` in T8 takes
+  names. Shown to the owner and not taken: the controller owner reference each pod carries,
+  by uid, which is how Kubernetes itself decides and is exact, and costs a read of the
+  workload and of what stands between it and its pods; and the workload's own `spec.selector`
+  as a server-side filter, which is a label read. Point 18 says what a name cannot tell.
+- **B. The decided-only methods.** Ruled 2026-12-10: as recommended. `DeleteNamed` has
+  callers: B deletes a pod, a Secret and a claim by name through its own raw calls
+  (ops.go:138, prep.go:283, deploy.go:215). The v1-scope list was wrong to say it had none.
+  `DeleteNamed` is built in T7; `NamespaceLabels` is not built (no caller in either tool, and
+  it decides ownership from labels); `WhoAmI` waits (T8's go-ahead records it).
+- **C. Deleting a CRD.** Ruled 2026-12-10: M can delete a CRD, and B does so only under
+  `--delete-crd`. Open 9 made `Delete` refuse a stream that holds a CustomResourceDefinition,
+  and B's operator remove deletes the operator's CRDs through that call (operator.go:570). The
+  ruling is read as: the refusal stays the default and `DeleteOptions.CRDs` lifts it, so B
+  sets it under its flag and nowhere else; a Namespace document is refused always.
+
+Settled points:
+
+1. `Config{CLI, ContextFile, Context string}`, checked once in `New`, whose error is plain,
+   names the field and shows no value. `CLI` is empty, `kubectl` or `oc`; empty means
+   `kubectl`. `ContextFile`, when set, passes `execguard.CheckHostPath`, does not start with
+   `~` (M22: the tool expands it) or `-`, and is written `--kubeconfig=<file>`. `Context`, when
+   set, passes `ValidContext` and is written `--context=<name>`. Each is one argv token, so no
+   value can add a flag. There is no `Env` field: the catalogue has none and no call site
+   passes one.
+2. Stderr is kept at a terminal. The core keeps no stderr when the writer is a live terminal
+   (open 3), so no rule could name a refusal there, and both tools would fail an interactive
+   start, restart or deploy whose rollout wait is refused, where they warn today (parity rule
+   16; A reads the combined output, B tees stderr). T7 adds `clientcore.Cmd.KeepStderr`: the
+   core tees stderr into the tail even at a terminal. Every `kube` command of the ACT, ANS and
+   PRB classes sets it. kubectl draws its rollout progress on stdout, which stays on the
+   terminal; what a pipe on stderr costs is the colour of kubectl's warnings. Open 3 stands for
+   the engines, whose progress bars need the terminal.
+3. Grammar in `kube`: `ValidKind` (lower-case letters, digits, `.` and `-`, starting with a
+   letter: `deployment`, `statefulset.apps`, a custom resource with its group),
+   `ValidContext` (`charset.CheckValue` and no leading `-`, which takes the `:`, `/`, `@` and
+   `_` cloud contexts carry). `ValidSelector` is not added (point A). `ValidVerb` and
+   `ValidResource` come with T9, their first caller. A namespace passes
+   `workload.ValidDNSLabel` and an object name `workload.ValidDNSSubdomain`; `ValidLabel`
+   becomes a call to `workload.ValidDNSLabel` (M11). A refused value is `ErrNotStarted`, names
+   the rule and is never shown.
+4. Kinds. `ErrRefused` when the kept stderr passes `Forbidden`; `ErrNotFound` on kubectl's
+   `Error from server (NotFound)` line, for `Get` alone; `ErrTimedOut` on `timed out waiting
+   for the condition` and on a context that ended (`Bounded`); `ErrNoContext` from `Pin`;
+   `ErrUnanswered` for an answer that cannot be read; `ErrNotStarted`; the plain failure. No
+   method names an unreachable cluster or an expired login by its wording: `rbac.Run` (T9) is
+   where both tools ask that question, and its hint is already written there.
+5. `Pin(ctx) (*Client, Result, error)`. With `Config.Context` set, it returns the receiver and
+   runs nothing. Otherwise `config current-context`, ANS: the answer, trimmed, passes
+   `ValidContext` and the method returns a new client whose every command carries
+   `--context=<name>`. "current-context is not set" (kubectl in a pod) is `ErrNoContext` with
+   the receiver returned, so the tool carries on unpinned. An empty or refused answer is
+   `ErrUnanswered` with the receiver. `Context() string` is the configured or pinned name, or
+   empty. A pinned client shares nothing with the one it came from, so there is no cache.
+6. `Apply(ctx, manifest []byte) (Result, error)`: `apply -f -`, ACT, the manifest on stdin and
+   never on argv; no `-n`, since the documents carry their namespaces. An empty manifest is
+   refused. Before anything runs, each document is held to `kubernetes.ObjectLimit` (K16): one
+   over it is `ErrNotStarted` naming the object and its size. The scan is the new
+   `kubernetes.StreamObjects(stream []byte) []Object` (open 11): it splits on `---` lines at
+   column 0, reads `kind:` at column 0 and the `name:` and `namespace:` under a column-0
+   `metadata:`, and counts the document's bytes. It is a scan and not a parser: a field it
+   cannot read is empty, the object is then named by its position, and `ClusterWide` is not
+   set. `generate` calls the same function to warn.
+7. `Delete(ctx, manifest []byte, o DeleteOptions) (Result, error)` with
+   `DeleteOptions{Timeout time.Duration; CRDs bool}` (point C): `delete -f -
+   --ignore-not-found --timeout=<n>s`, ACT. A zero `Timeout` is `DefaultDeleteTimeout` (300s,
+   until the owner has timed a real broker remove, gdu 12); a negative one is refused; it is
+   written in whole seconds, rounded up. Refused before anything runs, from the same scan: an
+   empty manifest; a `Namespace` document (K9: it goes through `DeleteNamespace`); a
+   `CustomResourceDefinition` unless `CRDs` is set (K4); a `List`, whose items the scan cannot
+   see; and a document whose kind cannot be read. The size is not checked. A delete that
+   kubectl gave up waiting for is `ErrTimedOut`: the cluster goes on deleting.
+8. `NamespaceState(ctx, ns) (NamespaceState, Result, error)`: the shipped `GetNamespace` argv,
+   ANS, read by `ParseNamespace`. Exists and absent return a nil error (an empty answer with
+   exit 0 is absent). A refused read is `NamespaceUnknown` with `ErrRefused`, any other failure
+   `NamespaceUnknown` with the plain failure, and an answer that is neither is
+   `NamespaceUnknown` with `ErrUnanswered`, so the tool decides by its create probe (N50).
+9. `DeleteNamespace(ctx, ns string, timeout time.Duration) (Result, error)`: `delete namespace
+   <ns> --ignore-not-found --timeout=<n>s`, ACT, the timeout as in point 7. A name that fails
+   the label rule or that `Protected` lists is `ErrNotStarted`. `kube.Protected` is the list
+   `nsgate.Protected` has, and `nsgate.Protected` becomes a call to it (M17). `kube.Object`
+   waits for T9, its first caller now that `ListLabelled` is gone.
+10. `DeleteNamed(ctx, kind string, names []string, ns string, timeout time.Duration) (Result,
+    error)` (point B): `delete <kind> <names...> [-n <ns>] --ignore-not-found
+    --timeout=<n>s`, ACT. `kind` passes `ValidKind` and is not a namespace or a CRD in any
+    spelling (`namespace`, `namespaces`, `ns`, `customresourcedefinition`,
+    `customresourcedefinitions`, `crd`, `crds`, with or without a group). No name is refused,
+    each name is a subdomain, and `ns` is a label or empty for a cluster-wide kind.
+11. `Scale(ctx, kind, name, ns string, replicas int)`, `RolloutRestart(ctx, kind, name, ns)`
+    and `RolloutStatus(ctx, kind, name, ns string, timeout time.Duration)`: the shipped argv,
+    ACT. `replicas` is not negative. A zero timeout is `DefaultRolloutTimeout` (300s); the
+    string constant `RolloutTimeout` stays for the builders until adoption. A refused wait is
+    `ErrRefused`, which each tool turns into its warning; a wait that ran out is `ErrTimedOut`.
+12. `Get(ctx, o GetOptions, what ...string) ([]byte, Result, error)`: the shipped argv and the
+    shipped `GetOptions`, ANS. `what` is not empty and each word passes `charset.CheckValue`
+    with no leading `-`. `Output` is empty, `name`, `json`, `wide`, or `jsonpath=` followed by
+    a template with no control character. A set `Selector` is refused (point A): the pods of
+    a workload come from `Pods`, and the field goes with the builder at adoption.
+    `IgnoreNotFound` with no object name is refused, since kubectl then prints nothing for an
+    empty list. The bytes are the tool's to read, and an empty answer is
+    never an error: with `IgnoreNotFound` it means absent, and a list may be empty. A Secret is
+    refused unless `Output` is `name` (open 15): any word that is `secret` or `secrets`, alone,
+    in a comma list or before a `/`. Four call sites read one another way today and move at
+    adoption: A secretprobe.go:36 to `CheckSecretKeys`, A status.go:582 to `-o name`, B
+    matechannel.go:152 to `SecretValue`, and B prep.go:353 (the name and one annotation, no
+    data) to `Output`.
+13. `Logs` moves to T8. The shipped `LogOptions` holds strings and cannot change before
+    adoption, and `runner.LogOptions` has no namespace or container, so the method needs the
+    `Pod{Namespace, Name, Container}` target T8 brings. One signature then serves
+    `Client.Logs` and the `runner.Target` of a pod. `Top` in T8 takes pod names (point A);
+    kubectl's `top pod` takes one name or a selector, so T8's go-ahead chooses between one call
+    a pod and one call for the namespace with the rows kept by name.
+14. `(c *Client) MissingNamespace(ns string, err error) error` words the shipped error with the
+    client's own program and flags in the `create namespace` line (N60). `Run` and `Output` are
+    as on the other clients: none, or a control character, in the arguments is refused.
+15. Every shipped builder and parser stays exported with a "Replaced by `Client.X`" line, and
+    the client builds its argv through private helpers the builders share, so the two cannot
+    drift. `Forbidden` stays and says the kinds replace it.
+16. Tests keep the lifted names of the T7 text. Added: each `New` refusal, the context and
+    kubeconfig flags on every command, `KeepStderr` in the core (a refusal named at a
+    terminal), every refusal of points 6 to 12 with nothing run and no value shown, the scan
+    (`---` inside a block, an unreadable kind, the position name), the Secret rule in each
+    spelling, and `Pin` returning a client that pins. `TestNamespaceStateUnknownWithTypedError`
+    and `TestEmptyAnswerIsAbsent` stay. Smoke rows as the T7 text, plus: kubectl's stderr
+    through a pipe at a terminal loses only the warning colour; the wording of a delete and of
+    a rollout wait that timed out; `config current-context` inside a pod; `StreamObjects` over
+    B's operator bundle. For point 18: `PodsOf` for each of the six kinds, a name
+    that fits and one that does not; the pods of the Deployment `<name>-web` asked about as
+    `<name>`; a StatefulSet's pod asked about as a Deployment; an indexed Job; a name of 63
+    characters cut inside the hash and one cut inside the workload's name; a name of 62 that
+    must fit whole; a kind `PodsOf` does not list and a name that is not a subdomain. For
+    `Pods`: the argv, a line that is not `pod/<name>`, an empty answer, a refused read, and
+    nothing run for a bad kind, name or namespace. The `Selector` refusal of `Get`. Smoke
+    rows: `get pods -o name` prints `pod/<name>` under kubectl and under oc; the pod names a
+    real cluster gives each of the six kinds; the pod names of a Deployment whose name is 50
+    characters long.
+17. For the adoption plan, beyond point 12: B's `describe` and `set env` calls go through
+    `Run`; B's `custom-columns` read of a StorageClass (check.go:100) goes through `Output`;
+    both tools' free-form `kubernetes.command` gives way to `cli`, `contextFile` and `context`
+    (E24). For point A: A's `kubeDiscovery` default branch and `KubernetesTop`, and B's
+    `OperatorStatus`, move from a selector to `Pods`. A's `status
+    --all` finds pods across the cluster by their image, which is neither a name nor a label;
+    the adoption plan asks the owner whether it stays.
+18. `Pods(ctx, kind, name, ns string) ([]string, Result, error)` (point A): `get pods -n <ns>
+    -o name`, ANS, one call. `kind` is one of the six words below, `name` is a subdomain and
+    `ns` a label, all required. Each line of the answer is `pod/<name>`, and a line that is
+    anything else is `ErrUnanswered`. The names are kept by the new pure `kube.PodsOf(kind,
+    name string, pods []string) ([]string, error)` and come back sorted. A tool that already
+    holds pod names (A reads the pods' details in one `Get`) calls `PodsOf` itself.
+
+    | `kind` | A pod's name |
+    | --- | --- |
+    | `deployment` | `<name>-<hash>-<5 random>` |
+    | `statefulset` | `<name>-<ordinal>` |
+    | `daemonset` | `<name>-<5 random>` |
+    | `replicaset` | `<name>-<5 random>` |
+    | `job` | `<name>-<5 random>`, or `<name>-<index>-<5 random>` for an indexed Job |
+    | `cronjob` | `<name>-<run time>-<5 random>` |
+
+    `<5 random>` is five lower-case letters or digits. `<hash>` is one or more lower-case
+    letters or digits; its alphabet is not held further, since it has changed between
+    Kubernetes releases. `<ordinal>`, `<index>` and `<run time>` are digits. No segment holds
+    a `-`, which is what tells `myapp` from `myapp-web`.
+
+    The cut. Kubernetes cuts what stands before the five characters to 58, so that a
+    generated name is never over 63. A pod name shorter than 63 must fit the whole pattern. A
+    pod name of 63 fits when its first 58 characters are the first 58 of the pattern, with
+    the hash, or the name itself, ending where the cut falls. A StatefulSet's pod names are
+    not generated and are never cut.
+
+    No pod that fits is an empty list and a nil error: a name cannot tell a workload with no
+    pod from one that does not exist, and the tool words it. A refused read is `ErrRefused`.
+    No label and no owner reference is read.
+
+    What a name cannot tell, which the owner accepted with the ruling:
+
+    - another controller named `<name>-<word>` in the namespace. A Job `myapp-db`, a
+      DaemonSet `myapp-agent` or a ReplicaSet made by hand gives pods that fit the Deployment
+      `myapp`. Deployments are told from one another, and from a StatefulSet, whose pods end
+      in a number;
+    - two workloads of different kinds with one name;
+    - a name long enough that the cut removes the hash, where any pod sharing the first 58
+      characters fits.
+
+    A and B ask about a Deployment alone today; the other five kinds are a row in the table
+    and tests. Not built: a custom resource as the workload (B names its broker pods).
+
+As built (2026-12-10), beyond the points above:
+
+- `clientcore.Core.WithFlags` is new: a copy with more flags and a `State` of its own, which
+  the client `Pin` returns is built on.
+- `Run` and `Output` take `RunOptions{Stdin}`, as on `containercli`.
+- `StreamObjects` leaves `Kind` empty for a document with two column-0 `kind:` lines, since
+  readers differ on which counts; `Delete` then refuses it as a kind that cannot be read.
+- `Delete` compares a kind without regard to case.
+- The Secret rule of `Get` also folds case and drops a group or version (`Secret`,
+  `secrets.v1`). A second word that is `secret` is taken for the kind, so an object of another
+  kind with that name is read as `<kind>/secret`.
+- `Scale` and the rollout methods take an empty namespace, as the builders do.
+
 ### T8: `kube.Client` part 2
 
 Methods: `Pod{Namespace, Name, Container}` target and `Client.Pod(Pod) runner.Target`, `Exec`,
@@ -1427,6 +1652,188 @@ template, namespace templates (N49, N56), `top` on a cluster with no metrics API
 command exiting 1
 versus a pod unreachable (same status, no `NotFound` promised). Least privilege: `SecretKeys`
 and `SecretValue` need `get secrets`; refusal is `Refused`, a warning where the tool chooses.
+
+#### T8 settled at its go-ahead (2026-12-10)
+
+Not approved yet. The owner ruled all four points on 2026-12-10; the build awaits the
+owner's go-ahead.
+
+Checked against the shipped code (`kube/kube.go` `Exec`, `Upload` and `Logs`, `kube/client.go`
+and `clientutil.go` as T7 built them, `containercli/exec.go`, `target.go` and `lifecycle.go` as
+the model, `runner/target.go`, `internal/clientcore`), the tools' call sites (A, branch
+`adopt/go-deploy-utility`: `internal/runner/runner.go` `ExecArgv`, `LogsArgv`, `InstallScript`,
+`RunStatusScript`, `KubernetesTop`, `KubernetesGetJSON`, `cmd/solmq-conn-util/shell.go`,
+`logs.go`, `secretprobe.go`, `status.go`; B, `main`: `internal/k8s/transport.go`, `ops.go`,
+`operator.go`, `matechannel.go`, `adminsecret.go`, `check.go`, `prep.go`,
+`internal/cli/commands.go`) and kubectl's source for three behaviours (the file spec of `cp`,
+the arguments and rows of `top pod`, the jsonpath field rule), read 2026-12-10 and not run on a
+cluster. Where these points differ from the T8 text above or from catalogue 2.5, they win.
+
+Owner points:
+
+- **A. The log of a workload.** Ruled 2026-12-10: "add kind level in M, A & B logs command
+  default to pod. A & B will call derive pod name, then get logs from them". B prints the
+  operator's log with `logs deployment/<name>` (operator.go:644), where kubectl picks one
+  pod, and `Logs` takes a `Pod` (T7 point 13). The ruling is read as: M builds the
+  kind-level call, `WorkloadLogs` (point 6), and each tool's `logs` command goes by pods all
+  the same, asking `Pods` for the names and then `Logs` for each. So B's operator log moves
+  to `Pods` and `Logs` at adoption, and `WorkloadLogs` is there for a caller that wants the
+  one pod kubectl picks. How a tool follows several pods at once is its own to settle in the
+  adoption plan. Shown and not taken: no kind-level method at all, and B keeping the command
+  through `Run`.
+- **B. `--tail 0`.** Ruled 2026-12-10: keep it. Both tools pass a typed `--tail 0` on today:
+  no line already logged, which with `--follow` shows only what comes next. A keeps 0 as a
+  count on purpose (logs.go:33) and B passes the word as typed (commands.go:820).
+  `runner.LogOptions` (T2) reads a zero `Tail` as "every line" and `containercli.Logs` (T6)
+  refuses a negative one, so neither client could say it. `runner.LogOptions` gains `FromNow
+  bool`, written `--tail 0` by both clients and refused together with a `Tail`; T8 adds it to
+  `containercli.Logs` as well. Not taken: both tools refusing `--tail 0` at adoption. The
+  owner added that `-f` is the short form of `--follow`: B has it (commands.go:819), A has
+  `--follow` alone (logs.go:117), and M registers no flag, so A gains `-f` in its adoption
+  round.
+- **C. `Top`.** Ruled 2026-12-10: one call for the namespace, the rows kept by name. The
+  owner asked what it is for: A's `status --details` alone, which shows each connector
+  container's CPU and memory; B has nothing like it. `top pod` takes one pod name or none,
+  and a second name is an error (kubectl's source). The namespace call needs `list` on pod
+  metrics, which A's selector call needs today, and costs one call whatever the number of
+  pods. Not taken: one call a pod (`get` alone, a call a pod, and a pod with no sample yet
+  fails its call), and leaving `Top` out of M.
+- **D. `ListLabelled`.** Ruled 2026-12-10: dropped for good, as the ruling of 2026-12-09
+  (lookups by names only) was read. `Delete(Refs())` and `DeleteNamed` are the remove path.
+  `WhoAmI` waits until after v1 (ruled 2026-12-10) and `NamespaceLabels` is not built (T7
+  point B).
+
+Settled points:
+
+1. `Pod{Namespace, Name, Container string}`. `Name` is a DNS subdomain. `Namespace` is a DNS
+   label, or empty, and the context's namespace then applies (A allows it today).
+   `Container` is a DNS label, or empty, and kubectl then takes the pod's default container
+   (B names none; A names one on every call). Each is checked when a method runs: a refusal
+   is `ErrNotStarted`, names the field and shows no value. `Client.Pod(p Pod) runner.Target`
+   returns a bound value whose seven methods call the client's own, as
+   `containercli.Client.Container` does, and `var _ runner.Target` pins it.
+2. The seven target methods carry no rule and do not set `KeepStderr`, so a failure is the
+   plain failure. kubectl's own stderr and that of the command in the pod are one stream, and
+   a rule would read the command's words as kubectl's verdict; no call site reads a refusal
+   there; and one `runner.Target` then behaves alike for a container and a pod. This is the
+   exception to T7 point 2. kubectl gives an unreachable pod and a command that exited 1 the
+   same status, so no `ErrNotFound` is promised.
+3. `Exec(ctx, p Pod, argv ...string)`: `exec <pod> [-n <ns>] [-c <c>] -- <argv...>`, ACT.
+   `ExecOutput(ctx, p, stdin, argv...)` adds `-i` when stdin is non-nil, ANS; the stdin is a
+   byte count in the `Result` and nothing more (B feeds credentials to `curl -K -`).
+   `Attach(p, o runner.AttachOptions, argv...)` adds `-i` and `-t` as `o` says and runs
+   through `Core.Attach`. argv is refused when it is empty or holds a NUL byte and for
+   nothing else (T6 point 16). The flags stand where the shipped builder writes them.
+4. `Upload(ctx, p, dest string, body []byte, mkdir bool)`: `exec -i <pod> [-n <ns>] [-c <c>]
+   -- sh -c <script>` with `build.UploadScript`, ACT, the body on stdin. `dest` starts with
+   `/` and holds no control character (T6 point 17).
+5. `CopyTo(ctx, p, local, dest)` is `cp [-n <ns>] [-c <c>] <local> <pod>:<dest>` and
+   `CopyFrom(ctx, p, remote, local)` is `cp [-n <ns>] [-c <c>] <pod>:<remote> <local>`; both
+   ACT. `dest` and `remote` are non-empty with no control character. `local` is non-empty,
+   holds no control character, does not start with `-` and holds no colon. kubectl reads the
+   first colon of either argument as the end of a pod name and nothing escapes it: `./a:b` is
+   an error and `C:\x` is the pod `C`. The message says so and tells a Windows caller to give
+   a relative path. This is stricter than `containercli` (T6 point 18), whose engines take
+   `./`.
+6. `Logs(ctx, p Pod, o runner.LogOptions) (Result, error)`: `logs <pod> [-n <ns>] [-c <c>]
+   [-p] [-f] [--timestamps] [--tail <n>] [--since <n>s]`, STR. `Previous` is `-p`. A negative
+   `Tail` or `Since` is refused, zero leaves the flag out, and `Since` is whole seconds,
+   rounded up (T6 point 15). The pod is written bare, as A writes it; B's `pod/<name>` is the
+   same pod to kubectl. `FromNow` writes `--tail 0` and is refused together with a `Tail`
+   (point B); `containercli.Logs` and its doc take the same field.
+   `WorkloadLogs(ctx, kind, name, ns string, o runner.LogOptions) (Result, error)` (point A)
+   is `logs <kind>/<name> -n <ns>` with the same flags and rules, STR. `kind` is one of
+   `deployment`, `statefulset`, `daemonset`, `replicaset` and `job`, the kinds kubectl
+   resolves to a pod; `name` is a subdomain and `ns` a label, all required. kubectl prints
+   one pod's log and names the pod on stderr when the workload has several. It takes no
+   container, so the pod's default one is read.
+7. `Top(ctx, ns string, pods ...string) ([]TopRow, Result, error)` with `TopRow{Pod,
+   Container, CPU, Memory string}` (point C): `top pod -n <ns> --containers --no-headers`,
+   ANS, one call. `ns` is a label and required; at least one pod name is given, each a
+   subdomain. A row is four fields split on white space, in that order; a line with fewer is
+   skipped (A's `ApplyTop` loop) and a row of another pod is dropped. The strings are
+   kubectl's (`12m`, `34Mi`); M converts none. A named pod with no row has no sample yet, and
+   the tool words that. `Metrics API not available` on the kept stderr is `ErrUnsupported`, a
+   refused read is `ErrRefused`, and anything else is the plain failure; A turns each into
+   its note.
+8. `ServerVersion(ctx) (Versions, Result, error)` with `Versions{Client, Server string}`:
+   `version -o json`, ANS, the `gitVersion` of `clientVersion` and of `serverVersion`. A
+   command that ran and failed is `ErrUnanswered`: "the API server did not answer (<argv>
+   failed): <cause>; check the kubeconfig and the context". kubectl prints its own version
+   and exits 1 when the server is away. Exit 0 with no server version to read is
+   `ErrUnanswered` too. B discards the answer today (check.go:39).
+9. `SecretKeys(ctx, ns, name string) ([]string, Result, error)`: `get secret <name> -n <ns>
+   -o go-template=<t>`, ANS, where the template is `{{range $k, $v := .data}}{{$k}}{{"\n"}}
+   {{end}}` on one line. It prints the key names and no value, so no value leaves kubectl.
+   `ns` is a label and `name` a subdomain, both required. Each line of the answer is a key
+   name (`[-._A-Za-z0-9]+`); any other line is `ErrUnanswered` and is not shown. A Secret
+   with no data is an empty list. kubectl's NotFound line is `ErrNotFound` and a refused read
+   `ErrRefused`. The template is a constant, so the one path where kubectl prints the object
+   it read (a template that fails to execute) takes no input.
+10. `CheckSecretKeys(ctx, ns, name string, want ...string) (Result, error)`: `SecretKeys`,
+    then the new pure `MissingKeys(have, want []string) []string`. `want` is not empty and
+    each is a key name. A missing key is `ErrNotFound`, naming the Secret and the missing
+    keys and nothing else. A missing Secret and a refused read keep the kinds of
+    `SecretKeys`; M turns no refusal into a warning (open 14). A tool that words the two
+    cases apart calls `SecretKeys` and `MissingKeys` itself.
+11. `SecretValue(ctx, ns, name, key string) ([]byte, Result, error)`: `get secret <name> -n
+    <ns> --ignore-not-found -o jsonpath={.data.<key>}`, every `.` of the key written `\.`,
+    the SEC class, base64 decoded in M. `key` is a key name. The value reaches no writer,
+    `Result` or error, and the caller clears the bytes it is handed. An empty answer is
+    `ErrNotFound`: no such Secret, no such key or an empty value, for each of which kubectl
+    prints nothing. An answer that is not base64 is `ErrUnanswered`. The decoded bytes come
+    back as they are; B's trim of a final line break and its control-character rule stay
+    B's. A refused read is the plain failure and not `ErrRefused`, which differs from the T8
+    text: the SEC class keeps no stderr for a rule to read, no call site reads that refusal
+    (B falls back on any failure), and the core is not changed for it. kubectl's reason
+    still reaches the client's stderr writer.
+12. Not built: `ListLabelled` (point D), `WhoAmI` and `NamespaceLabels`. Their two tests in
+    the T8 text go with them.
+13. `Exec`, `Upload`, `Logs`, `ExecOptions` and `LogOptions` stay exported with a "Replaced
+    by" line each, and the client and the builders share private argv helpers (T7 point 15).
+14. Tests. Lifted by name, the Kubernetes rows of each: from A `TestExecArgvPerPlatform`,
+    `TestExecArgvRefusesAnEmptyCommand`, `TestExecArgvRefusesATTYWithoutStdin`,
+    `TestLogsArgvPerPlatform`, `TestInstallScriptArgv`,
+    `TestInstallScriptPassesScriptOnStdinNotArgv`, `TestKubernetesTopArgv`,
+    `TestKubernetesTopWithoutMetricsAPIWraps`; from B `TestTransportExecArgs`,
+    `TestTransportUpload`, `TestTransportUploadQuotesDest`, `TestTransportCopy`,
+    `TestTransportEchoHidesUploadBody`, `TestLogs`, `TestCLIAndShellAreInteractive`,
+    `TestReachable`, `TestReadSecretKeyArgvAndDecoding`, `TestReadSecretKeyEscapesADottedKey`,
+    `TestReadSecretKeyRefusesAnEmptyReading`, `TestReadSecretKeyRefusesNonBase64`. New, as
+    the T8 text: `TestSecretKeysNamesOnly`, `TestSecretValueNeverLeaks`,
+    `TestCheckSecretKeysMissingNamesKeysOnly`. Added: `TestPodTargetIsATarget`; every refusal
+    of points 1 to 11 with nothing run and no value shown; the context and kubeconfig flags
+    on each command; the copy colon rule; the top rows (a short line, another pod's row, a
+    pod with no row, the two kinds); the version answer with and without a server; a key
+    with a dot and one with a dash; the marker value absent from every argv, `Result`,
+    writer and error of `SecretValue`; `MissingKeys`; `FromNow` on both clients (the argv,
+    and the refusal with a `Tail`); `WorkloadLogs` (the argv, each kind, a kind outside the
+    five, nothing run for a bad name or namespace).
+15. Smoke rows (not run), beyond the T8 text: what kubectl says for a local `cp` path with a
+    colon; the `SecretKeys` template on a Secret with no data and under `oc`; `SecretValue`
+    for a key with a dot and one with a dash; `version -o json` under `oc` and with the
+    server away; the `top pod` rows under `oc`; that kubectl prints nothing of a Secret on a
+    refused or a missing read; `logs -f --tail 0` on kubectl, docker and podman; `logs
+    <kind>/<name>` for each of the five kinds, and what kubectl says for a workload with two
+    pods and for a cronjob.
+16. Least privilege. `SecretKeys`, `CheckSecretKeys` and `SecretValue` need `get` on the one
+    Secret. `Top` needs `list` on pod metrics in the namespace. `ServerVersion` needs only
+    to reach the API server. Exec, copy and upload need `pods/exec`, and logs `pods/log`. No
+    method escalates, and a refusal comes back for the tool to turn into its warning.
+17. For the adoption plan. A: `ExecArgv`, `LogsArgv`, `InstallScript`, `RunStatusScript` and
+    `attachShell` move to the `Pod` target (the status script's marker is on stdout, so
+    `ExecOutput` reads it); `KubernetesTop` moves to `Pods` and `Top`, which also ends two
+    faults of today's call (two `--pod` names fail, since `top pod` takes one, and under
+    `--all` each row starts with a namespace column A's parser does not expect);
+    `probeOperatorSecrets` moves to `CheckSecretKeys` and no longer reads the whole Secret.
+    B: the transport's `Run`, `Output` and `OutputInput` move to `Exec` and `ExecOutput`,
+    `interactiveExec` to `Attach`, `UploadFile` and `Download` to `CopyTo` and `CopyFrom`
+    (the local name B builds from a remote base name is refused when it holds a colon),
+    `Reachable` to `ServerVersion`, `readSecretKey` to `SecretValue` under B's own trim and
+    control-character rule, and the `--tail` word to a count. Both tools map a typed
+    `--tail 0` to `FromNow`, and A gains `-f` for `--follow` (point B). Each tool's `logs`
+    goes by pods (point A): B's `OperatorLogs` moves from `logs deployment/<name>` to `Pods`
+    and `Logs`, and the plan settles how a tool follows several pods at once.
 
 ### T9: `rbac.Run` and `nsgate.Read`
 

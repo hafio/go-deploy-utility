@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/hafio/go-deploy-utility/kube"
 	"github.com/hafio/go-deploy-utility/kube/rbac"
 	"github.com/hafio/go-deploy-utility/runner"
 )
@@ -36,13 +37,8 @@ func (o Object) matches(kind, name string) bool {
 
 // Protected reports whether ns must never be deleted: the cluster's own namespaces,
 // and an empty name, which names nothing that could be checked.
-func Protected(ns string) bool {
-	switch ns {
-	case "", "default", "kube-system", "kube-public", "kube-node-lease":
-		return true
-	}
-	return false
-}
+// It is kube.Protected, the one list the kube client's DeleteNamespace refuses too.
+func Protected(ns string) bool { return kube.Protected(ns) }
 
 // List asks what is in ns in one call: `get
 // all,persistentvolumeclaims,secrets,configmaps -n <ns> -o json`. It has no

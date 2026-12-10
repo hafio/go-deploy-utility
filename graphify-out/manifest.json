@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796563932.6620085,
-    "seen": 1796569581.1295419,
-    "ast_hash": "82859d8b3ab52cb4d701ace235ba84e7",
+    "mtime": 1796868753.2022576,
+    "seen": 1796872951.3042567,
+    "ast_hash": "dccab5dab42f91a6e0f275d81ed69dbf",
     "semantic_hash": ""
   },
   "docs/consuming.md": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "docs/developer.md": {
-    "mtime": 1796833459.7995205,
-    "seen": 1796835908.6696508,
-    "ast_hash": "b8f6a97bf86ed40a43fcb2a7275faa55",
+    "mtime": 1796868670.0493157,
+    "seen": 1796872951.3042712,
+    "ast_hash": "39b52b3be4f9d6fc2fe53acd51cebaf4",
     "semantic_hash": ""
   },
   "docs/handoff/HANDOFF.md": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "docs/test.md": {
-    "mtime": 1796833459.800184,
-    "seen": 1796835908.6696699,
-    "ast_hash": "17fbf532b4e1ff04031e87b0373d9fc5",
+    "mtime": 1796868733.2011497,
+    "seen": 1796872951.3042908,
+    "ast_hash": "f79cb18a468f78e851f5493bdc3bc5b9",
     "semantic_hash": ""
   },
   "abbrev/abbrev.go": {
@@ -372,21 +372,21 @@
     "semantic_hash": ""
   },
   "kube/kube.go": {
-    "mtime": 1796481589.9088864,
-    "seen": 1796484624.6114342,
-    "ast_hash": "f129627cd8e6371759cd6e2e905cd221",
+    "mtime": 1796868546.56359,
+    "seen": 1796872951.3041222,
+    "ast_hash": "b7fe5c35fee6c40f747e952ef01eb9e4",
     "semantic_hash": ""
   },
   "kube/kube_test.go": {
-    "mtime": 1793809334.0,
-    "seen": 1796288048.4924405,
-    "ast_hash": "f5556cc6c289def663824e844d2c5cd9",
+    "mtime": 1796868349.5073433,
+    "seen": 1796872951.3041236,
+    "ast_hash": "4f2a5554ea811afe1155f20570fbb8be",
     "semantic_hash": ""
   },
   "kube/nsgate/nsgate.go": {
-    "mtime": 1793809384.0,
-    "seen": 1796288048.4924421,
-    "ast_hash": "1322289d8b2b0f4f585d608a087cb5c2",
+    "mtime": 1796868098.5622058,
+    "seen": 1796872951.3041275,
+    "ast_hash": "3194fd065afb344c76de03e5862c65db",
     "semantic_hash": ""
   },
   "kube/nsgate/nsgate_test.go": {
@@ -408,9 +408,9 @@
     "semantic_hash": ""
   },
   "docs/smoke.md": {
-    "mtime": 1796833325.6154838,
-    "seen": 1796835908.6696684,
-    "ast_hash": "730455a943062cab75c7ed2f8409a696",
+    "mtime": 1796868831.8076763,
+    "seen": 1796872951.3042896,
+    "ast_hash": "c5ba03b1635d894cb7edbb76c3ab217d",
     "semantic_hash": ""
   },
   "scripts/dev-all.ps1": {
@@ -1044,15 +1044,15 @@
     "semantic_hash": ""
   },
   "internal/clientcore/core.go": {
-    "mtime": 1796599912.1802263,
-    "seen": 1796602161.485661,
-    "ast_hash": "4d276e5919c7f86874a05392ab4f8555",
+    "mtime": 1796868110.2363296,
+    "seen": 1796872951.304075,
+    "ast_hash": "b7ae24e5c68218b8575a0f2eeba187d7",
     "semantic_hash": ""
   },
   "internal/clientcore/core_test.go": {
-    "mtime": 1796599947.0317235,
-    "seen": 1796602161.4856637,
-    "ast_hash": "c6523931112aebb797819f2a39796acd",
+    "mtime": 1796868367.0961206,
+    "seen": 1796872951.304077,
+    "ast_hash": "dfe5aeb2e31b95bdcc27f6498f3aa0f6",
     "semantic_hash": ""
   },
   "internal/clientcore/export_test.go": {
@@ -1122,9 +1122,9 @@
     "semantic_hash": ""
   },
   "docs/design/2026-12-06-plan-t-clients.md": {
-    "mtime": 1796832132.8035088,
-    "seen": 1796835908.6696496,
-    "ast_hash": "c04425a0c13bd53b05f7d39141c95650",
+    "mtime": 1796868909.7140796,
+    "seen": 1796872951.3042698,
+    "ast_hash": "5a9bb10024017d00af46b334f00d367a",
     "semantic_hash": ""
   },
   "internal/clientcore/attach.go": {
@@ -1461,6 +1461,108 @@
     "mtime": 1796833150.3527775,
     "seen": 1796835908.6695154,
     "ast_hash": "096295255689d13ae91e22abe440f629",
+    "semantic_hash": ""
+  },
+  "containerart/kubernetes/stream.go": {
+    "mtime": 1796868294.846882,
+    "seen": 1796872951.3039339,
+    "ast_hash": "af5a017fb8545e78c6e0a6c0cb20ff7b",
+    "semantic_hash": ""
+  },
+  "containerart/kubernetes/stream_test.go": {
+    "mtime": 1796868291.5835025,
+    "seen": 1796872951.303937,
+    "ast_hash": "2ddbc19e86db0bec539d9d40050efcb2",
+    "semantic_hash": ""
+  },
+  "kube/argv.go": {
+    "mtime": 1796868107.6432612,
+    "seen": 1796872951.3041084,
+    "ast_hash": "f7bb5c40eba87b8c7a0069605bb9462e",
+    "semantic_hash": ""
+  },
+  "kube/client.go": {
+    "mtime": 1796868206.5298426,
+    "seen": 1796872951.3041103,
+    "ast_hash": "12d181f0406de861d378b04e0cbbca75",
+    "semantic_hash": ""
+  },
+  "kube/client_test.go": {
+    "mtime": 1796868857.473126,
+    "seen": 1796872951.304112,
+    "ast_hash": "e41d9ae5b5c0677f323ac63b4dcee2c9",
+    "semantic_hash": ""
+  },
+  "kube/clientutil.go": {
+    "mtime": 1796868158.3701072,
+    "seen": 1796872951.3041139,
+    "ast_hash": "3302b5ed11a99de3bd7dcbfbbe050eca",
+    "semantic_hash": ""
+  },
+  "kube/clientutil_test.go": {
+    "mtime": 1796868349.4947917,
+    "seen": 1796872951.3041158,
+    "ast_hash": "c60070084a61dcea0832bb369f4adc19",
+    "semantic_hash": ""
+  },
+  "kube/get.go": {
+    "mtime": 1796868531.7375646,
+    "seen": 1796872951.3041174,
+    "ast_hash": "c74d5fb8a53cd1e9cdbbf0b7b2aa8a1f",
+    "semantic_hash": ""
+  },
+  "kube/get_test.go": {
+    "mtime": 1796868701.577212,
+    "seen": 1796872951.3041193,
+    "ast_hash": "8ae97624c1f7986ed7bb68756a472271",
+    "semantic_hash": ""
+  },
+  "kube/namespace.go": {
+    "mtime": 1796868538.6349876,
+    "seen": 1796872951.3041246,
+    "ast_hash": "5fcf17039b508a0dda31f90b49717143",
+    "semantic_hash": ""
+  },
+  "kube/namespace_test.go": {
+    "mtime": 1796868642.7893088,
+    "seen": 1796872951.304126,
+    "ast_hash": "dd1e54ece4a145f625bdcdcdba4fd64b",
+    "semantic_hash": ""
+  },
+  "kube/pods.go": {
+    "mtime": 1796868208.5683706,
+    "seen": 1796872951.30413,
+    "ast_hash": "10372ea2ed1606efd86afdf959fe49e6",
+    "semantic_hash": ""
+  },
+  "kube/pods_client.go": {
+    "mtime": 1796868531.7434916,
+    "seen": 1796872951.3041313,
+    "ast_hash": "9484696917993f39956923fb47e39b40",
+    "semantic_hash": ""
+  },
+  "kube/pods_client_test.go": {
+    "mtime": 1796868642.784059,
+    "seen": 1796872951.3041327,
+    "ast_hash": "74f584c17302e24d1b3035786179b668",
+    "semantic_hash": ""
+  },
+  "kube/pods_test.go": {
+    "mtime": 1796873148.8568888,
+    "seen": 1796874935.8150291,
+    "ast_hash": "64b9e9a4c4f6f454d97188738a4e9047",
+    "semantic_hash": ""
+  },
+  "kube/rollout.go": {
+    "mtime": 1796868523.2685056,
+    "seen": 1796872951.3041472,
+    "ast_hash": "804806de291932ac695c52b521a764cc",
+    "semantic_hash": ""
+  },
+  "kube/rollout_test.go": {
+    "mtime": 1796868593.4169781,
+    "seen": 1796872951.3041484,
+    "ast_hash": "2155cafe3764da865ca6410a385fb9da",
     "semantic_hash": ""
   }
 }
