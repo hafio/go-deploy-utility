@@ -180,7 +180,7 @@ func Get(base []string, o GetOptions, what ...string) runner.Cmd {
 
 // ExecOptions are exec's flags. Stdin keeps the child's stdin open (-i); TTY
 // allocates a terminal (-t), which needs Stdin too. Container picks one container of
-// a multi-container pod (-c).
+// a multi-container pod (-c). Replaced by Pod and the Client's Exec methods.
 type ExecOptions struct {
 	Namespace, Container string
 	Stdin, TTY           bool
@@ -188,6 +188,7 @@ type ExecOptions struct {
 
 // Exec runs argv in pod: `exec [-i] [-t] <pod> [-n <ns>] [-c <container>] --
 // <argv...>`. It refuses an empty pod, an empty argv, and a terminal without stdin.
+// Replaced by Client.Exec, Client.ExecOutput and Client.Attach.
 func Exec(base []string, pod string, o ExecOptions, argv ...string) (runner.Cmd, error) {
 	switch {
 	case pod == "":
@@ -197,24 +198,14 @@ func Exec(base []string, pod string, o ExecOptions, argv ...string) (runner.Cmd,
 	case o.TTY && !o.Stdin:
 		return runner.Cmd{}, errors.New("kube: a tty needs stdin: ask for both or neither")
 	}
-	args := []string{"exec"}
-	if o.Stdin {
-		args = append(args, "-i")
-	}
-	if o.TTY {
-		args = append(args, "-t")
-	}
-	args = append(append(args, pod), nsArgs(o.Namespace)...)
-	if o.Container != "" {
-		args = append(args, "-c", o.Container)
-	}
-	return build.Cmd(base, append(append(args, "--"), argv...)...), nil
+	return build.Cmd(base, execArgs(o.Stdin, o.TTY, pod, o.Namespace, o.Container, argv)...), nil
 }
 
 // Upload writes body to dest inside pod, through Exec with stdin: `sh -c "cat >
 // '<dest>'"`, with `mkdir -p '<dir>' && ` first when mkdir is set. dest is a POSIX
 // path inside the container, quoted so it is one word. An empty pod or destination
-// is refused.
+// is refused. Replaced by Client.Upload, which also holds the pod and the destination to
+// their rules.
 func Upload(base []string, pod string, o ExecOptions, dest string, body []byte, mkdir bool) (runner.Cmd, error) {
 	if dest == "" {
 		return runner.Cmd{}, fmt.Errorf("kube: an upload to %q needs a destination path", pod)
@@ -229,7 +220,8 @@ func Upload(base []string, pod string, o ExecOptions, dest string, body []byte, 
 }
 
 // LogOptions are logs' flags. Tail and Since are passed as given, so the tool
-// validates them first; "" leaves the flag out, and "0" is zero lines.
+// validates them first; "" leaves the flag out, and "0" is zero lines. Replaced by
+// runner.LogOptions and the Client's Logs methods.
 type LogOptions struct {
 	Namespace, Container         string
 	Previous, Follow, Timestamps bool
@@ -237,27 +229,11 @@ type LogOptions struct {
 }
 
 // Logs reads target's log, a pod or kind/name: `logs <target> [-n <ns>] [-c
-// <container>] [-p] [-f] [--timestamps] [--tail <t>] [--since <s>]`.
+// <container>] [-p] [-f] [--timestamps] [--tail <t>] [--since <s>]`. Replaced by
+// Client.Logs and Client.WorkloadLogs.
 func Logs(base []string, target string, o LogOptions) runner.Cmd {
-	args := append([]string{"logs", target}, nsArgs(o.Namespace)...)
-	if o.Container != "" {
-		args = append(args, "-c", o.Container)
-	}
-	for _, f := range []struct {
-		on   bool
-		flag string
-	}{{o.Previous, "-p"}, {o.Follow, "-f"}, {o.Timestamps, "--timestamps"}} {
-		if f.on {
-			args = append(args, f.flag)
-		}
-	}
-	if o.Tail != "" {
-		args = append(args, "--tail", o.Tail)
-	}
-	if o.Since != "" {
-		args = append(args, "--since", o.Since)
-	}
-	return build.Cmd(base, args...)
+	return build.Cmd(base, logsArgs(target, o.Namespace, o.Container, o.Previous, o.Follow, o.Timestamps, o.Tail,
+		o.Since)...)
 }
 
 // ValidLabel reports whether s is a DNS-1123 label: 1 to 63 lower-case letters,

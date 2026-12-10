@@ -38,7 +38,7 @@ may change the API.
 | `containerart/kubernetes`, `internal/libver` | Kubernetes documents (Secret, TLS and registry Secret, Namespace, ConfigMap, volume, claim, Service, custom and raw) and the workloads (Deployment, StatefulSet, ReplicaSet, DaemonSet, Job, CronJob, Pod) with hardening stated, ownership labels and the lib annotation | available |
 | `podman`, `systemd`, `rootless` | Podman and systemd commands, rootless rules, host checks | available |
 | `containercli`, `containercli/inspect`, `watch` | Docker and compose commands, inspect decoding, the watch loop and a variant that collects before it clears | available |
-| `kube`, `kube/rbac`, `kube/nsgate` | kubectl (or oc) commands and the `Client` that runs them, pod names by naming convention, permission probes, the namespace gate | available |
+| `kube`, `kube/rbac`, `kube/nsgate` | kubectl (or oc) commands and the `Client` that runs them (pods as a `runner.Target`, Secret key reads, top, server version), pod names by naming convention, permission probes, the namespace gate | available |
 
 ## Using it
 

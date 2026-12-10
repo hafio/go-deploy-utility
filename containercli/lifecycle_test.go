@@ -92,7 +92,7 @@ func TestStartStopRestartRefuseABadName(t *testing.T) {
 
 // TestLogsArgv: `logs [-f] [--timestamps] [--tail <n>] [--since <n>s] <name>`, in that
 // order, on both engines, streamed to the writers. A zero Tail or Since leaves its flag
-// out, and Since is whole seconds rounded up.
+// out, and Since is whole seconds rounded up. FromNow is `--tail 0`, alone or with -f.
 func TestLogsArgv(t *testing.T) {
 	for _, e := range bothEngines {
 		for _, tt := range []struct {
@@ -104,6 +104,8 @@ func TestLogsArgv(t *testing.T) {
 			{"follow", runner.LogOptions{Follow: true}, []string{"-f"}},
 			{"timestamps", runner.LogOptions{Timestamps: true}, []string{"--timestamps"}},
 			{"tail", runner.LogOptions{Tail: 50}, []string{"--tail", "50"}},
+			{"from now", runner.LogOptions{FromNow: true}, []string{"--tail", "0"}},
+			{"from now with follow", runner.LogOptions{FromNow: true, Follow: true}, []string{"-f", "--tail", "0"}},
 			{"since whole seconds", runner.LogOptions{Since: 90 * time.Second}, []string{"--since", "90s"}},
 			{"since rounded up", runner.LogOptions{Since: 1500 * time.Millisecond}, []string{"--since", "2s"}},
 			{"since under a second", runner.LogOptions{Since: time.Nanosecond}, []string{"--since", "1s"}},
@@ -153,7 +155,7 @@ func TestLogsPreviousRefusedBeforeAnyRun(t *testing.T) {
 	}
 }
 
-// TestLogsRefusals: a bad name and a negative Tail or Since are refused before anything
+// TestLogsRefusals: a bad name, a negative Tail or Since and FromNow with a Tail are refused before anything
 // runs, as ErrNotStarted that never shows the name.
 func TestLogsRefusals(t *testing.T) {
 	for _, tt := range []struct {
@@ -165,6 +167,7 @@ func TestLogsRefusals(t *testing.T) {
 		{"bad name", "-" + marker, runner.LogOptions{}, "container name"},
 		{"negative tail", "solace", runner.LogOptions{Tail: -1}, "tail line count is negative"},
 		{"negative since", "solace", runner.LogOptions{Since: -time.Second}, "since duration is negative"},
+		{"from now with a tail", "solace", runner.LogOptions{FromNow: true, Tail: 5}, "FromNow and Tail are both set"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := dockerRig(t, nil)

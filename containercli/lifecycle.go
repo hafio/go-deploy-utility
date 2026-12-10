@@ -44,6 +44,8 @@ func (c *Client) lifecycle(ctx context.Context, verb, name string) (runner.Resul
 // name that fails ValidName, and a negative Tail or Since. Previous is
 // runner.ErrUnsupported before any run, since neither engine keeps a previous
 // container's log (the words are NoPrevious's, with the option named by meaning).
+// FromNow writes `--tail 0`, where `--tail <n>` stands, and is refused together with a
+// Tail before anything runs (the message names the two options and shows no value).
 func (c *Client) Logs(ctx context.Context, name string, o runner.LogOptions) (runner.Result, error) {
 	op := c.op("logs")
 	if err := checkContainerName(op, name); err != nil {
@@ -58,9 +60,14 @@ func (c *Client) Logs(ctx context.Context, name string, o runner.LogOptions) (ru
 		return refused(op, errors.New("the tail line count is negative; use 0 for every line, or a count"))
 	case o.Since < 0:
 		return refused(op, errors.New("the since duration is negative; use 0 for no limit, or a duration"))
+	case o.FromNow && o.Tail > 0:
+		return refused(op, errors.New("FromNow and Tail are both set; FromNow is --tail 0, so give one of them"))
 	}
 	var tail, since string
-	if o.Tail > 0 {
+	switch {
+	case o.FromNow:
+		tail = "0"
+	case o.Tail > 0:
 		tail = strconv.Itoa(o.Tail)
 	}
 	if o.Since > 0 {

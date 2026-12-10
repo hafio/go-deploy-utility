@@ -78,3 +78,53 @@ func rolloutStatusArgs(kind, name, ns, timeout string) []string {
 	args := append([]string{"rollout", "status", kind + "/" + name}, nsArgs(ns)...)
 	return append(args, "--timeout="+timeout)
 }
+
+// containerArgs is -c <container>, or nothing for the pod's default container.
+func containerArgs(container string) []string {
+	if container == "" {
+		return nil
+	}
+	return []string{"-c", container}
+}
+
+// execArgs is `exec [-i] [-t] <pod> [-n <ns>] [-c <c>] -- <argv...>`.
+func execArgs(stdin, tty bool, pod, ns, container string, argv []string) []string {
+	args := []string{"exec"}
+	if stdin {
+		args = append(args, "-i")
+	}
+	if tty {
+		args = append(args, "-t")
+	}
+	args = append(append(args, pod), nsArgs(ns)...)
+	args = append(args, containerArgs(container)...)
+	return append(append(args, "--"), argv...)
+}
+
+// logsArgs is `logs <target> [-n <ns>] [-c <c>] [-p] [-f] [--timestamps] [--tail <t>]
+// [--since <s>]`; "" leaves --tail or --since out.
+func logsArgs(target, ns, container string, previous, follow, timestamps bool, tail, since string) []string {
+	args := append([]string{"logs", target}, nsArgs(ns)...)
+	args = append(args, containerArgs(container)...)
+	for _, f := range []struct {
+		on   bool
+		flag string
+	}{{previous, "-p"}, {follow, "-f"}, {timestamps, "--timestamps"}} {
+		if f.on {
+			args = append(args, f.flag)
+		}
+	}
+	if tail != "" {
+		args = append(args, "--tail", tail)
+	}
+	if since != "" {
+		args = append(args, "--since", since)
+	}
+	return args
+}
+
+// copyArgs is `cp [-n <ns>] [-c <c>] <src> <dst>`.
+func copyArgs(ns, container, src, dst string) []string {
+	args := append([]string{"cp"}, nsArgs(ns)...)
+	return append(append(args, containerArgs(container)...), src, dst)
+}

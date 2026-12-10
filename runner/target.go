@@ -40,6 +40,11 @@ type LogOptions struct {
 	// Since limits the output to what the engine logged within the last Since; 0 asks
 	// for no limit.
 	Since time.Duration
+
+	// FromNow prints no line already logged, which with Follow shows only what comes
+	// next: --tail 0 on every engine and on kubectl. Tail cannot say it, since 0 asks for
+	// every line. It is refused together with a Tail.
+	FromNow bool
 }
 
 // Target is one container, pod or container-in-pod. containercli and kube bind it.

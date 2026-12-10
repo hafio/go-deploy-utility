@@ -395,6 +395,47 @@ refusal rows.
       `myapp-db`; `Pods` of the Deployment `myapp` returns its own pods and, as recorded in
       `PodsOf`, also the Job's (the accepted limit of a name).
 
+## T8: `kube.Client` part 2 (not yet run)
+
+Run on a cluster with kubectl and, for the rows that say so, with oc, with a metrics API on one
+cluster and none on another; each row drives the `Client` over `runner.Exec` from a scratch program
+until the first tool adopts it. Use a namespace of your own and an identity that can be refused (a
+read-only one) for the refusal rows.
+
+- [ ] `SecretKeys` of a Secret with several keys: the key names are listed and no value appears in
+      any output, on kubectl and on oc (the go-template is accepted by both); a Secret with no
+      data is an empty list; a missing Secret is `ErrNotFound` and a read-only identity gets
+      `ErrRefused`, and kubectl prints nothing of the Secret on either.
+- [ ] `SecretValue` of a key with a dot and of one with a dash: the escaped jsonpath reads each and
+      the decoded bytes are right; a missing Secret, a missing key and an empty value are each
+      `ErrNotFound`; a refused read is the plain failure with kubectl's reason on the stderr
+      writer, and the Secret's value is on no writer.
+- [ ] `CheckSecretKeys` with one key present and one absent: `ErrNotFound` names the Secret and
+      the missing key only.
+- [ ] `Top` on a cluster with a metrics API, under kubectl and under oc: the rows of two pods and
+      of a pod with two containers read as kubectl prints them (`12m`, `34Mi`). On a cluster with
+      no metrics API: `Metrics API not available` is `ErrUnsupported`. A pod with no sample yet
+      has no row. A read-only identity gets `ErrRefused`.
+- [ ] `ServerVersion` under kubectl and under oc: both versions are read from `version -o json`;
+      with the API server away (a wrong server address) kubectl prints its own version and exits
+      1, which is `ErrUnanswered` with the hint.
+- [ ] `Exec` of a command that exits 1 against a pod that is unreachable (deleted, or a node
+      down): record that kubectl gives both the same status and that no `ErrNotFound` is
+      promised; a command exiting 5 on a live pod carries 5 in the `Result`.
+- [ ] `ExecOutput` with stdin to `sh -c 'cat'`, and `Upload` of a file with `mkdir`: the body
+      arrives intact, including under oc and with `-c` for a multi-container pod.
+- [ ] `Attach` with `Stdin` and `TTY` to a pod, then `exit 5`: the `Result` carries 5 and the
+      error is nil; Ctrl-C reaches the child and not the tool.
+- [ ] `CopyTo` and `CopyFrom` of a file and of a directory, with `-c`: what kubectl says for a
+      local path with a colon (`./a:b`, and `C:\x` on Windows), to confirm the refusal is right
+      to make; a colon in the path inside the pod works.
+- [ ] `Logs` with `FromNow` and `Follow` (`logs -f --tail 0`) on kubectl, docker and podman:
+      no line already logged is printed and a line logged afterwards is.
+- [ ] `WorkloadLogs` for each of the five kinds (Deployment, StatefulSet, DaemonSet, ReplicaSet,
+      Job): the log of one pod is printed. Record what kubectl says for a workload with two pods
+      (the note naming the pod it chose, on stderr) and for a CronJob (refused by M before any
+      run; record kubectl's own wording).
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

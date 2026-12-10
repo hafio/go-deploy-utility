@@ -1655,8 +1655,8 @@ and `SecretValue` need `get secrets`; refusal is `Refused`, a warning where the 
 
 #### T8 settled at its go-ahead (2026-12-10)
 
-Not approved yet. The owner ruled all four points on 2026-12-10; the build awaits the
-owner's go-ahead.
+Approved 2026-12-10. The owner ruled all four points that day and then gave the build its
+go-ahead.
 
 Checked against the shipped code (`kube/kube.go` `Exec`, `Upload` and `Logs`, `kube/client.go`
 and `clientutil.go` as T7 built them, `containercli/exec.go`, `target.go` and `lifecycle.go` as
@@ -1835,6 +1835,18 @@ Settled points:
     goes by pods (point A): B's `OperatorLogs` moves from `logs deployment/<name>` to `Pods`
     and `Logs`, and the plan settles how a tool follows several pods at once.
 
+As built (2026-12-10), beyond the points above:
+
+- `CheckSecretKeys` with no key to check is refused before anything runs.
+- A line of the `SecretKeys` answer that is white space alone is not blank, so it is
+  `ErrUnanswered`.
+- `SecretValue` trims the white space around the base64 answer before it decodes it, and
+  wipes a partly decoded value when the decoding fails.
+- `ServerVersion` returns no `Versions` for a command that failed, though kubectl printed
+  its own version by then.
+- `Upload` takes a nil body as an empty one, so the file is still created.
+- The gates passed on the first run, with every T8 statement covered (99.9% in total).
+
 ### T9: `rbac.Run` and `nsgate.Read`
 
 `rbac.Run(ctx, kc *kube.Client, p Probe) (runner.Result, error)` returns `*RefusedError` (also
@@ -1850,6 +1862,174 @@ kind is refused (the tool then keeps the namespace with a warning, the shipped g
 `can-i delete namespaces/<ns>`.
 Least privilege: reads only what the gate needs to decide whether to ask; any refusal keeps the
 namespace.
+
+#### T9 settled at its go-ahead (2026-12-10)
+
+Not yet approved. The owner ruled the three points below on 2026-12-10; the build waits for its
+own go-ahead.
+
+Checked against the shipped code (`kube/rbac/rbac.go`, `kube/nsgate/nsgate.go`, `kube/client.go`
+`Run` and `Output`, `kube/version.go` as the model of a failure turned into `ErrUnanswered`,
+`internal/clientcore` `AnyExit`, `confirm/prompter.go`), the recorded decisions (docs/todo.md
+item 1, "gdu 1"; review points N18, N49, N51, N53, N54, N55 and N61; open point 16), the tools'
+call sites (A, branch `adopt/go-deploy-utility`: `internal/runner/runner.go` `CheckProbe` and
+the preflight, `cmd/solmq-conn-util/namespace.go`; B, `main`: `internal/k8s/preflight.go`,
+`internal/cli/ops_k8s.go`) and the source of kubectl and the API server for six behaviours (how
+`auth can-i` picks the review's namespace, its answers and exit codes, the request attributes
+of a namespace delete, `get` with several kinds when one fails, the go-template printer on a
+failed template, `api-resources` on a partial discovery), read 2026-12-10 and not run on a
+cluster. Where these points differ from the T9 text above, they win.
+
+Owner points:
+
+- **A. Labels in the gate.** Ruled 2026-12-10: the gate reads no label, and every namespace
+  takes a yes and then the typed namespace name. The decision of 2026-11-14 (a labelled
+  namespace takes one yes; an object carrying the tool's labels does not count) met the
+  names-only ruling of 2026-12-09 and T7 point B, and the owner chose names only. The labels
+  are still written (R3 to R5). `NamespaceLabels` stays unbuilt, N53 is not built, and N55's
+  `Owned` value is a plain `[]kube.Object`.
+- **B. The discount list of the wider listing.** Ruled 2026-12-10: built now with the short
+  list of point 9, and corrected at smoke. The decision of 2026-11-14 left the list to be
+  "fixed against a live namespace", and no cluster is available. A wrong guess keeps a
+  namespace and never deletes one.
+- **C. The typed-name question.** Ruled 2026-12-10: built in T9 as `confirm.Prompter.AskName`
+  (point 12). The `Gate` rewrite of N18 is not part of T9.
+
+Settled:
+
+1. **`kube` gains three names.** `RunOptions.AnyExit`: read by `Output` only; a command that
+   started and exited non-zero returns the stdout it wrote together with the error.
+   `Object{Kind, Name}` with `String()`, the lower-case kind, a slash and the name (N55);
+   `nsgate.Object` becomes an alias of it. `ValidResource(s) bool`: a resource name as
+   `api-resources -o name` prints it and `auth can-i` takes it, at most 253 characters of
+   lower-case letters, digits, `-` and `.`, with a letter or digit at each end.
+2. **`rbac.Run(ctx, kc, p)` is not the PRB class.** The verdict is on stdout and kubectl exits
+   1 on "no", so the run keeps stdout on a non-zero exit: `kc.With(nil, nil).Output` with
+   `AnyExit`. Neither stream reaches a writer; the stderr tail stays in the error.
+3. **What `Run` refuses before anything runs** (`ErrNotStarted`, the value never shown): a nil
+   client; a `Verb` that is not lower-case letters; a `Resource` that fails
+   `kube.ValidResource`; a set `Name` that fails `charset.CheckValue`, holds a `/` or starts
+   with `-`; a set `Subresource` that is not lower-case letters; a set `Namespace` that fails
+   `kube.ValidLabel`.
+4. **What `Run` returns**, read from the last non-empty line of stdout (`Answer`):
+   - nil for an exit 0 that answered `yes`;
+   - a `*RefusedError` for a refusal (`Refused`), whatever the exit code;
+   - the core's error unchanged when the command did not run to a non-zero exit (never
+     started, cancelled, or `runner.Echo`, which is `ErrUnanswered`);
+   - `ErrUnanswered` keeping the code and stderr, with the shipped login hint, when it exited
+     non-zero with no verdict, whatever kind the core gave the failure;
+   - `ErrUnanswered` with the shipped "could not read the answer" text for an exit 0 with no
+     `yes`.
+   `runner.ErrNoContext` is not promised: kubectl has no dependable wording for it on this
+   command. `Run` and `Check` share their wording through unexported helpers.
+5. **`*RefusedError` answers `errors.Is(err, runner.ErrRefused)`** through an `Is` method (N61).
+6. **A named namespace is asked in itself.** A probe of `namespaces` with a `Name` is written
+   `auth can-i <verb> namespaces/<name> -n <name>`, and its refusal names that namespace and a
+   role binding. The API server gives a request on `namespaces/<name>` the namespace `<name>`,
+   and `can-i` sends `-n` as it is for a cluster-scoped resource. The `--all-namespaces` form
+   asks about every namespace and refuses an identity that may delete only this one. kubectl
+   prints "resource 'namespaces' is not namespace scoped" on stderr each time, which point 2
+   keeps off the terminal. `CanI` and `Run` write their argv through one unexported function,
+   so `CanI` changes for this one combination, which no tool writes today. Every other probe
+   is written as before.
+7. **`nsgate.DeleteProbeFor(ns)`** is `Probe{Verb: "delete", Resource: "namespaces", Name: ns}`
+   (N51). `DeleteProbe()` stays until adoption, so A and B keep compiling; the adoption step
+   removes it and renames the new one to the approved `DeleteProbe(ns)`.
+8. **`nsgate.Read(ctx, kc, ns) (Listing, runner.Result, error)`** makes two quiet calls.
+   - `api-resources --verbs=list --namespaced -o name`. Each non-empty line must pass
+     `kube.ValidResource`; none, or one that fails, is `ErrUnanswered`. A non-zero exit is
+     `ErrPartial` even when lines were printed (kubectl prints what it found when one API
+     group is down).
+   - `get <kinds, comma-joined> -n <ns> --allow-missing-template-keys=true
+     -o go-template=<the template>`. A non-zero exit is `ErrPartial`: kubectl prints what it
+     could read and then fails when one kind is refused.
+   - Refused before anything runs: a nil client, and a namespace that fails `kube.ValidLabel`.
+   - Under `runner.Echo` the core's `ErrUnanswered` is returned unchanged.
+   - With any error the `Listing` is the zero value: a partial listing is never judged.
+9. **`Listing.Occupants(owned []kube.Object) []kube.Object`**, sorted by `String()` and without
+   repeats (an Event is listed under two API groups). None of these counts:
+   - an object being deleted;
+   - an Event (`v1` or the group `events.k8s.io`), a LimitRange or a ResourceQuota (`v1`);
+   - ConfigMap `kube-root-ca.crt`, ServiceAccount `default` and the default service
+     account's token Secret (`v1`);
+   - a PodMetrics (group `metrics.k8s.io`): a view of a Pod, which is listed itself;
+   - an Endpoints (`v1`) named as a Service in `owned`, or as a listed Service that does not
+     count;
+   - an object in `owned`, by kind in any case and name, in any API group, as today;
+   - the ownerReference chain, as today.
+   The built-in rows are held to their API group, so a custom resource of kind `Event` in
+   another group counts. No label is read (point A). A nil `owned` counts the deployment's
+   objects too. What a platform adds to every namespace (OpenShift, a service mesh) counts
+   and is named in the warning; today's narrow listing keeps the namespace there too.
+   `Occupants(out, owned)` and `List` stay unchanged until adoption, with a "Replaced by"
+   line.
+10. **The listing template** is one unexported constant, and it cannot fail on an absent
+    field. When a template fails, kubectl prints the raw objects, Secret values included, to
+    stdout (read from its source).
+    - It uses only `range`, `with`, `if eq` on a range key, `printf "%q"` and string
+      constants; no `index`, and no field chain through a field that may be absent.
+    - It holds no control character: a newline is `{{"\n"}}` and a tab `{{"\t"}}`.
+    - It prints the top kind on the first line (it must be `List`), one line per object and a
+      fixed last line, so a cut answer is told from an empty namespace.
+    - Per object: apiVersion, kind, name, uid, deletionTimestamp, each owner's kind, name and
+      uid, the value of the one annotation `kubernetes.io/service-account.name`, and the
+      top-level `type`. Fields are split by tabs and every value is quoted with `%q`, so a
+      name holding a tab or a newline stays one field on one line.
+    - It never names `data`, `stringData`, `binaryData` or any other annotation (the
+      last-applied one holds a whole object).
+    `Read` wipes the answer on every path and shows none of it in an error. No first or last
+    line, a top kind that is not `List`, a line that does not parse, or an object with no kind
+    or name is `ErrUnanswered`.
+11. **`nsgate.Decide(f Facts) (Action, string)`** is the pure question table (N54, open 16).
+    `Facts{Terminal, NoPrompt, DeleteNamespace bool}`; `Action` is `Keep` (the zero value),
+    `Delete` or `Ask`. With point A there is no "ask once", so it is not built.
+
+    | `--no-prompt` | `--delete-namespace` | terminal | action |
+    | --- | --- | --- | --- |
+    | yes | yes | either | `Delete`, without asking |
+    | yes | no | either | `Keep` |
+    | no | either | yes | `Ask`: a yes, then the typed namespace name |
+    | no | either | no | `Keep` |
+
+    The string is the reason of a `Keep` and names both flags from `confirm.NoPromptName` and
+    `nsgate.DeleteNamespaceName` (`"delete-namespace"`, ruled 2026-12-06), so `nsgate` imports
+    `confirm`. `generate`'s warning does not change the rows.
+12. **`confirm.Prompter.AskName(prompt, want string) (matched, answered bool, err error)`**
+    (point C). On a non-terminal it returns a `*NotTerminalError` without writing or reading.
+    `matched` is true only when the trimmed reply equals `want` exactly, case included; an
+    empty `want` never matches. It reads through the run's one buffered reader, so it follows
+    an `Ask`. The tool words both questions.
+13. **The gate's order changes**, and the package doc of `nsgate` is rewritten to it:
+    `Decide` first; then `Protected`; `Read` and `Occupants`; `rbac.Run` of
+    `DeleteProbeFor(ns)`; the questions; `kube.Client.DeleteNamespace`. A `Keep` from `Decide`
+    ends the gate before anything is read or probed. Every way out short of a confirmed delete
+    keeps the namespace and fails nothing.
+14. **Least privilege.** `Run` needs only the right to create a self subject access review,
+    which every authenticated identity has. `Read` needs `list` on every listable kind in the
+    one namespace, and an identity without it is never offered the namespace (decided
+    2026-11-14). `Read` runs only when `Decide` does not keep. Secret and ConfigMap values
+    stay inside kubectl.
+15. **Kept and marked.** `Answer`, `Refused` and `Verdict` stay (M15). `CanI`, `Check`, `List`,
+    `Occupants(out, owned)` and `DeleteProbe()` say "Replaced by" and go at adoption.
+16. **Tests.** Lifted from B and kept by name: `TestNamespaceOccupants*` and
+    `TestPreflightRefusalIsARefusedError`. New: `TestReadMetadataOnly`,
+    `TestReadPartialKeepsNamespace`, `TestRunDeniedIsRefusedBothWays`, and one per refusal,
+    outcome and table row above. The template constant is executed in the tests with Go's
+    `text/template` over JSON fixtures decoded the way kubectl decodes them: a usual list;
+    items missing each optional field; a Secret and a ConfigMap with values and the
+    last-applied annotation, whose values must not appear; names holding a tab, a newline and
+    a quote.
+17. **Smoke** (parked with the rest): `can-i delete namespaces/<ns>` for an identity with a
+    grant in the namespace only, and for one with none; the template on a cluster with custom
+    resources and a Secret; a fresh namespace under the wider list; one refused kind;
+    `api-resources` with an API group down; the line format of `-o name`.
+18. **For the adoption plan.** Both tools register `--delete-namespace` under
+    `nsgate.DeleteNamespaceName`. `--no-prompt` alone no longer deletes a namespace (decided
+    2026-11-14; both tools delete on it today). A's `CheckProbe`, B's `preflightOne` and
+    `canI` move to `rbac.Run` (B's "skipped (preview)" is the `ErrUnanswered` of an echo).
+    Both gates move to the order of point 13 and ask the typed name through `AskName`. The
+    parity body's rule 9 is rewritten. B's operator namespace is never deleted, which stays
+    in B.
 
 ## Open points for the owner
 

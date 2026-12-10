@@ -138,7 +138,16 @@ Decided 2026-11-15:
 ### Undecided
 
 - The full list of objects the wider listing must discount, fixed against a live namespace
-  (an owner check).
+  (an owner check). Ruled 2026-12-10: a short list is built now and corrected at smoke (plan
+  docs/design/2026-12-06-plan-t-clients.md, T9 note, point B).
+
+### Ruled 2026-12-10 (T9 go-ahead)
+
+- The gate reads no label. This supersedes "the gate reads the namespace's label to choose
+  between one question and two" and the label discount above: lookups are by name only (ruled
+  2026-12-09). Every namespace takes a yes and then the typed namespace name. The labels are
+  still written.
+- The typed-name question is `confirm.Prompter.AskName`, built in T9.
 
 ### Until then
 

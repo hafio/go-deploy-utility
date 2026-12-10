@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-115 test files, 918 test functions. Two are not tests, and both are os/exec
+121 test files, 970 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -57,7 +57,7 @@ helper-process shims that the tests re-execute as a child:
 | containercli | 11 | 106 |
 | containercli/inspect | 1 | 14 |
 | watch | 2 | 16 |
-| kube | 8 | 73 |
+| kube | 14 | 125 |
 | kube/rbac | 1 | 7 |
 | kube/nsgate | 1 | 10 |
 | internal/build | 1 | 4 |
@@ -65,7 +65,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **115** | **916** |
+| **Total** | **121** | **968** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -1188,9 +1188,9 @@ ruled label lookups out (2026-12-09).
 | `TestStartStopRestartArgv` | `<engine> <verb> <name>` on both engines and behind a context, both streams on the writers | new; cases from A `TestLifecycleArgv` |
 | `TestStartStopRestartFailureIsPlain` | A failed verb is the plain failure with its code, op and stderr; a done context never starts it | new |
 | `TestStartStopRestartRefuseABadName` | A name failing `ValidName` is refused unshown before anything runs | new |
-| `TestLogsArgv` | `logs [-f] [--timestamps] [--tail <n>] [--since <n>s] <name>` in order on both engines; zero leaves a flag out; `Since` in whole seconds rounded up | new; cases from A `TestLogsArgvPerPlatform` |
+| `TestLogsArgv` | `logs [-f] [--timestamps] [--tail <n>] [--since <n>s] <name>` in order on both engines; zero leaves a flag out; `Since` in whole seconds rounded up; `FromNow` is `--tail 0`, alone or with `-f` | new; cases from A `TestLogsArgvPerPlatform` |
 | `TestLogsPreviousRefusedBeforeAnyRun` | `Previous` is `ErrUnsupported` before any run, in `NoPrevious`'s words with no flag spelled | new |
-| `TestLogsRefusals` | A bad name and a negative `Tail` or `Since` are refused unshown before anything runs | new |
+| `TestLogsRefusals` | A bad name, a negative `Tail` or `Since` and `FromNow` with a `Tail` are refused unshown before anything runs | new |
 | `TestLogsFailureIsPlain` | A failed `logs` is the plain failure; the stream was not kept, so no stderr is | new |
 | `TestExecArgvPerPlatform` | `exec [-i] [-t] <name> <argv...>` for `Exec`, `ExecOutput` with and without stdin and `Attach` with each flag, on both engines, no `--` or `-c`, env carried | A `internal/runner/runner_test.go` `TestExecArgvPerPlatform` (docker and podman rows) |
 | `TestExecArgvRefusesAnEmptyCommand` | No command is refused on `Exec`, `ExecOutput` and `Attach` on both engines | A `internal/runner/runner_test.go` `TestExecArgvRefusesAnEmptyCommand` |
@@ -1284,9 +1284,9 @@ hosted runner is not; smoke S8 is the other check.
 | `TestShQuote` | One sh word with nothing expanded, a single quote included | new |
 | `TestUploadScript` | The cat, and the quoted mkdir of the destination's directory first when asked | new |
 
-### kube, kube_test.go, clientutil_test.go, client_test.go, pods_test.go, rollout_test.go, get_test.go, pods_client_test.go, namespace_test.go
+### kube, kube_test.go, clientutil_test.go, client_test.go, pods_test.go, rollout_test.go, get_test.go, pods_client_test.go, namespace_test.go, pod_test.go, logs_test.go, target_test.go, secret_test.go, top_test.go, version_test.go
 
-The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` is too, since it reaches private helpers. The client tests are an external package (`kube_test`): a rig (`client_test.go`) is a `Client` over a fake with two buffers as writers. Every refusal row asserts the error kind, that no command ran and that the refused value (`marker`) is absent from the error text; the Secret rule of `Get` is run in each spelling. A test that carries a lifted name keeps it, and `docs/design/2026-12-06-plan-t-clients.md` part T7 lists the rest. `NamespaceLabels`, `Logs`, `WhoAmI`, `Top` and `ListLabelled` are not built in T7, so no test names them.
+The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` is too, since it reaches private helpers. The client tests are an external package (`kube_test`): a rig (`client_test.go`) is a `Client` over a fake with two buffers as writers. Every refusal row asserts the error kind, that no command ran and that the refused value (`marker`) is absent from the error text; the Secret rule of `Get` is run in each spelling. A test that carries a lifted name keeps it, and `docs/design/2026-12-06-plan-t-clients.md` parts T7 and T8 list the rest. The T8 files (`pod_test.go`, `logs_test.go`, `target_test.go`, `secret_test.go`, `top_test.go`, `version_test.go`) are external too; a pod-target method carries no rule, so its tests assert the plain failure. `NamespaceLabels`, `WhoAmI` and `ListLabelled` are not built, so no test names them.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -1363,6 +1363,58 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestPodsRefuses` | A kind `PodsOf` does not list, a name that is no subdomain and a namespace that is no label or is empty are refused with nothing run | new (T7) |
 | `TestClientMissingNamespace` | The shipped wording with the Client's own program and its `--kubeconfig=` and `--context=` tokens in the `create namespace` line; the refusal wrapped | new (T7) |
 | `TestClientMissingNamespaceAfterPin` | A pinned Client words the line with the context it found | new (T7) |
+| `TestExecArgvPerPlatform` | `exec [-i] [-t] <pod> [-n <ns>] [-c <c>] -- <argv...>` for `Exec`, `ExecOutput` (with and without stdin) and `Attach`, with the defaults and under `oc` with the kubeconfig and the context | new (T8); cases from A `TestExecArgvPerPlatform` |
+| `TestExecArgvRefusesAnEmptyCommand` | An exec with nothing to run is refused on every method before anything runs | A `TestExecArgvRefusesAnEmptyCommand` |
+| `TestExecArgvRefusesATTYWithoutStdin` | A terminal the child cannot read from is refused and not run | A `TestExecArgvRefusesATTYWithoutStdin` |
+| `TestExecRefusals` | An argument holding a NUL byte is refused on `Exec`, `ExecOutput` and `Attach` before anything runs and the error shows none of it; any other control character is no refusal | new (T8) |
+| `TestExecPassesAMultiLineScriptAsOneArgument` | A script of several lines, with tabs and a carriage return, reaches `sh -c` as one argument after `--`, untouched, on every method | new (T8) |
+| `TestExecWritersAndFailures` | `Exec` streams both streams and keeps the stderr of a failure; `ExecOutput` returns stdout without writing it and none on a failure | new (T8) |
+| `TestExecNoRuleNamesARefusal` | An RBAC line on stderr is the plain failure with its code, never `ErrRefused`, on every method that runs a command | new (T8) |
+| `TestExecOutputFeedsStdin` | Stdin is fed and adds `-i` when non-nil, an empty slice included; nil adds no flag; the `Result` keeps the byte count and nothing more | new (T8) |
+| `TestTransportExecArgs` | The pod exec is `exec [-i] <pod> -n <ns> -- argv...`, stdin rides on the command and not on argv, and both writers see what the command printed | B `TestTransportExecArgs` |
+| `TestCLIAndShellAreInteractive` | The broker CLI and a shell are sessions with stdin and a terminal, `exec -i -t <pod> -n <ns> -- cli -A` and `-- bash` | B `TestCLIAndShellAreInteractive` |
+| `TestAttachRunsASessionOnTheFiles` | A session that ran is a nil error whatever its exit code, which is the `Result`'s; the runner is asked to attach with no stdin bytes; one that never ran is `ErrNotStarted` | new (T8) |
+| `TestInstallScriptArgv` | The status script goes to the connector container of pod-0 as `exec -i <pod> -n <ns> -c <c> -- sh -c <script>`, with the parent directory made first | A `TestInstallScriptArgv` |
+| `TestInstallScriptPassesScriptOnStdinNotArgv` | The script body is stdin, never an argument, a `Result` or an error | A `TestInstallScriptPassesScriptOnStdinNotArgv` |
+| `TestTransportUpload` | The body goes on stdin through `sh -c 'cat > <dest>'` and never into argv, a `Result` or an error | B `TestTransportUpload` |
+| `TestTransportUploadQuotesDest` | A quote in the destination cannot break out of the `cat >` redirect | B `TestTransportUploadQuotesDest` |
+| `TestTransportEchoHidesUploadBody` | Over `runner.Echo` the upload shows as a byte count and the exec line as a normal command against the pod; the body is never printed | B `TestTransportEchoHidesUploadBody` |
+| `TestUploadMkdirAndEmptyBody` | `mkdir` makes the parent directory first; an empty or nil body is still stdin, so the file is created empty | new (T8) |
+| `TestUploadRefusals` | A destination that is not absolute or holds a control character is refused before anything runs and the error shows neither | new (T8) |
+| `TestTransportCopy` | `cp [-n <ns>] [-c <c>] <local> <pod>:<dest>` and `cp [-n <ns>] [-c <c>] <pod>:<remote> <local>`, with the client's flags in front and both streams on the writers | B `TestTransportCopy` |
+| `TestCopyColonRule` | A local path with a colon is refused whatever its form (no `./` remedy), with the advice to give a path without one; a colon in the path inside the pod is no refusal | new (T8) |
+| `TestCopyRefusals` | Every other copy refusal happens before anything runs on both methods, and none shows the refused value | new (T8) |
+| `TestPodRefusals` | A `Pod` outside its rules is refused on every method that takes one before anything runs, naming the field and never showing the value | new (T8) |
+| `TestPodMethodsStopOnADoneContext` | A context that had already ended stops each method that takes one before its command starts, as `ErrNotStarted` | new (T8) |
+| `TestLogsArgvPerPlatform` | `logs <pod> [-n <ns>] [-c <c>] [-p] [-f] [--timestamps] [--tail <n>] [--since <n>s]` in a fixed order, streamed; zero `Tail` or `Since` leaves its flag out and `Since` is whole seconds rounded up; with the defaults and under `oc` | new (T8); cases from A `TestLogsArgvPerPlatform` and B `TestLogs` |
+| `TestLogsFromNow` | `FromNow` is `--tail 0` where `--tail <n>` stands, alone, with `Follow` and with `Since`, on a pod and on a workload; a zero `Tail` beside it is no conflict; with a `Tail` it is refused before anything runs, naming the two options and showing no value | new (T8) |
+| `TestLogsRefusals` | A negative `Tail` or `Since` and `FromNow` with a `Tail` are refused before anything runs, as `ErrNotStarted`, on a pod and on a workload | new (T8) |
+| `TestWorkloadLogsArgv` | `logs <kind>/<name> -n <ns>` with `Logs`' flags for each of the five kinds, no container; the log and kubectl's note of the pod it chose both reach the writers | new (T8) |
+| `TestWorkloadLogsRefusals` | Each of the five kinds is accepted; any other word, a cronjob, a capital, an empty kind, a kind with a group and a bad name or namespace are refused with nothing run and no value shown | new (T8) |
+| `TestPodTargetIsATarget` | The value of `Pod` satisfies `runner.Target` (pinned by `var _`), and each of its seven methods runs the command of the client's own method with the pod bound, namespace and container included | new (T8) |
+| `TestPodTargetChecksThePodWhenItRuns` | `Pod` takes any value and returns no error; each method refuses a bad pod as `ErrNotStarted` before anything runs and does not show it | new (T8) |
+| `TestPodTargetFollowsWith` | A target of the client `With` returns writes to the new writers and the original's stay empty | new (T8) |
+| `TestSecretKeysNamesOnly` | `get secret` with a constant template that prints key names and no value; names in the order printed, a carriage return and blank lines dropped, a Secret with no data is an empty list | new (T8) |
+| `TestSecretKeysKinds` | A refused read is `ErrRefused`, a NotFound line `ErrNotFound`, any other failure plain, and a context that has ended starts nothing | new (T8) |
+| `TestSecretKeysUnreadableLine` | A line that is no key name is `ErrUnanswered` and the error does not show it | new (T8) |
+| `TestMissingKeys` | The keys of `want` that are not in `have`, in `want`'s order, each once; nil when none is missing | new (T8) |
+| `TestCheckSecretKeysMissingNamesKeysOnly` | Every key present is no error; a missing key is `ErrNotFound` naming the Secret, the namespace and the missing keys and no key that is there; the kinds of `SecretKeys` are kept | new (T8) |
+| `TestSecretValueNeverLeaks` | The decoded bytes are the value, and neither it nor its base64 form is on any argv, in a `Result`, in either writer or in any error of any failing case | new (T8) |
+| `TestReadSecretKeyArgvAndDecoding` | The argv names the key in a jsonpath, the base64 answer is decoded into a new slice, and the bytes come back as they are (a final line break and a null stay) | B `TestReadSecretKeyArgvAndDecoding` |
+| `TestReadSecretKeyEscapesADottedKey` | Every `.` of the key is written as a backslash and a dot in the jsonpath; a key with a dash or an underscore is written as it is | B `TestReadSecretKeyEscapesADottedKey` |
+| `TestReadSecretKeyRefusesAnEmptyReading` | An empty answer, or one of white space alone, is `ErrNotFound` and no bytes come back | B `TestReadSecretKeyRefusesAnEmptyReading` |
+| `TestReadSecretKeyRefusesNonBase64` | An answer that is not base64 is `ErrUnanswered` and the error does not show it | B `TestReadSecretKeyRefusesNonBase64` |
+| `TestSecretValuePlainFailureOnARefusedRead` | The Secret class keeps no stderr, so kubectl's Forbidden text is the plain failure and not `ErrRefused`; the reason still reaches the stderr writer | new (T8) |
+| `TestSecretRefusals` | A namespace that is no label, a name that is no subdomain, a key that is no key name and a missing or bad key list are refused with nothing run and no value shown, by each of the three methods | new (T8) |
+| `TestKubernetesTopArgv` | One `top pod -n <ns> --containers --no-headers` whatever the number of pod names, which are not on the argv; rows come back as kubectl printed them; `oc` and the flags come before the words | A `TestKubernetesTopArgv` |
+| `TestKubernetesTopWithoutMetricsAPIWraps` | "Metrics API not available" on stderr is `ErrUnsupported`, with the stderr kept | A `TestKubernetesTopWithoutMetricsAPIWraps` |
+| `TestTopRows` | A line with fewer than four fields is skipped, a row of a pod not asked for is dropped, a pod with no row has none, two containers are two rows, the order printed is kept, extra fields and blank lines are ignored | new (T8) |
+| `TestTopKinds` | A refused read is `ErrRefused`, the metrics text is `ErrUnsupported` only on stderr, any other failure is plain, and a context that has ended starts nothing | new (T8) |
+| `TestTopRefusals` | A namespace that is no label or is empty, no pod name and a pod name that is no subdomain are refused with nothing run and no value shown | new (T8) |
+| `TestReachable` | `version -o json` is the argv, with `oc` and the flags before it, and a good answer is both versions and a nil error | B `TestReachable` |
+| `TestServerVersionAnswers` | kubectl's shape, `oc`'s shape with its extra fields, and the answers that are no version: no `serverVersion`, an empty one, and text that is not JSON | new (T8) |
+| `TestServerVersionNoAnswer` | kubectl prints its own version and exits 1 when the server is away: `ErrUnanswered` with the hint, the code and the stderr kept, and no versions | new (T8) |
+| `TestServerVersionKeepsOtherKinds` | A refused read stays `ErrRefused` and a context that has ended starts nothing, so neither is blamed on the API server | new (T8) |
 
 ### kube/rbac, rbac_test.go
 
@@ -1493,7 +1545,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from T7 (2026-12-10; T6 was 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from T8 (2026-12-10; T7 was 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,
