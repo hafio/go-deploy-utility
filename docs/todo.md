@@ -453,8 +453,20 @@ temporary file in the target directory, the mode set, the write, a sync, the ren
 
 ### Undecided
 
-- The package's name.
-- Behaviour on Windows, where a rename over an open file fails.
+- The package's name. Ruled 2026-12-10: `atomicfile`.
+- Behaviour on Windows, where a rename over an open file fails. Ruled 2026-12-10: fail at
+  once, with an error that says to close the program holding the file and to run again; no
+  retry and no write in place.
+
+### Ruled 2026-12-10 (plan W, docs/design/2026-12-10-plan-atomic-write.md)
+
+- The helper also takes a reader (`InstallFrom`), so solmq-conn-util's jar download moves to
+  it at adoption.
+- Correction to "It lifts solace-util's sequence" above: solace-util writes through a
+  temporary file and a rename only for `--out`, and without a sync. Its unit install is a
+  plain write, as solmq-conn-util's is, so both tools' unit installs change.
+- `generate` output goes through the same package with its mode from the umask, and an
+  installed unit is written 0600 (surface review S11 and Q5, answered 2026-11-17).
 
 ## 8. One gate for the test catalogue
 

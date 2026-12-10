@@ -39,6 +39,7 @@ may change the API.
 | `podman`, `systemd`, `rootless` | Podman and systemd commands, rootless rules, host checks | available |
 | `containercli`, `containercli/inspect`, `watch` | Docker and compose commands, inspect decoding, the watch loop and a variant that collects before it clears | available |
 | `kube`, `kube/rbac`, `kube/nsgate` | kubectl (or oc) commands and the `Client` that runs them (pods as a `runner.Target`, Secret key reads, top, server version), pod names by naming convention, permission probes (`rbac.Run`), the namespace gate (a metadata-only listing and the question table) | available |
+| `atomicfile` | The module's one file-writing helper: writes through a temporary file and a rename; `Output` for a `generate` output (mode by umask), `Install` and `InstallFrom` for an installed file (exact mode), `Check` before a tool's "overwrite?" question | available |
 
 ## Using it
 

@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-127 test files, 1023 test functions. Two are not tests, and both are os/exec
+129 test files, 1054 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -48,7 +48,7 @@ helper-process shims that the tests re-execute as a child:
 | containerart/compose | 4 | 30 |
 | containerart/quadlet | 5 | 37 |
 | containerart/artifacttest | 1 | 17 |
-| containerart/kubernetes | 17 | 75 |
+| containerart/kubernetes | 17 | 77 |
 | containerart/workload | 12 | 72 |
 | containerart/writer | 6 | 32 |
 | podman | 6 | 59 |
@@ -60,12 +60,13 @@ helper-process shims that the tests re-execute as a child:
 | kube | 15 | 129 |
 | kube/rbac | 2 | 18 |
 | kube/nsgate | 5 | 44 |
+| atomicfile | 2 | 31 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 4 | 43 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **127** | **1021** |
+| **Total** | **129** | **1054** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -1498,6 +1499,49 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestDeleteNamespaceName` | The bare flag name `delete-namespace` | new (T9) |
 | `TestDeleteProbeFor` | `delete namespaces` of the one named namespace, with no namespace of its own | new (T9) |
 
+### atomicfile, atomicfile_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestOutputWritesNewFile` | Output creates the file with exactly the content | new |
+| `TestOutputReplacesFile` | Output over an existing file leaves the new content whole, as a new file, with no temporary file beside it | new |
+| `TestOutputMissingDirectory` | Output into a missing directory is an error that says to create it, and the directory is not created | new |
+| `TestInstallWritesAndCreatesDirectories` | Install writes the content and creates the directories above the file | new |
+| `TestInstallReplacesFile` | Install over an existing file leaves the new content whole and no temporary file | new |
+| `TestInstallFromReadsContent` | InstallFrom writes what the reader gives, for a reader that is not a byte slice | new |
+| `TestInstallFromReaderErrors` | A reader that fails half way, and one that fails at its end instead of io.EOF, leave the previous file whole and no temporary file; the reader's own error is found by errors.Is | new |
+| `TestInstallFromNilReader` | A nil reader is refused before anything is created, the directory included | new |
+| `TestEmptyPathRefused` | An empty path is refused by every entry and by Check | new |
+| `TestDirectoryTargetRefused` | A directory as the target is refused by every entry and by Check, and stays a directory | new |
+| `TestCheckReportsRegularFileAndNothing` | Check says true for a regular file and false, with no error, for nothing there | new |
+| `TestCheckLstatError` | An lstat error that is not "does not exist" is returned, wrapped, with the path | new |
+| `TestInstallRefusedModes` | Each refused mode is an error that shows the mode in octal, and nothing is created, the directory included | new |
+| `TestTargetRefusalsThroughSeam` | A target that lstat reports as a link, a pipe, a device or a directory is refused by check, output and install, and no file is created | new |
+| `TestSequenceInstall` | An install runs lstat, mkdir, create 0600, chmod before the first write, then sync, close, rename in that order, in the target's directory under a name of the `.atomicfile-<16 hex>.tmp` pattern, and ends with the mode set | new |
+| `TestSequenceOutput` | Output creates the temporary file with 0666 and never calls chmod | new |
+| `TestCreateRetriesTakenName` | A create that reports fs.ErrExist is tried again under different digits, and the write then succeeds | new |
+| `TestCreateGivesUpWhenAllNamesTaken` | A create that always reports fs.ErrExist is tried `tmpTries` times and then fails with the path and the cause; the previous file is whole | new |
+| `TestRandomFailure` | A failing random source is an error that names the path and wraps the cause, and creates nothing | new |
+| `TestFailingSteps` | Each failing step returns an error that names the step and the path and wraps the cause, leaves the previous file whole, closes the temporary file once and removes it once it exists | new |
+| `TestWindowsHint` | A rename error carries the hint about another program only when the seam says windows | new |
+| `TestConcurrentWritesLeaveOneWholeContent` | Two goroutines writing one path at once end with one of the two contents, whole, and no temporary file | new |
+
+### atomicfile, unix_test.go
+
+Built on unix only.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestOutputModeFollowsUmask` | Output's file is 0666 less the umask, with no chmod, for umask 022, 077 and 002 | new |
+| `TestInstallModeIsExact` | Install's file has exactly the mode asked, under a umask that would narrow it (077) and one that would not (0) | new |
+| `TestInstallNarrowsExistingFile` | An existing 0644 file becomes 0600 after Install, as a new file | new |
+| `TestInstallCreatesDirectoriesWith0755` | The directories Install creates are 0755 under umask 022 | new |
+| `TestSymbolicLinkTargetRefused` | A link as the target is refused by every entry and by Check, and its destination is untouched | new |
+| `TestDanglingSymbolicLinkRefused` | A link to nothing is refused by every entry and by Check, and the destination is not created | new |
+| `TestFIFOTargetRefused` | A named pipe as the target is refused by every entry and by Check, rather than opened | new |
+| `TestLinkPlantedBeforeRenameIsReplaced` | A link at the target that the check did not see (lstat reports nothing there) is replaced by the rename, and its destination is untouched, for both the output and the install form | new |
+| `TestTakenTemporaryNameIsNotFollowed` | A symbolic link already at the first temporary name is not opened (O_EXCL): the create fails with fs.ErrExist, another name is used, and the link's destination is untouched | new |
+
 ### internal/clientcore, core_test.go, state_test.go
 
 External package (`clientcore_test`); `export_test.go` carries the seams. A rig is a core over
@@ -1600,7 +1644,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from T9 (2026-12-10; T8 was 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from W, the atomic write (2026-12-10; T9 was 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

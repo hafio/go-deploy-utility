@@ -2178,9 +2178,9 @@ built), not designed.
 | --- | --- | --- | --- |
 | 1 | Review and approval of this plan, with open points 1 to 22 | M | decided (approved 2026-12-06) |
 | 2 | Review item 11: root for a rootless user (open 17); item 4 leftovers (version reader, `--delete-namespace` flag owner); item 6 gate table (open 16) | M, then A and B docs | decided 2026-12-06: open 17 not built, the flag name in M (open 16); the version reader is R5a's `internal/libver`; the rest of the gate rows at T9's go-ahead |
-| 3 | T1, T2 (set-up, writers, Run and Output, attach) | M | drafted here |
-| 4 | T3 to T9 (the clients) | M | drafted here (T3, T4 detailed; T5 to T9 less) |
-| 5 | S11 and gdu 7: one atomic write for every `generate` output and installed file (temp file, rename, mode by umask, symlink refused), checked on Windows (review item 9) | M, used by A and B | decided as to behaviour (S11, todo 7); package name and Windows rename not designed |
+| 3 | T1, T2 (set-up, writers, Run and Output, attach) | M | built (T1 `d4e0f71`, T2 `a6a6edd`) |
+| 4 | T3 to T9 (the clients) | M | built, each with a go-ahead note (T3 `4908b08`, T4 `283a1ea`, T5 `91d5801`, T6 `4816715`, T7 `1bdf889`, T8 `20f88cc`, T9 `5a7c8c7`, 2026-12-10) |
+| 5 | S11 and gdu 7: one atomic write for every `generate` output and installed file (temp file, rename, mode by umask, symlink refused), checked on Windows (review item 9) | M, used by A and B | built 2026-12-10 as `atomicfile` ([plan W](2026-12-10-plan-atomic-write.md)): the owner ruled the name, a failed rename on Windows fails at once, and a reader form; the Windows rows first run in the tag pipeline |
 | 6 | gdu 5 (one diff helper beside `artifacttest`), gdu 8 (a test-catalogue gate) and gdu 13 (the watch loop ends on a usage error) | M | drafted in docs/todo.md items 5, 8, 13; output shapes open |
 | 7 | Review item 5: package inventory and import graph for everything proposed | M | drafted for T in this plan; for R1 to R5 in their plans; one merged table not written |
 | 8 | Review item 10: sweep of both tools for parallel code (B `internal/output`, the two `examples` packages, the `generate` writer); decides the `output` package | A and B read-only, then M | not designed; the `output` package waits on the output-model decision (docs/developer.md) |

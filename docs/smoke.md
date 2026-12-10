@@ -474,6 +474,30 @@ with no grant, and a cluster that holds custom resources and a Secret in the nam
 - [ ] `--no-prompt` alone keeps the namespace and says so; `--no-prompt --delete-namespace` deletes
       it without a question; the `Keep` makes no `api-resources`, `get` or `can-i` call.
 
+## W: `atomicfile` (not yet run)
+
+Run each row from a scratch program that calls the entry until the first tool adopts the package.
+Use rootless and rootful podman for the quadlet rows, and a Windows host for the Windows rows; the
+first Windows run of the package's tests is the tag pipeline's Windows runner.
+
+- [ ] `Install` of a unit into the real quadlet directory, rootless and rootful: the file is 0600,
+      the directory it created is 0755, the quadlet generator still reads the unit after
+      `daemon-reload`, and on an SELinux host the label of the renamed file is the directory's
+      default.
+- [ ] `Install` over an existing 0644 unit: it becomes 0600 and the unit still loads.
+- [ ] `Output` under umask 022 and under umask 077: the file is 0644 and 0600. Over an existing 0600
+      file the new file takes the umask's mode.
+- [ ] `Output` to a path that is a symbolic link, and `-o /dev/stdout`: both are refused and the
+      destination is untouched.
+- [ ] `Output` into a directory the user may not write, with the file itself writable: refused,
+      since a rename needs the directory.
+- [ ] On Windows, each of `Output`, `Install` and `InstallFrom`: a plain write works (in particular
+      `Chmod` on the open temporary file), and a target open in another program fails at once with
+      the hint, the previous file whole and no `.atomicfile-*.tmp` left.
+- [ ] On Windows, where creating a link needs a privilege, the link rows skip rather than fail.
+- [ ] An interrupted write (kill the process during a large `InstallFrom`) leaves the previous file
+      whole and at most one `.atomicfile-*.tmp` beside it, which no directory reader picks up.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |
