@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-135 test files, 1146 test functions. Two are not tests, and both are os/exec
+137 test files, 1178 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -66,12 +66,13 @@ helper-process shims that the tests re-execute as a child:
 | atomicfile | 2 | 31 |
 | goldentest | 1 | 9 |
 | cataloguetest | 1 | 37 |
+| output | 2 | 32 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 4 | 43 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **135** | **1146** |
+| **Total** | **137** | **1178** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -1677,6 +1678,43 @@ Built on unix only.
 | `TestCustomDocPath` | Options.Doc points at another catalogue under the root, and the findings name that path | new |
 | `TestAssertReportsOnce` | A matching catalogue reports nothing, and a mismatch is reported once with every finding in that one report | new |
 
+### output, output_test.go, screens_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestTagsShareOneWidth` | Every tag is six columns and every message starts in column 8, across all five levels | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestStepKeepsTheArrowPrefix` | A step is four spaces, two colons and a space, then the text | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestLeveledLinesCarryTheTagAndNoArrow` | Each leveled method prints its own lower-case tag and never the step mark | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestLineAddsNoPrefix` | `Line` prints the text as given, with no mark | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestNewFuncRoutesThroughTheGivenLineSink` | A sink built over another sink's `Line` adds its own marks exactly once | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestNilSinksDiscard` | A nil `*Sink`, a sink over a nil writer and a sink over a nil function stay silent for every method | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestSectionPadsToWidth` | A header is padded with `=` to `SectionWidth` and a title that fills the width is printed whole | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestKVBlockAlignsOnTheLongestKey` | Keys are padded to the longest in the block and the separator is ` : ` | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestKVRowHonorsAnExplicitWidth` | Rows from different calls line up on one named width, and a longer key is printed whole | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestTableComputesColumnWidths` | Column widths come from header and rows together, two spaces apart, the last cell unpadded | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestLevelTagsMapToTheHouseTags` | Each level prints its tag through a tagged row | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestLevelOrderKeepsSkipBelowFail` | Skip ranks above warn and below fail, and `LevelNone` ranks below all, for the worst-of idiom | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestKVRowAtLeadsWithTheTag` | The tag leads, the key column still aligns and the separator stays ` : ` | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestTaggedTableAlignsUnderTheTagColumn` | The header sits over the cells, not over the tags, and each row leads with its tag | lifted from B `internal/output/output_test.go`, expectations moved to the new marks |
+| `TestAStepEndsInTheColumnOfATagBracket` | The two colons of a step end in the column of a tag's `]`, and the message after a step and after a tag starts in the same column | new (AC) |
+| `TestResultClosesACommand` | `Result` prints `[ ok ] <what>` for nil, `[fail] <what>: <err>` for an error, the error's further lines behind `>`, `[fail] <err>` with no subject, and treats `what` and the error as data, not a format | new (AC) |
+| `TestOneMessageIsOneWrite` | Rule 1: the writes per method (one per message, one per row for the block and the tables) and the calls per line for the function form | new (AC) |
+| `TestFurtherLinesOfAMarkedRowFollowTheArrowColumn` | Rule 2: two, three and four lines through `Step`, each level, `Result` and a tagged value; further lines that start with spaces or a tab lose them and an empty one is the `>` alone | new (AC) |
+| `TestFurtherLinesOfAValueAlignInTheValueColumn` | Rule 3: an untagged row indents the further lines of a value to the value column, with no `>`, through `KVRow`, `KVBlock` and `KVRowAt` with `LevelNone` | new (AC) |
+| `TestLineSplitsAtLineBreaksAndKeepsLeadingSpaces` | Rule 4: `Line` starts a new line at the left edge for a line break, keeps leading spaces and still escapes control characters | new (AC) |
+| `TestAValueCannotForgeATag` | An argument holding a line break and a tag text gives exactly one line that starts with a tag | new (AC) |
+| `TestALineBreakInAKeyACellOrATitleIsShownEscaped` | Rule 5: a line break in a key, a table cell or a section title is shown as `\n` | new (AC) |
+| `TestControlCharactersAreShownEscaped` | Rule 6: ESC, a lone CR, a tab, DEL, U+009B, U+202E and an invalid byte are shown escaped in a message, a key, a cell, a header cell and a title | new (AC) |
+| `TestAPercentSignIsNotAVerb` | The function form hands over each finished line as the argument of `%s`, so `100%` is never read as a format | new (AC) |
+| `TestNoLineEndsInASpace` | Rule 7: an empty message, an empty value, an empty further line, trailing spaces in the last cell and an empty last header cell leave no trailing space | new (AC) |
+| `TestWidthsCountCharactersNotBytes` | Rule 8: a column holding a two-byte character still aligns | new (AC) |
+| `TestEmptyValuesAndCellsPrintADashAndRowsAreFilled` | An empty value and an empty cell, or one of white space only, print `-`, a short row is filled with `-`, a long row widens the table, and an empty header cell stays empty | new (AC) |
+| `TestNoHeaderMeansNoHeaderLine` | `Table` and `TaggedTable` print no header line for a nil or an empty header | new (AC) |
+| `TestAnUntaggedRowIsIndentedByTheWidthOfATag` | `LevelNone` in `KVRowAt` and `TaggedTable` prints no tag and indents the row by the width of one | new (AC) |
+| `TestAnUnknownLevelPrintsAsInfo` | `Level(99)` prints as `[info]`, never as a pass | new (AC) |
+| `TestTheFiveScreensRenderAsPlanned` | The five screens of the plan, a command's own lines written between the calls, equal the screen text held in the test, byte for byte, and pass `goldentest.CheckASCII` | new (AC) |
+| `TestTheModulesOwnMultiLineErrorsComeOutEven` | The errors of `rootless.SubIDRefusal` and `kube.MissingNamespace` through `Fail` give further lines that each start with `>` and a non-space | new (AC) |
+
 ### internal/clientcore, core_test.go, state_test.go
 
 External package (`clientcore_test`); `export_test.go` carries the seams. A rig is a core over
@@ -1779,7 +1817,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from AB, the additions of plan AB (2026-12-11; Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from AC, the output package of plan AC (2026-12-11; AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

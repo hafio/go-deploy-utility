@@ -64,6 +64,51 @@ time, both tools in the same step.
   itself.
 - A lifted test keeps its original name, and [test.md](test.md) records its source.
 
+### Printing through `output`
+
+A tool prints through `output`, never with its own `Fprintf` marks. It builds one sink over
+stderr for progress (`output.New(os.Stderr)`) and one over stdout for reports, and hands
+`NewFunc` a client's progress channel when the client takes a line function. A command's own
+output is not wrapped, read or reordered: a client writes it straight to the writers the tool
+handed in. A result is a lower-case tag of six columns, a step is `::` ending in the column of
+a tag's `]`, a further line of a message starts with `>` in that column, and every message
+starts in column 8:
+
+```
+    :: pulling the image
+     > this can take a few minutes the first time
+[ ok ] podman 5.2.1, rootless
+[warn] tls.stores.client: the certificate expires in 20 days
+[fail] deploy podman: the image could not be pulled.
+     > log in to the registry:
+     > podman login registry.example.com
+[info] image: solace/connector:3.1 (from the env file)
+[skip] operator: not checked
+```
+
+The five tags are `OK` (checked, as expected), `Warn` (worth a look), `Fail` (needs
+intervention), `Info` (a neutral fact the tool only read) and `Skip` (deliberately not done).
+`Result(what, err)` closes a command that changes something. The rules for every line:
+
+1. One message is one write, further lines included; a block or a table is one write per row.
+   The package holds no lock, so several goroutines may share a sink when the writer allows it.
+2. A line break in a message of a marked row starts a further line behind `     > `, in the
+   message column. Its leading spaces and tabs are removed, an empty one is the `>` alone, and
+   line breaks at the end are dropped.
+3. A row with no mark (`KVRow`, `KVBlock`, `LevelNone`) indents the further lines of a value to
+   the value column, with no `>`.
+4. `Line` is for the tool's own text: it keeps leading spaces and starts a new line at the left
+   edge. A value from outside the tool belongs in a marked row.
+5. A line break in a key, a table cell or a section title is shown as `\n`.
+6. A control character, an invisible format character and a byte that is not valid UTF-8 are
+   shown escaped (`\x1b`, `\u202e`, `\xff`), so a value cannot redraw the terminal.
+7. No line ends in a space.
+8. Widths count characters, not bytes.
+
+By rules 2 and 3 only the package starts a line of a marked or key and value row, so a value
+cannot forge a tag. A value or a body cell that is empty or white space only prints `-`. The
+tools move their printing to it in their adoption round.
+
 ## Package layout and build order
 
 Packages are built in this order. Each step is planned and approved on its own.
@@ -102,10 +147,11 @@ Packages are built in this order. Each step is planned and approved on its own.
 | Y | root (test only) | new; plan 2026-12-10 (docs/design/2026-12-10-plan-package-table.md). The section "Packages and imports" and the root test `TestThePackageTableMatchesTheImports` in imports_test.go, which reads every Go file's imports and fails when the table and the code disagree. No package added or changed. Owner ruling of 2026-12-10: the table and a gate |
 | Z | `tilde` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-tilde.md). `tilde.Expand(field, p, home)`, the module's one expansion of a leading `~`, for a path key (a file or a directory) only, lifted from solace-util's `expandTilde`. "" and a path with no leading `~` come back unchanged and `home` is not called; `~` alone or before `/` or `\` becomes the home plus the rest, joined as text, with every backslash turned into `/`; `~user` is refused, as is a home that cannot be resolved (the cause kept with `%w`), is empty or holds whitespace. Whitespace after the `~` is left to the tool's path check. The tool passes the home function (`os.UserHomeDir`); the package reads no environment. Every message starts with the field and ends with the remedy, and none shows the value. Imports `charset` and the standard library; nothing imports it. At adoption both tools call it for their path keys, in the order expand, `charset.CheckHostPath`, rebase; no tool changes until then |
 | AB | `confirm`, `abbrev`, `notice`, `watch`, `runner/runnertest`, `kube/kubetest`, `watch/watchtest`, `goldentest` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-additions.md). `confirm.Prompter.Choose(heading, choices)` writes the heading, one line `  N) <choice>` per choice counted from 1 and the prompt `Choose [1-N]: ` in one write, reads one line through the run's one buffered reader (so it can follow an `Ask`) and returns the zero-based index; off a terminal it returns a `*NotTerminalError` and writes and reads nothing, and it does not look at `--no-prompt`; end of input is unanswered with a nil error; a reply that is not a whole number from 1 to N is a `*ChoiceError{Reply, Count}` (`"<reply>" is not a choice: enter a number from 1 to <N>`); no choices is an error before anything is written. `abbrev.Set.Resolve(word)` gives the canonical spelling as `Expand` does, or the error `invalid <kind> "<word>": expected <list>` with `List()` as the list, and `Kind()` gains a reader. `notice.VersionBlock(name, version)` returns the lines a `version` command prints: `<name> <version> <go version> <os>/<arch>` (read from `runtime`), then the lines of `Short()`. `notice.Must(name, kind, covers)` is `New` with a panic that carries `New`'s error. The writer `watch.LoopFrames` hands a refresh takes writes from several goroutines (a mutex guards the frame); each pass gets its own writer, and a write that arrives after the refresh returned is dropped, so it cannot land in the next frame. `runnertest`: `type Script func(n int, c Call) Reply` names the type of `Fake.Script` and of the results of `Seq` and `FailOn`; `Fake.ContextScript` answers `Run` in place of `Script` and is handed the call's context (`Attach` always goes to `Script`); `Fake.NoAttach` records every `Attach` and fails it with an error naming the command; `Call.HasToken` and `Call.HasTokens` match whole tokens (`HasTokens` in the given order, not necessarily adjacent), while `Call.Has` still matches inside a token; `FailOn` now matches a whole token, so `FailOn("rm", err)` no longer fails a call with `--format`; `Rule{Tokens, Reply}` and `Match(rest, rules...)` answer a call with the first rule whose tokens it holds, else from `rest` (the zero `Reply` when `rest` is nil); `Recorder` (zero value ready, safe for several goroutines) has `Stdout()` and `Stderr()` writers and `Out()`, `Err()` and `All()` (both, in the order of the writes). `kubetest.CanI(rest, refuse ...Probe)` with `Probe{Verb, Resource}` is a script that answers every `auth can-i` call `yes` with exit 0 and a call matching a `refuse` entry `no` with exit 1, as kubectl does; an empty field matches any, a resource is compared up to a `/`, and every other call goes to `rest`. `watchtest.StopAfter(n, cancel)` returns a `Sleep` for `watch.Options` that records each pause and stops the loop at the nth, and a function that returns the pauses; it calls `cancel` when one is given and returns the context's error, and with a nil `cancel` returns `context.Canceled`, and a cancel of another context still ends the loop; both end `Loop` and `LoopFrames` with nil. `goldentest.File(path, got, update)` compares `got` with the committed file: with `update` false a missing file or a difference is an error naming the path (a difference carries the `Diff` report), with `update` true a file that already matches is left alone and otherwise `got` is written through `atomicfile.Install` with mode 0644; a CRLF in the committed file is read as LF, and `got` is compared and written as it is. `goldentest.CheckASCII(text)` passes text whose every byte is 0x20 to 0x7e or a newline and otherwise names the byte, its line and offset and the line shown with `%+q`. `goldentest` now imports `atomicfile`, still no `testing`. The module's four golden tests (`containerart/compose`, `containerart/quadlet`, and two in `containerart/kubernetes`) call `goldentest.File` with `update` false, and `paritydoc`'s body test calls `goldentest.CheckASCII`. No tool changes until adoption |
+| AC | `output` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-output.md). Lifted from solace-util's `internal/output` and tidied; imports `charset` and the standard library, nothing imports it. `Sink` is built with `New(w)` over a writer or `NewFunc(f)` over a line function (called once per printed line with the format `%s` and the finished line); a nil writer, a nil function and a nil `*Sink` discard. A tool builds one sink over stderr for progress and one over stdout for reports. Methods: `Line` prints the text with no mark; `Step` prints `    :: <text>`; `OK`, `Warn`, `Fail`, `Info` and `Skip` print `[ ok ] `, `[warn] `, `[fail] `, `[info] ` and `[skip] ` before the text; `Result(what, err)` prints `[ ok ] <what>`, or `[fail] <what>: <err>` (`[fail] <err>` with an empty `what`), `what` and the error being data and never a format; `Section(title)` prints `=== <title> ===` padded with `=` to `SectionWidth` (60), a longer title whole; `KVBlock(rows)` prints `<key> : <value>` per row at the left edge with keys padded to the longest; `KVRow(width, key, value)` is one such row (a value that is empty or white space only prints `-`); `KVRowAt(level, width, key, value)` is the same row behind its tag; `Table(header, rows)` and `TaggedTable(header, rows)` print a header line and the rows, two spaces between columns, the last cell unpadded, `-` for a body cell that is empty or white space only and a short row filled, and no header line for an empty header (`TaggedTable` leads each row with its tag and indents the header by the width of one). `KV{Key, Value}` and `Row{Level, Cells}` are the row types. `Level` is `LevelInfo`, `LevelOK`, `LevelWarn`, `LevelSkip`, `LevelFail` in that order (skip ranks above warn and below fail, so the worst-of idiom `if row.Level > worst` keeps working; the zero value is info and an unknown value prints as info) and `LevelNone` (-1), a row with no tag indented by the width of one, for `KVRowAt` and `TaggedTable`. Every line obeys eight rules, set out in "Printing through `output`" above: one message one write; further lines of a marked row behind `     > `; further lines of an untagged value in the value column; `Line` keeps leading spaces; a line break in a key, a cell or a title shown as `\n`; control characters, invisible format characters and invalid bytes shown escaped; no line ends in a space; widths count characters. Not lifted: solace-util's `!!! WARNING` banner (its one caller prints a `[warn]` line with further lines) and the exported `TagWidth` variable (the module holds no variable). No tool changes until adoption |
 
-The `output` package is decided (owner 2026-12-11, docs/design/2026-12-11-plan-sweep.md):
-it is lifted from solace-util, tidied, and used by both tools. It is not built yet and has
-its own plan. The lines of a `version` command come from `notice.VersionBlock` (AB), which
+The `output` package is built (AC; owner 2026-12-11, docs/design/2026-12-11-plan-output.md): it is
+lifted from solace-util, tidied, and both tools print through it from their adoption round.
+The lines of a `version` command come from `notice.VersionBlock` (AB), which
 each tool takes at adoption.
 
 `internal/build` holds the helpers `containercli`, `kube` and `podman` share: the
@@ -808,6 +854,7 @@ disagree.
 | `kube/rbac` | `charset`, `kube`, `runner` | `runner/runnertest` |
 | `kube/nsgate` | `confirm`, `kube`, `kube/rbac`, `runner` | `runner/runnertest` |
 | `kube/kubetest` | `runner/runnertest` | `kube`, `kube/rbac`, `runner` |
+| `output` | `charset` | `goldentest`, `kube`, `rootless` |
 
 These are rules the graph keeps today. The test checks neither them nor the row order.
 
@@ -817,7 +864,7 @@ These are rules the graph keeps today. The test checks neither them nor the row 
   and `kube` also imports `containerart/kubernetes`.
 - A test-support package (`artifacttest`, `noticetest`, `runnertest`, `cataloguetest`,
   `goldentest`, `kubetest`, `watchtest`) is imported by tests only, or by another
-  test-support package (`kubetest` imports `runnertest`), and `tilde` by nothing in the
+  test-support package (`kubetest` imports `runnertest`), and `tilde` and `output` by nothing in the
   module.
 - An `internal/...` package is out of a tool's reach.
 
