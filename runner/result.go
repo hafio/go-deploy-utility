@@ -10,7 +10,8 @@ import (
 // too, so a tool can print what was attempted. It holds no stdin bytes and no
 // environment value, only their description, so it is safe to log.
 type Result struct {
-	// Argv is the program and its arguments as they ran.
+	// Argv is the program and its arguments as built: Argv[0] is the name the builder
+	// wrote, not the path it was resolved to.
 	Argv []string
 
 	// Stdin is the byte count of the command's standard input, or -1 when it had none.

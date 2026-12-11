@@ -256,6 +256,9 @@ over `runner.Exec` from a scratch program until the first tool adopts it.
       prints `unknown` or `inactive` for a unit it does not have. `Stop` of an unloaded unit exits 5
       (from systemd's source, not run on a host): the row records the code and the stderr phrase
       before `NotFound` is mapped.
+- [ ] The bare host check from todo item 9: `systemctl --user stop <absent>.service; echo $?` on
+      a podman host with systemd, for a unit name that no unit file has. Record the exit code and
+      the message systemd prints, the same as the `Stop` row above but without the client.
 - [ ] `Show` of `Version` with `System` true works for a user without privileges, and
       `user@<uid>.service` limits are read (B limits.go:182-190).
 - [ ] `Linger` and `EnableLinger` on a host without logind: `Unanswered` carries the hint, no
@@ -516,6 +519,36 @@ last row waits until a tool has adopted `goldentest.Diff`.
       screen above the error.
 - [ ] A golden mismatch forced in one tool's test after adoption reads as the plan's example: the
       header, three lines of context, then the got and want lines.
+
+## AC: the `output` package (not yet run)
+
+Run on a Linux terminal and in a PowerShell 5.1 console, from a scratch program that prints the
+five screens of docs/design/2026-12-11-plan-output.md ("The look") through `output.Sink`, until
+the first tool adopts the package. Compare each screen with the plan, once per terminal.
+
+- [ ] Screen 1, 2 and 5 (stderr): the tags line up in one column, a `::` step ends under the `]`
+      of the tags above it, and the further lines of a marked row sit behind `>`.
+- [ ] Screens 3 and 4 (stdout): the tagged rows, the key and value rows and the table columns
+      line up; a body cell with nothing in it shows `-`; the section line is 60 characters wide.
+- [ ] No stray characters on either console: no question marks or boxes, no ANSI sequences, and
+      no trailing spaces when the output is selected and copied.
+- [ ] A control character in a value (an escape, a tab, a carriage return) is printed escaped, not
+      acted on: the screen is not cleared and the cursor does not move.
+- [ ] A line break inside a key, a cell or a title is printed as `\n`, and the line still obeys
+      the eight rules.
+
+## AB: `Prompter.Choose` (not yet run)
+
+Run from a scratch program that calls `Choose` with three choices, until the first tool adopts it.
+
+- [ ] At a real terminal: the heading, the three numbered lines and `Choose [1-3]: ` appear in one
+      block; `2` returns index 1; a reply of `0`, `4` or `x` is a `*ChoiceError` that names the
+      reply; Ctrl-D is unanswered with no error.
+- [ ] Under a mintty-style shell (Git Bash), where stdin is a pipe: record whether the terminal
+      test sees a terminal. If it does not, `Choose` returns a `*NotTerminalError` and writes and
+      reads nothing; if it does, the reply is read as at a real terminal.
+- [ ] A `Choose` right after an `Ask` in the same run reads the next line, not a line the first
+      read lost, at a real terminal and under the mintty-style shell.
 
 ## Runs
 

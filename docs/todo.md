@@ -154,6 +154,8 @@ Decided 2026-11-15:
 solmq-conn-util keeps its namespace removal as it is until it adopts this item (decided
 2026-11-13). Its listing covers `all`, PVCs, Secrets and ConfigMaps and nothing else.
 
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
+
 ## 2. One guideline for expansion in config values
 
 Raised 2026-11-13 from the solmq-conn-util review of its `${VAR}` handling.
@@ -232,6 +234,8 @@ expands nothing at load.
 - Still each tool's own, at adoption: its list of path keys, and for solmq-conn-util the
   table of fields (error or literal) and the `~` step at its one loader.
 
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
+
 ## 3. One step order for deploy and remove on every platform
 
 Raised 2026-11-13 from the solmq-conn-util review of its platform pipelines.
@@ -275,6 +279,8 @@ The order is stated per command (decided 2026-11-14):
 ### Undecided
 
 - Nothing in this item.
+
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
 ## 4. Builders refuse a name outside its grammar
 
@@ -457,6 +463,8 @@ Decided 2026-11-15:
 - Whether quadlet accepts `Network=private` on the oldest supported podman. Read from the
   man pages; not run on a host (an owner check).
 
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
+
 ## 7. One atomic write for files a tool installs
 
 Raised 2026-11-13 from the solmq-conn-util review of its podman deploy.
@@ -596,6 +604,8 @@ Decided 2026-11-14:
 
 - What a repeat removal prints, and whether secrets left behind by a failed run are removed.
 
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
+
 ## 10. One deploy digest for podman units
 
 Raised 2026-11-13 from the solace-util review of its podman redeploy (solace-util CR-0014).
@@ -662,6 +672,8 @@ Decided 2026-11-14:
 - Whether the IDs behave on a host as podman's source says: the container keeps the ID it
   was created with, and a replace changes the store's. Not run on a host.
 
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
+
 ## 11. Resolve and pin the kube context
 
 Raised 2026-11-13 from the solace-util review of its destructive prompts (solace-util
@@ -722,6 +734,8 @@ continues. A refused `whoami`, or a cluster older than 1.28, warns and continues
 
 - Whether solmq-conn-util prints the resolved context, for example on its "acting on" line.
 
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
+
 ## 12. A bound on every delete
 
 Raised 2026-11-13 from the solace-util review of `broker remove` on Kubernetes (solace-util
@@ -766,6 +780,8 @@ rollout one. The owner times one real broker remove before the tag, and the defa
 - Whether the timeout arrives as a parameter or in an options struct.
 - Whether solace-util goes on to delete its Secrets after the custom resource's delete
   timed out.
+
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
 ## 13. A watch loop stops on an error no retry can fix
 
@@ -850,6 +866,8 @@ from its flag, help, docs, completions and tests. Its 100000 cap stays its own.
 - Whether the `Logs` builders refuse a bad value themselves, now that item 4 gives them an
   error result.
 - Whether `Since` gets the same shared check.
+
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
 ## 15. Dev scripts build the pinned module unless asked for the checkout
 
@@ -1018,6 +1036,8 @@ stay and a warning names them. A failed delete follows item 16.
   plan (road piece 11), with item 18 and the fate of `podman.Client.SecretLabels`.
 - Parity rule 5 says both tools remove stale secrets today, and solace-util does not. The
   rule is reworded or made true with that answer.
+
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
 ## 17. A readiness wait for OnDelete StatefulSets
 
@@ -1216,6 +1236,8 @@ Decided 2026-11-15, after the surface review:
 ### Undecided
 
 - Nothing. What remains is building it.
+
+Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
 ## 20. Tool bugs found during the surface review
 

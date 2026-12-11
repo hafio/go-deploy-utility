@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-137 test files, 1178 test functions. Two are not tests, and both are os/exec
+137 test files, 1180 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -33,7 +33,7 @@ helper-process shims that the tests re-execute as a child:
 
 | Package | Files | Tests |
 | --- | --- | --- |
-| root (`deployutility`) | 2 | 3 |
+| root (`deployutility`) | 2 | 5 |
 | exitcode | 1 | 12 |
 | abbrev | 1 | 15 |
 | notice | 1 | 10 |
@@ -72,7 +72,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **137** | **1178** |
+| **Total** | **137** | **1180** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -99,6 +99,8 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestEveryDocCarriesTheSupportNotice` | README.md and every `docs/*.md` open with this module's notice directly under the H1; `docs/handoff/` is not checked | B `internal/cli/commanddoc_test.go`, re-targeted |
 | `TestTheCatalogueMatchesTheTests` | `docs/test.md` lists every test by name, and its summary sentence and package table match the tree, checked by `cataloguetest.Assert` | new |
 | `TestThePackageTableMatchesTheImports` | The table "Packages and imports" in `docs/developer.md` matches the imports of every Go file in the module: a package with no row, a row for no package and a differing cell all fail | new |
+| `TestTheDenyListPageMatchesTheLists` | `docs/deny-lists.md` has one section per deny list of `internal/posture`, each with the code's "Checked against" release and a table with one row per key, in the code's order, giving the reason the code returns; a missing, extra, repeated or reordered key, a differing reason and a wrong release all fail | new, plan AD |
+| `TestTheDenyListComparisonFindsWhatIsWrong` | A page built from a list and spoiled one way at a time (no section, wrong or missing release line, no table, missing, extra, repeated and reordered key, wrong reason, short row, key without backticks) draws the matching finding, and the good page draws none | new, plan AD |
 
 ### exitcode, exitcode_test.go
 
@@ -1817,7 +1819,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from AC, the output package of plan AC (2026-12-11; AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from AD, the edit lists of plan AD (2026-12-11; AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

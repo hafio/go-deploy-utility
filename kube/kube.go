@@ -10,9 +10,10 @@
 //
 // Builders trust the names they are given: a tool checks every namespace and object
 // name with ValidLabel when it loads its configuration, since a name starting with
-// '-' would be read as a flag. Nothing here executes: a tool runs the returned Cmd
-// through its runner.Runner, and the flows that string commands together (create a
-// namespace only when absent, wait for a rollout) stay in the tool.
+// '-' would be read as a flag. The builders and parsers here execute nothing: a tool
+// runs the returned Cmd through its Runner, or calls the Client, which runs it. The flows
+// that string commands together (create a namespace only when absent, wait for a
+// rollout) stay in the tool.
 //
 // Client runs the same operations one at a time, through the runner.Runner of a
 // runner.Setup, and builds its argv through the helpers the builders share (argv.go),

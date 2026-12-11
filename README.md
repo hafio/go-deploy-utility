@@ -56,7 +56,8 @@ covers local development against a checkout and the release order.
 
 [docs/developer.md](docs/developer.md) describes the rules for shared code and
 how to add a package. [docs/test.md](docs/test.md) lists every test and where it
-came from. Gates run through `./scripts/dev.sh` or `./scripts/dev.ps1`.
+came from. [docs/deny-lists.md](docs/deny-lists.md) lists the keys a renderer refuses as
+extras and why. Gates run through `./scripts/dev.sh` or `./scripts/dev.ps1`.
 
 ## Licence
 

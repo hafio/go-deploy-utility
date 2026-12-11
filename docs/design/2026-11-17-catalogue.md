@@ -10,6 +10,9 @@ of the module and puts the pull and its failure classes in (`Pull`). The Secrets
 derived Secret name. A fixed object-size check is in `Apply` (K16). Points the sources leave
 undecided are marked "open" in section 7.
 
+Status 2026-12-11: plan T (the clients, T1 to T9) is built, and so are plans W, X, Y, Z, AB and
+AC. The catalogue below is as planned on 2026-11-27; docs/developer.md describes what was built.
+
 Draft for the owner. Nothing is built. Section 6 item 2 of docs/review/2026-11-15-surface-review.md.
 M = go-deploy-utility, A = solmq-conn-util, B = solace-util. Paths under A or B are relative to
 that repository. Sources: design note sections 3, 10, 11; review findings 1 and 2; questions part N.

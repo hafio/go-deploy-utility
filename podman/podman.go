@@ -12,8 +12,9 @@
 //
 // Every builder takes base, the engine argv the tool has already built and checked
 // with execguard (["podman"], or the operator's configured command), and copies it,
-// so appending never writes into the caller's slice. Nothing here executes: a tool
-// runs the returned Cmd through its runner.Runner.
+// so appending never writes into the caller's slice. The builders and parsers here
+// execute nothing: a tool runs the returned Cmd through its Runner, or calls the
+// Client, which runs it.
 package podman
 
 import (

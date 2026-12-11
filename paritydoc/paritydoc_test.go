@@ -143,7 +143,7 @@ func TestCheckReportsFirstDifference(t *testing.T) {
 		return strings.Join(c, "\n") + "\n"
 	}
 	// last is the doc's last line and the body's; derived, so a body edit moves
-	// them without touching this test (TestBodyShape pins the length on purpose).
+	// them without touching this test.
 	last, bodyLast := len(lines), len(lines)-10
 	for _, tc := range []struct {
 		name string

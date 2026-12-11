@@ -1,7 +1,7 @@
 // Package runner is the one seam every external command crosses: kubectl, oc, helm,
 // docker, podman, systemctl and the rest. Builders return a Cmd; only code that holds a
-// Runner executes one. Exec is the real Runner, Echo prints what would run, and
-// runnertest.Fake records calls for tests.
+// Runner executes one: a tool, or a client the tool hands its Setup to. Exec is the real
+// Runner, Echo prints what would run, and runnertest.Fake records calls for tests.
 //
 // A Runner has two methods. Run executes a command and hands its two output streams to
 // the writers the caller passes. Attach hands a terminal to an interactive session.

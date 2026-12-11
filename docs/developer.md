@@ -237,7 +237,9 @@ key (a name, so S8 lets it echo). A key a later engine adds passes until it is
 listed, so `ComposeCheckedAgainst` and `QuadletCheckedAgainst` name the releases
 the lists were written against. `artifacttest`'s `Widening()` and `HostNetwork()`
 stay substrings searched in rendered text; a test pins that every `Widening()`
-token that is a key name is denied by `posture`.
+token that is a key name is denied by `posture`. [docs/deny-lists.md](deny-lists.md) lists every
+denied key with its reason and the release its list was checked against, and the root test
+`TestTheDenyListPageMatchesTheLists` holds it to the code.
 
 `containerart/writer` is the one writer of the renderers' text. A tool needs only
 `Quote` and `QuoteDollar`, for text it still writes itself. Renderers build a
@@ -448,7 +450,8 @@ Notes on the available packages:
   command a method ran and comes back with a failure too: stdin as a byte
   count (-1 when none), env as keys only, `ExitCode` never negative once a
   command ran (a signalled child and a cancelled run are 1) and -1 when it
-  never started. `runner.Error{Op, Kind, Stderr, Code, Err}` carries the method,
+  never started. `Argv` is the command as built: `Argv[0]` is the name the builder wrote, not
+  the resolved path. `runner.Error{Op, Kind, Stderr, Code, Err}` carries the method,
   one of eight kinds (`ErrRefused`, `ErrNotFound`, `ErrUnanswered`,
   `ErrTimedOut`, `ErrUnsupported`, `ErrNoContext`, `ErrPartial`,
   `ErrNotStarted`; nil for a plain failure), the exact stderr, the exit code and
@@ -471,7 +474,8 @@ Notes on the available packages:
   `Exec`, `Echo` and the fake all apply them.
 - `Echo` is a value type, so a tool may type-assert against it. It prints
   `+ argv`, with the stdin size and the env keys with masked values, and writes
-  nothing to the command's own streams. `Quote` is for display only. It
+  nothing to the command's own streams. `W` becomes required at the last adoption
+  step. `Quote` is for display only. It
   single-quotes a token with shell syntax from `execguard.UnsafeChars` or a
   leading `~`, and Go-escapes a token with an unprintable rune.
 - `runnertest.Fake` records calls and answers each from its `Script`: `Seq`
@@ -816,7 +820,7 @@ disagree.
 
 | Package | Imports | Tests also import |
 | --- | --- | --- |
-| `root` | none | `cataloguetest`, `notice`, `notice/noticetest` |
+| `root` | none | `cataloguetest`, `internal/posture`, `notice`, `notice/noticetest` |
 | `abbrev` | none | none |
 | `atomicfile` | none | none |
 | `cataloguetest` | none | none |

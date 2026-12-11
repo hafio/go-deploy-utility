@@ -12,8 +12,8 @@
 // with execguard (["docker"], ["podman"], or a wrapper such as ["lima", "nerdctl"]),
 // or compose, the compose argv the tool derived the same way (["docker", "compose"]
 // or ["docker-compose"]). Builders copy what they are given, so appending never
-// writes into the caller's slices. Nothing here executes: a tool runs the returned
-// Cmd through its runner.Runner.
+// writes into the caller's slices. The builders and parsers here execute nothing: a
+// tool runs the returned Cmd through its Runner, or calls the Client, which runs it.
 package containercli
 
 import (
