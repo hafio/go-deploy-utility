@@ -100,6 +100,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | W | `atomicfile` | new; plan 2026-12-10 (docs/design/2026-12-10-plan-atomic-write.md). The module's one file-writing helper, standard library only: `Output(path, content)` for a `generate` output, `Install(path, content, mode)` and `InstallFrom(path, reader, mode)` for a file a tool installs, and `Check(path)`, which runs the refusals a write would make and reports whether a regular file is there. Every entry refuses an empty path and a target that exists and is a symbolic link (a dangling one too), a directory or anything else that is not a regular file; only the last element of the path is checked. `Output` leaves the mode to the umask (0666 less the umask, no chmod, secrets included) and creates no directory, so a missing one is an error. `Install` and `InstallFrom` set the exact mode on the open temporary file before the first byte, whatever the umask is, and create missing directories with 0755 (an install only); a mode is refused unless it holds only permission bits and gives the owner read and write; a nil reader is refused. The temporary file is `.atomicfile-<16 hex>.tmp`, created with O_EXCL beside the target, so a file or link planted under its name is never opened. The sequence ends with a sync, a close and a rename over the target; any failure closes and removes the temporary file and returns an error naming the step and the path. The directory is not synced. On Windows the rename is tried once, and a failure says the file may be open in another program, with a hint to close it and run again; the previous file stays whole. No tool changes until adoption |
 | X | `goldentest`, `cataloguetest`, `watch` | new; plan 2026-12-10 (docs/design/2026-12-10-plan-diff-catalogue-watch.md). `goldentest.Diff(got, want)` returns "" for equal texts and otherwise a report of the first line where they part: the header "first difference at line N:", up to three numbered lines of context, then the got and want lines, each shown with `%+q` (`%q` as first built; changed 2026-12-11) and none clipped; one text with no line N, or only the final newline differing, has its own one-line shape. It reads no file, owns no update flag and imports only the standard library, no `testing`. `cataloguetest.Check(root, Options{Doc, Skip})` and `Assert(t, root, Options)` check a catalogue (`docs/test.md` by default) against the tree: every test function has a row (one test name alone in the first cell), a name is listed in as many tables as functions carry it, the sentence "<F> test files, <N> test functions" is right, and the Package / Files / Tests table has the right row per directory (the word root for the module root) and a Total row; every finding is returned in one error with its line. Imports the standard library only, with `testing`, `go/parser`, `go/ast` and `go/token`. `watch`: a refresh error for which `exitcode.IsUsage` is true ends `Loop` and `LoopFrames` and is returned unchanged, `LoopFrames` draws nothing for it, and every other error is still warned and retried; Ctrl-C still ends both with nil. `watch` now imports `exitcode`. The root test `TestTheCatalogueMatchesTheTests` runs `cataloguetest.Assert` on `docs/test.md`. At adoption they replace A's three `lineDiff` copies and `TestTestCatalogSnapshotInSync`, and B's two `firstDiff` copies; no tool changes until then |
 | Y | root (test only) | new; plan 2026-12-10 (docs/design/2026-12-10-plan-package-table.md). The section "Packages and imports" and the root test `TestThePackageTableMatchesTheImports` in imports_test.go, which reads every Go file's imports and fails when the table and the code disagree. No package added or changed. Owner ruling of 2026-12-10: the table and a gate |
+| Z | `tilde` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-tilde.md). `tilde.Expand(field, p, home)`, the module's one expansion of a leading `~`, for a path key (a file or a directory) only, lifted from solace-util's `expandTilde`. "" and a path with no leading `~` come back unchanged and `home` is not called; `~` alone or before `/` or `\` becomes the home plus the rest, joined as text, with every backslash turned into `/`; `~user` is refused, as is a home that cannot be resolved (the cause kept with `%w`), is empty or holds whitespace. Whitespace after the `~` is left to the tool's path check. The tool passes the home function (`os.UserHomeDir`); the package reads no environment. Every message starts with the field and ends with the remedy, and none shows the value. Imports `charset` and the standard library; nothing imports it. At adoption both tools call it for their path keys, in the order expand, `charset.CheckHostPath`, rebase; no tool changes until then |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -345,8 +346,8 @@ Notes on the available packages:
   `Rules` value per command field. `Approve` turns `--allow-command` values into
   `Approvals`, and is the only way to widen an allowlist. A privilege-escalation
   wrapper (22 names, case-folded, `.exe` stripped) is never permitted, by either
-  route. Leading-`~` expansion stays in each tool; the guard refuses a leading
-  `~` it is handed.
+  route. A leading `~` is expanded in path keys only (`tilde`, below); the guard
+  refuses a leading `~` it is handed.
   A client checks its structured words once in `New` (E24); `Run` and `Output`
   check their arguments with the core's control-character rule (below). `Check`,
   `Rules`, `Approvals` and `Approve` stay until the last adoption step and go
@@ -363,6 +364,23 @@ Notes on the available packages:
   gate: valid UTF-8, no control, invisible or whitespace character, none of
   `UnsafeChars` except the backslash, no leading `~` (the tool expands it), an
   empty path passes, and no message shows the path.
+- Expansion in a config value. A tool expands one thing: a leading `~` in a path key (a
+  file or a directory), through `tilde.Expand(field, p, home)` with the home directory of
+  the user running the tool (`os.UserHomeDir`). `~` alone or before `/` or `\` is expanded
+  and every backslash becomes `/`; `~user` is refused, and so is a home directory that
+  cannot be resolved, is empty or holds whitespace. Nothing else is expanded: not `$VAR`
+  or `${VAR}`, not an embedded `~`, not a `~` in a command word, a name or any other
+  value. A secret never expands; a reference key names its variable (`envref`). The order
+  is expand, then check (`charset.CheckHostPath` refuses a `~` that is left), then rebase
+  a relative path. No message shows the value.
+- A `$` that is passed on reaches the container as written. Compose doubles it in every
+  value. Quadlet doubles it in a quoted value, and a mount source refuses it. A Kubernetes
+  manifest doubles it in an env value, an init container's command and an exec probe's
+  command, and writes it as it is elsewhere (the probe is a hand check in
+  [smoke.md](smoke.md)). The application's own config file is the tool's sink: the tool
+  writes the value as it is and documents what the application does with it. A `${` that
+  is passed on earns no warning, and a field held to a grammar refuses it with its normal
+  error.
 - `envref.Ref` pairs a secret field with its reference key. `Check` needs no
   environment; `Resolve` takes the lookup seam (`os.LookupEnv`, or nil for a
   command with no environment access). An unset or empty variable is an
@@ -758,6 +776,7 @@ disagree.
 | `confirm` | `internal/terminal` | none |
 | `watch` | `exitcode`, `internal/terminal` | none |
 | `execguard` | `charset` | none |
+| `tilde` | `charset` | none |
 | `containerart/writer` | none | `containerart/workload` |
 | `containerart/workload` | `envref`, `execguard` | none |
 | `containerart/compose` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest` |
@@ -784,7 +803,7 @@ These are rules the graph keeps today. The test checks neither them nor the row 
   clients). The links run the other way only: the clients import `containerart/workload`,
   and `kube` also imports `containerart/kubernetes`.
 - A test-support package (`artifacttest`, `noticetest`, `runnertest`, `cataloguetest`) is
-  imported by tests only, and `goldentest` by nothing in the module.
+  imported by tests only, and `goldentest` and `tilde` by nothing in the module.
 - An `internal/...` package is out of a tool's reach.
 
 ## Adoption order

@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-132 test files, 1100 test functions. Two are not tests, and both are os/exec
+133 test files, 1108 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -40,6 +40,7 @@ helper-process shims that the tests re-execute as a child:
 | notice/noticetest | 1 | 15 |
 | paritydoc | 1 | 9 |
 | charset | 2 | 9 |
+| tilde | 1 | 8 |
 | confirm | 3 | 25 |
 | execguard | 2 | 27 |
 | envref | 1 | 10 |
@@ -68,7 +69,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **132** | **1100** |
+| **Total** | **133** | **1108** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -202,6 +203,21 @@ External package.
 | --- | --- | --- |
 | `TestCheckHostPath` | Relative, absolute, drive-root, backslash, 8.3 and empty paths pass; a leading tilde, controls, invisible and whitespace characters, invalid UTF-8 and every unsafe character but the backslash are refused with the rule and offset | new (T1) in `execguard`, moved to `charset` 2026-12-11 |
 | `TestCheckHostPathNoEcho` | Refusals built around `hunter2` name the field and show neither the marker nor the whole path | new (T1) in `execguard`, moved to `charset` 2026-12-11 |
+
+### tilde, tilde_test.go
+
+External package.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestExpandTilde` | Empty, no tilde, bare `~`, `~/x`, `~\x` and an embedded `~` pass; `~bob` is refused as another account's home; a home that cannot be resolved and a home with whitespace are errors | lifted from B `internal/config/hostpath_test.go` `TestExpandTilde` |
+| `TestExpandDoesNotAskForTheHomeWithoutALeadingTilde` | The home function is not called for an empty path, a plain or absolute one or an embedded `~` | new (Z) |
+| `TestExpandBlankHome` | An empty home and an all-whitespace home are refused, and the message says the home is empty | new (Z) |
+| `TestExpandKeepsTheHomeErrorInTheChain` | `errors.Is` finds the home function's error, and the message names the field | new (Z) |
+| `TestExpandErrorsNameTheFieldAndNeverTheValue` | Each of the four refusals starts with the field and holds no part of the path; the whitespace error holds the home | new (Z) |
+| `TestExpandNormalisesTheBackslashesOfTheHome` | A Windows home gives forward slashes, for `~` alone and for `~\x` | new (Z) |
+| `TestExpandLeavesWhitespaceAfterTheTildeToTheCaller` | `~/my certs` expands with no error: the tool's path check refuses the space | new (Z) |
+| `TestExpandedPathPassesTheHostPathCheck` | `charset.CheckHostPath` refuses `~/x` as written and passes the expanded value (expand, then check) | new (Z) |
 
 ### confirm, terminal_test.go, line_test.go, prompter_test.go
 
@@ -1709,7 +1725,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from Y, the package table and its gate (2026-12-11; X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from Z, the `tilde` package (2026-12-11; Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

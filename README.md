@@ -32,6 +32,7 @@ may change the API.
 | `abbrev` | Short forms for commands, platforms and roles | available |
 | `confirm` | Confirmation prompts for destructive commands, and a prompt answered by typing a name | available |
 | `charset` | The character rules (control, invisible and unsafe characters), the check for a plain value and the host-path check | available |
+| `tilde` | The leading-`~` expansion for a path key, with the home directory handed in | available |
 | `execguard`, `envref` | Command allowlist and token checks; environment-name references | available |
 | `runner`, `runner/runnertest` | The command runner seam and its test fake | available |
 | `containerart/workload` | The shared container description: value types and the checks that decide whether a value may be written into a compose file, a quadlet unit or a Kubernetes Deployment | available |

@@ -218,6 +218,20 @@ expands nothing at load.
 - The `tilde` package was in no road piece. It is now road piece 7a: its own small plan,
   before the adoption plan.
 
+### Ruled and built 2026-12-11 (plan Z, docs/design/2026-12-11-plan-tilde.md)
+
+- The owner ruled one expansion function, for path keys only: "there should only be 1 tilde
+  expansion function, and this should be used every where applicable (directory fields
+  only)". It is `tilde.Expand(field, p, home)`. The second function named for the lift on
+  2026-11-14 (`expandTildeToken`, for a command word) is not built: E24 removes the
+  free-form `command` keys at adoption, so no command word is left to expand.
+- The written rule is in [developer.md](developer.md), "Rules for shared code", with what
+  each sink does to a `$` that is passed on. The parity body gets its row in road piece 10.
+- `CheckHostPath`, which refuses a `~` that is left, moved from `execguard` to `charset` the
+  same day, on the owner's word.
+- Still each tool's own, at adoption: its list of path keys, and for solmq-conn-util the
+  table of fields (error or literal) and the `~` step at its one loader.
+
 ## 3. One step order for deploy and remove on every platform
 
 Raised 2026-11-13 from the solmq-conn-util review of its platform pipelines.
