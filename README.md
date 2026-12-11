@@ -26,7 +26,7 @@ may change the API.
 
 | Package | Purpose | Status |
 | --- | --- | --- |
-| `exitcode` | Exit codes 0, 1 and 2, usage and child-exit markers | available |
+| `exitcode`, `exitcode/exitcodetest` | Exit codes 0, 1 and 2, usage and child-exit markers, and the check each tool's tests run on the rows of the contract that need no engine | available |
 | `notice`, `notice/noticetest` | Support notice text, the lines of a `version` command and the doc gate that checks the notice | available |
 | `paritydoc` | Canonical `docs/parity.md` body and the check both tools run against it | available |
 | `abbrev` | Short forms for commands, platforms and roles, and the error for a word that is none of them | available |
@@ -44,7 +44,7 @@ may change the API.
 | `kube`, `kube/rbac`, `kube/nsgate`, `kube/kubetest` | kubectl (or oc) commands and the `Client` that runs them (pods as a `runner.Target`, Secret key reads, top, server version), pod names by naming convention, permission probes (`rbac.Run`), the namespace gate (a metadata-only listing and the question table), and a test script that answers permission probes | available |
 | `atomicfile` | The module's one file-writing helper: writes through a temporary file and a rename; `Output` for a `generate` output (mode by umask), `Install` and `InstallFrom` for an installed file (exact mode), `Check` before a tool's "overwrite?" question | available |
 | `goldentest` | Where two texts first part: the first differing line with three lines of context, for a golden-file test's message; the drift check against a committed golden file, with the update switch passed in; the plain-ASCII check | available |
-| `output` | The one definition of what a tool prints: bracket tags (`[ ok ]`, `[warn]`, `[fail]`, `[info]`, `[skip]`), the step mark `::`, further lines behind `>`, key and value rows, tables and section headers, with control characters shown escaped | available |
+| `output` | The one definition of what a tool prints: bracket tags (`[ ok ]`, `[warn]`, `[fail]`, `[info]`, `[skip]`), the step mark `::`, further lines behind `>`, key and value rows, tables and section headers, a tally of the tagged rows and the closing summary of a list or a report, with control characters shown escaped | available |
 | `cataloguetest` | The test-catalogue gate: checks `docs/test.md` against the test functions that exist | available |
 
 ## Using it

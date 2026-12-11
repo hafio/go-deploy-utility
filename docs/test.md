@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-137 test files, 1180 test functions. Two are not tests, and both are os/exec
+139 test files, 1199 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -35,6 +35,7 @@ helper-process shims that the tests re-execute as a child:
 | --- | --- | --- |
 | root (`deployutility`) | 2 | 5 |
 | exitcode | 1 | 12 |
+| exitcode/exitcodetest | 1 | 8 |
 | abbrev | 1 | 15 |
 | notice | 1 | 10 |
 | notice/noticetest | 1 | 15 |
@@ -66,13 +67,13 @@ helper-process shims that the tests re-execute as a child:
 | atomicfile | 2 | 31 |
 | goldentest | 1 | 9 |
 | cataloguetest | 1 | 37 |
-| output | 2 | 32 |
+| output | 3 | 43 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 4 | 43 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **137** | **1180** |
+| **Total** | **139** | **1199** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -118,6 +119,19 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestIsUsageAcrossWrapping` | The marker is found through `%w` and `errors.Join` | new |
 | `TestExitValuesAreTheContract` | The values are 0, 1 and 2 | new |
 | `TestAsUsageNeverDoubleWraps` | Marking a marked error returns the same value | new |
+
+### exitcode/exitcodetest, exitcodetest_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestTheTableHoldsTheContract` | The eight rows, their order and their codes | new (AE) |
+| `TestCheckPassesAToolThatFollowsTheContract` | A fake that answers as the table says gives nil | new (AE) |
+| `TestCheckNamesEveryWrongCodeInTheOrderRun` | The first line, one finding line per wrong code in the order run, and the quoting of the argument list | new (AE) |
+| `TestCheckAlwaysRunsTheEmptyArgumentList` | `NoCommand` runs the empty argument list although no case was handed in | new (AE) |
+| `TestCheckRefusesAMissingSituation` | One finding for each situation left without an argument list | new (AE) |
+| `TestCheckRefusesAnUnknownSituation` | A key that is not a situation of the table is a finding | new (AE) |
+| `TestCheckRefusesANilRun` | A nil `run` is the one error returned alone | new (AE) |
+| `TestAssertFailsTheTestWithTheFindings` | Through a recording `testing.TB`, `Assert` fails the test with the findings and passes when there are none | new (AE) |
 
 ### abbrev, abbrev_test.go
 
@@ -1680,7 +1694,7 @@ Built on unix only.
 | `TestCustomDocPath` | Options.Doc points at another catalogue under the root, and the findings name that path | new |
 | `TestAssertReportsOnce` | A matching catalogue reports nothing, and a mismatch is reported once with every finding in that one report | new |
 
-### output, output_test.go, screens_test.go
+### output, output_test.go, screens_test.go, summary_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -1714,8 +1728,19 @@ Built on unix only.
 | `TestNoHeaderMeansNoHeaderLine` | `Table` and `TaggedTable` print no header line for a nil or an empty header | new (AC) |
 | `TestAnUntaggedRowIsIndentedByTheWidthOfATag` | `LevelNone` in `KVRowAt` and `TaggedTable` prints no tag and indents the row by the width of one | new (AC) |
 | `TestAnUnknownLevelPrintsAsInfo` | `Level(99)` prints as `[info]`, never as a pass | new (AC) |
-| `TestTheFiveScreensRenderAsPlanned` | The five screens of the plan, a command's own lines written between the calls, equal the screen text held in the test, byte for byte, and pass `goldentest.CheckASCII` | new (AC) |
+| `TestTheFiveScreensRenderAsPlanned` | The five screens of the plan, a command's own lines written between the calls, equal the screen text held in the test, byte for byte, and pass `goldentest.CheckASCII`; screens 3 and 4 now end with the two summary lines through a counting sink and `Summary` | new (AC); changed (AE) |
 | `TestTheModulesOwnMultiLineErrorsComeOutEven` | The errors of `rootless.SubIDRefusal` and `kube.MissingNamespace` through `Fail` give further lines that each start with `>` and a non-space | new (AC) |
+| `TestSummaryPrintsTheDashedLineAndEveryTally` | Both lines, the dashed one 60 columns wide, the four tallies in the order ok, warn, skip, fail | new (AE) |
+| `TestSummaryIsTaggedFailAndReturnsTheFailureWhenARowFailed` | The `[fail]` tag, the `*FailedError` type and its text for one failed row and for several | new (AE) |
+| `TestSummaryIsOneWrite` | One `Write` for the two lines on a writer sink, one call per line through `NewFunc` | new (AE) |
+| `TestSummaryEscapesWhatAndTakesAnEmptyOne` | A control character in `what` is shown escaped; an empty `what` leaves the closing line without a subject | new (AE) |
+| `TestCountingCountsEveryTaggedRow` | `OK`, `Warn`, `Skip`, `Fail`, `KVRowAt` and the rows of `TaggedTable` with a tagged level are counted under their tag | new (AE) |
+| `TestCountingLeavesOutWhatIsNotARow` | `Info`, `LevelNone`, `Line`, `Step`, `Section`, `KVBlock`, `KVRow`, `Table`, `Result`, the summary's own line and an unknown level are not counted | new (AE) |
+| `TestASinkThatDiscardsStillCounts` | A nil `*Sink`, a sink over a nil writer and a sink over a nil function print nothing and still count; `Summary` on one still returns the failure | new (AE) |
+| `TestSeveralSinksCountIntoOneTally` | A writer sink and a function sink counting into one tally add up | new (AE) |
+| `TestANilTallyCountsNothing` | `Counting(nil)` returns the sink unchanged; `Summary(what, nil)` prints four zeros under `[ ok ]` and returns nil | new (AE) |
+| `TestPrintedKnowsTheSummaryFailure` | `Printed` is true for a `*FailedError` direct or wrapped, false for another error and for nil | new (AE) |
+| `TestTheTallyCountsFromSeveralGoroutines` | Rows printed from several goroutines are each counted once; meaningful under `DEV_RACE=1` | new (AE) |
 
 ### internal/clientcore, core_test.go, state_test.go
 
@@ -1819,7 +1844,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from AD, the edit lists of plan AD (2026-12-11; AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from AE, the summary and the exit-code check of plan AE (2026-12-12; AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

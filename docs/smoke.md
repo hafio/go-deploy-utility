@@ -530,6 +530,9 @@ the first tool adopts the package. Compare each screen with the plan, once per t
       of the tags above it, and the further lines of a marked row sit behind `>`.
 - [ ] Screens 3 and 4 (stdout): the tagged rows, the key and value rows and the table columns
       line up; a body cell with nothing in it shows `-`; the section line is 60 characters wide.
+      Each ends with the two summary lines: `--- summary ` filled with dashes to 60 characters,
+      then `[fail] validate: 2 ok, 0 warn, 1 skip, 1 fail` (screen 3) or
+      `[fail] status: 2 ok, 1 warn, 0 skip, 1 fail` (screen 4), with the tag lined up.
 - [ ] No stray characters on either console: no question marks or boxes, no ANSI sequences, and
       no trailing spaces when the output is selected and copied.
 - [ ] A control character in a value (an escape, a tab, a carriage return) is printed escaped, not

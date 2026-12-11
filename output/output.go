@@ -45,16 +45,32 @@
 // By rules 2 and 3 nothing but the package starts a line of a marked or a key and value row,
 // so a value cannot forge a tag.
 //
+// The summary. A Tally counts the tagged rows a list of checks or a report printed, and a Sink
+// made with Counting adds each row it prints to it: OK, Warn, Skip and Fail by their tag, and
+// KVRowAt and TaggedTable rows by their level. [info] rows, untagged rows, steps, plain lines,
+// section lines and the closing lines (Result and the summary's own) are not counted. A Sink
+// that discards (a nil *Sink, a nil writer, a nil function) still counts, so a tool that runs
+// silent still fails on a failed row. The counters are atomic and the package still holds no
+// lock. Summary ends the list with a line of dashes headed "summary" and one closing line that
+// carries every tally, in one write, and returns a *FailedError when a row failed. That
+// closing line already says what failed, so a tool does not print the returned error again:
+// Printed tells a tool's main so.
+//
+//	--- summary ------------------------------------------------
+//	[fail] validate: 2 ok, 0 warn, 1 skip, 1 fail
+//
 // The package prints to the writer a tool hands in. It reads no flag, no config and no
 // terminal, holds no variable, never ends the process, and does not wrap, read or reorder the
 // output of a command. A tool that wants silence hands in a nil writer.
 package output
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/hafio/go-deploy-utility/charset"
@@ -87,9 +103,59 @@ const SectionWidth = 60
 // for a tool whose clients take their progress channel as a `func(string, ...any)`: wrapping
 // that func keeps every call site compiling while the formatting stays in this package.
 //
-// A nil *Sink, a Sink over a nil writer and a Sink over a nil function discard everything.
+// A nil *Sink, a Sink over a nil writer and a Sink over a nil function discard everything. One
+// made with Counting still counts what it discards.
 type Sink struct {
-	emit func(lines []string)
+	emit  func(lines []string)
+	tally *Tally
+}
+
+// Tally counts the tagged rows a list or a report printed. It is used through a pointer, and
+// several sinks may count into one. The counters are atomic, so rows printed from several
+// goroutines are each counted once.
+type Tally struct {
+	ok, warn, skip, fail atomic.Int64
+}
+
+// add counts one row of level l. Only the four tagged levels count; every other is ignored.
+func (t *Tally) add(l Level) {
+	if t == nil {
+		return
+	}
+	switch l {
+	case LevelOK:
+		t.ok.Add(1)
+	case LevelWarn:
+		t.warn.Add(1)
+	case LevelSkip:
+		t.skip.Add(1)
+	case LevelFail:
+		t.fail.Add(1)
+	}
+}
+
+// Failed reports whether a row tagged [fail] was counted. A nil Tally reports false.
+func (t *Tally) Failed() bool { return t != nil && t.fail.Load() > 0 }
+
+// Counting returns a Sink that prints as s does and counts each tagged row into t. The emitter
+// is shared, so both print to the same place. A nil t returns s unchanged; a nil s returns a
+// Sink that discards and still counts.
+func (s *Sink) Counting(t *Tally) *Sink {
+	if t == nil {
+		return s
+	}
+	if s == nil {
+		return &Sink{tally: t}
+	}
+	return &Sink{emit: s.emit, tally: t}
+}
+
+// count adds one row of level l to the sink's tally, if it has one.
+func (s *Sink) count(l Level) {
+	if s == nil {
+		return
+	}
+	s.tally.add(l)
 }
 
 // New builds a Sink that writes to w. Each message is one Write of its lines, each ended by
@@ -213,24 +279,90 @@ func (s *Sink) Info(format string, args ...any) { s.marked(LevelInfo, fmt.Sprint
 // nor a failure and must not be read as either.
 func (s *Sink) Skip(format string, args ...any) { s.marked(LevelSkip, fmt.Sprintf(format, args...)) }
 
-// marked prints text behind the mark of level l, further lines behind the further mark.
+// marked counts a row of level l and prints it.
 func (s *Sink) marked(l Level, text string) {
+	s.count(l)
+	s.mark(l, text)
+}
+
+// mark prints text behind the mark of level l, further lines behind the further mark. It does
+// not count.
+func (s *Sink) mark(l Level, text string) {
 	s.put(layout(lead(l), moreMark, markWidth, text))
 }
 
 // Result is the closing line of a command that changes something. A nil err prints
 // "[ ok ] <what>". Otherwise it prints "[fail] <what>: <err>", or "[fail] <err>" when what is
-// empty. what and err are data, never a format.
+// empty. what and err are data, never a format. The line is not counted.
 func (s *Sink) Result(what string, err error) {
 	if err == nil {
-		s.marked(LevelOK, what)
+		s.mark(LevelOK, what)
 		return
 	}
 	msg := err.Error()
 	if what != "" {
 		msg = what + ": " + msg
 	}
-	s.marked(LevelFail, msg)
+	s.mark(LevelFail, msg)
+}
+
+// Summary prints the closing two lines of a list of checks or a report, in one write: a line of
+// dashes headed "summary", filled to SectionWidth, and one line with every tally of t,
+//
+//	--- summary ------------------------------------------------
+//	[ ok ] validate: 3 ok, 1 warn, 1 skip, 0 fail
+//
+// The closing line is tagged [fail] when a row failed and [ ok ] otherwise, and carries no
+// "<what>: " when what is empty. what is data, never a format. The closing line is not counted.
+// A nil t reads as four zeros. It returns nil when no row failed, otherwise a *FailedError;
+// a Sink that discards prints nothing and still returns the failure.
+func (s *Sink) Summary(what string, t *Tally) error {
+	var ok, warn, skip, fail int64
+	if t != nil {
+		ok, warn, skip, fail = t.ok.Load(), t.warn.Load(), t.skip.Load(), t.fail.Load()
+	}
+	l := LevelOK
+	if fail != 0 {
+		l = LevelFail
+	}
+	text := fmt.Sprintf("%d ok, %d warn, %d skip, %d fail", ok, warn, skip, fail)
+	if what != "" {
+		text = what + ": " + text
+	}
+	head := "--- summary "
+	head += strings.Repeat("-", SectionWidth-utf8.RuneCountInString(head))
+	s.put(append([]string{head}, layout(lead(l), moreMark, markWidth, text)...))
+	if fail == 0 {
+		return nil
+	}
+	return &FailedError{What: what, Failed: int(fail)}
+}
+
+// FailedError is what Summary returns when a row failed. Its text is for a log: the rows are
+// already on the screen.
+type FailedError struct {
+	What   string
+	Failed int
+}
+
+// Error reads "<What>: 1 row failed; see the rows marked [fail] above", "N rows failed" for
+// more than one, and without "<What>: " when What is empty.
+func (e *FailedError) Error() string {
+	msg := fmt.Sprintf("%d rows failed; see the rows marked [fail] above", e.Failed)
+	if e.Failed == 1 {
+		msg = "1 row failed; see the rows marked [fail] above"
+	}
+	if e.What != "" {
+		msg = e.What + ": " + msg
+	}
+	return msg
+}
+
+// Printed reports whether err is already on the screen as a summary's closing line: a
+// *FailedError anywhere in its chain. A tool's main prints its own line for any other error.
+func Printed(err error) bool {
+	var f *FailedError
+	return errors.As(err, &f)
 }
 
 // Section prints a report header padded to SectionWidth:
@@ -283,6 +415,7 @@ func (s *Sink) KVRowAt(l Level, width int, key, value string) {
 	if l == LevelNone {
 		more = ""
 	}
+	s.count(l)
 	s.put(kvRow(lead(l), more, width, key, value))
 }
 
@@ -330,6 +463,7 @@ func (s *Sink) TaggedTable(header []string, rows []Row) {
 		s.put([]string{trim(tagNone + head)})
 	}
 	for i, b := range body {
+		s.count(rows[i].Level)
 		s.put([]string{trim(lead(rows[i].Level) + b)})
 	}
 }

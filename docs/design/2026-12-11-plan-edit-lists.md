@@ -79,10 +79,10 @@ change it later".
   `[fail]` row means exit 1; several instances and none named is 2; a follow ended by Ctrl-C
   is 0.
 
-**Open.**
-
-- **M. How much of this moves into M.** The owner asked whether the exit codes will be in M.
-  See "Exit codes in M". It also settles who counts the rows of a list (D3, W1 or W2).
+- **M: M1 (the owner's word: "M1").** `output` counts the rows of a list and prints the
+  summary (W1), and a shared check holds the rows of the contract that need no engine.
+  Worked out as [plan AE](2026-12-12-plan-exit-contract.md), approved 2026-12-12 with R1 (a
+  report ends with the summary too) and S1 (eight rows in the shared check).
 
 Settled here without a question, each following a ruling already on record:
 
@@ -293,15 +293,16 @@ The `auth whoami` line of gdu 11 is not in the rule: T7 ruled that `WhoAmI` wait
 >     line of a message starts with `>` in that column. What a command prints, and what the
 >     programs it runs print, appears as it happens; nothing is held to the end. A command
 >     that changes something ends with one closing line, `[ ok ] <command> <platform>` or
->     `[fail] <command> <platform>: <cause>`. A list of checks ends with a line
->     of dashes headed `summary` and one closing line that carries every tally in the order
->     of the tags, `[ ok ] <command>: 3 ok, 1 warn, 1 skip, 0 fail`, tagged `[fail]` when a
->     row failed. A value that was only read carries no tag in a report and `[info]` in a
->     list of checks, and is not counted. Control characters and invisible characters are
->     shown escaped.
+>     `[fail] <command> <platform>: <cause>`. A list of checks and a report (`status`) end
+>     with a line of dashes headed `summary` and one closing line that carries every tally
+>     in the order of the tags, `[ ok ] <command>: 3 ok, 1 warn, 1 skip, 0 fail`, tagged
+>     `[fail]` when a row failed. The rows are counted by `output`, not by the tool. A value
+>     that was only read carries no tag in a report and `[info]` in a list of checks, and is
+>     not counted. Control characters and invisible characters are shown escaped.
 
-The summary is ruling D3 (S7 with dashes). Whether a report with a failed row ends the same
-way is settled with "Exit codes in M".
+The summary is ruling D3 (S7 with dashes). A report ends the same way by ruling R1 of
+[plan AE](2026-12-12-plan-exit-contract.md) (2026-12-12), which also puts the counting into
+`output`.
 
 **A rule for the shared keys** (gdu 19, E25; both) is not worded here. It waits for the
 owner's rulings on P2, P3, P5 and P6 (road piece 9), as does the list of keys under
@@ -423,6 +424,11 @@ Every exit path of both tools is in the appendix [exit codes](2026-12-11-exit-co
 
 A crash is a bug and exits 2 from the Go runtime; it is not part of the contract.
 
+Under the table, rule 12 gains one sentence ([plan AE](2026-12-12-plan-exit-contract.md)):
+"Both tools' tests run the module's `exitcodetest` on the rows a tool reaches with nothing
+real behind it: no command, an unknown command, flag or value, a wrong number of arguments,
+`help` for an unknown command, help, and a missing env file."
+
 Ruled 2026-12-12 ("as long as both are consistent"), read as the recommended option of each:
 
 - **E1.** No command given is 2 in both, at the top and under a bare group of B.
@@ -450,7 +456,8 @@ The owner asked: "but will this be in M?" Today:
 - **Not in M.** Which situation is which. Each tool decides that in its own code, by marking
   an error or not, and that is where the two drifted (the twelve rows of the appendix).
 
-Proposed as a small plan of its own (AE), not built here:
+Ruled M1 on 2026-12-12 and drafted as [plan AE](2026-12-12-plan-exit-contract.md). As
+proposed to the owner:
 
 1. **The summary in `output`** (W1). A tally of the rows a list printed, and one call that
    prints the dashed line and the closing line and returns the failure. The exit code 1 of

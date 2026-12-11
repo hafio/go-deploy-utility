@@ -16,6 +16,8 @@ import (
 // one buffer, writes a command's own lines straight to the same buffer between the calls, and
 // compares the bytes with the screen. Every screen is plain ASCII.
 func TestTheFiveScreensRenderAsPlanned(t *testing.T) {
+	// The first line of a summary: "--- summary " filled with dashes to 60 columns.
+	dashes := "--- summary " + strings.Repeat("-", 48)
 	for _, tc := range []struct {
 		name   string
 		render func(s *output.Sink, buf *bytes.Buffer)
@@ -59,32 +61,38 @@ func TestTheFiveScreensRenderAsPlanned(t *testing.T) {
 			"[fail] deploy kubernetes: the rollout did not finish in 300s; run status to see the pods",
 		)},
 		{"3 a list of checks", func(s *output.Sink, buf *bytes.Buffer) {
-			s.OK("user session: XDG_RUNTIME_DIR=%s (derived)", "/run/user/1000")
-			s.OK("subuid range: %d ids", 65536)
-			s.Fail("nr_open: %d (need %d)", 65536, 1048576)
-			s.Skip("operator: not checked; this identity may not list deployments cluster-wide")
-			s.Info("image: %s (from the env file)", "solace/connector:3.1")
-			s.Fail("validate: %d check failed", 1)
+			var tally output.Tally
+			c := s.Counting(&tally)
+			c.OK("user session: XDG_RUNTIME_DIR=%s (derived)", "/run/user/1000")
+			c.OK("subuid range: %d ids", 65536)
+			c.Fail("nr_open: %d (need %d)", 65536, 1048576)
+			c.Skip("operator: not checked; this identity may not list deployments cluster-wide")
+			c.Info("image: %s (from the env file)", "solace/connector:3.1")
+			_ = c.Summary("validate", &tally)
 		}, text(
 			"[ ok ] user session: XDG_RUNTIME_DIR=/run/user/1000 (derived)",
 			"[ ok ] subuid range: 65536 ids",
 			"[fail] nr_open: 65536 (need 1048576)",
 			"[skip] operator: not checked; this identity may not list deployments cluster-wide",
 			"[info] image: solace/connector:3.1 (from the env file)",
-			"[fail] validate: 1 check failed",
+			dashes,
+			"[fail] validate: 2 ok, 0 warn, 1 skip, 1 fail",
 		)},
 		{"4 a report", func(s *output.Sink, buf *bytes.Buffer) {
-			s.Section("connector")
-			s.KVRowAt(output.LevelNone, 10, "platform", "kubernetes")
-			s.KVRowAt(output.LevelNone, 10, "namespace", "solace")
-			s.KVRowAt(output.LevelOK, 10, "deployment", "2/2 ready")
-			s.KVRowAt(output.LevelWarn, 10, "service",
+			var tally output.Tally
+			c := s.Counting(&tally)
+			c.Section("connector")
+			c.KVRowAt(output.LevelNone, 10, "platform", "kubernetes")
+			c.KVRowAt(output.LevelNone, 10, "namespace", "solace")
+			c.KVRowAt(output.LevelOK, 10, "deployment", "2/2 ready")
+			c.KVRowAt(output.LevelWarn, 10, "service",
 				"LoadBalancer has no address yet\nrun status again in a minute")
-			s.Line("")
-			s.TaggedTable([]string{"NAME", "STATE", "READY", "RESTARTS", "AGE"}, []output.Row{
+			c.Line("")
+			c.TaggedTable([]string{"NAME", "STATE", "READY", "RESTARTS", "AGE"}, []output.Row{
 				{Level: output.LevelOK, Cells: []string{"connector-7d9f8c6b5-k8m1r", "running", "yes", "0", "3d7h"}},
 				{Level: output.LevelFail, Cells: []string{"connector-7d9f8c6b5-x2n4q", "waiting", "no", "7", ""}},
 			})
+			_ = c.Summary("status", &tally)
 		}, text(
 			"=== connector ==============================================",
 			"       platform   : kubernetes",
@@ -96,6 +104,8 @@ func TestTheFiveScreensRenderAsPlanned(t *testing.T) {
 			"       NAME                       STATE    READY  RESTARTS  AGE",
 			"[ ok ] connector-7d9f8c6b5-k8m1r  running  yes    0         3d7h",
 			"[fail] connector-7d9f8c6b5-x2n4q  waiting  no     7         -",
+			dashes,
+			"[fail] status: 2 ok, 1 warn, 0 skip, 1 fail",
 		)},
 		{"5 messages with further lines", func(s *output.Sink, buf *bytes.Buffer) {
 			s.Step("env file: %s", "./env.yaml")

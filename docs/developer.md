@@ -109,6 +109,36 @@ By rules 2 and 3 only the package starts a line of a marked or key and value row
 cannot forge a tag. A value or a body cell that is empty or white space only prints `-`. The
 tools move their printing to it in their adoption round.
 
+A list of checks (`validate`) and a report (`status`) end with `Summary`, two lines in one
+write: a line of dashes headed `summary`, 60 columns wide, then the tallies, tagged `[ ok ]`:
+
+```
+--- summary ------------------------------------------------
+[ ok ] validate: 3 ok, 1 warn, 1 skip, 0 fail
+```
+
+A tool declares `var t output.Tally`, prints the rows through `sink.Counting(&t)` and calls
+`sink.Summary("validate", &t)` last. What is counted, under its own tag:
+
+| Printed through | Counted |
+| --- | --- |
+| `OK`, `Warn`, `Skip`, `Fail` | yes |
+| `KVRowAt` with `LevelOK`, `LevelWarn`, `LevelSkip` or `LevelFail` | yes |
+| a `TaggedTable` row with one of those four levels | yes, one per row |
+| `Info`, and `KVRowAt` or `TaggedTable` rows at `LevelInfo` or `LevelNone` | no |
+| `Line`, `Step`, `Section`, `KVBlock`, `KVRow`, `Table` | no |
+| `Result`, and the closing line of `Summary` | no |
+
+A message with further lines is one row, and a level the package does not know prints as
+`[info]` and is not counted. Several sinks may count into one tally (a progress sink and a
+report sink), the counters are atomic, and a sink that discards still counts, so a silent run
+still fails on a failed row. `Counting(nil)` returns the sink as it is and `Summary(what, nil)`
+prints four zeros. When a row failed the closing line is tagged `[fail]` and `Summary` returns
+a `*output.FailedError`. It is a plain error, so `exitcode.Code` gives it exit 1; `output`
+does not import `exitcode`. The closing line already says what failed, so a tool's `main`
+does not print that error again: `output.Printed(err)` is true for a `*FailedError` anywhere
+in the chain. `what` is data, never a format; with an empty `what` the line has no subject.
+
 ## Package layout and build order
 
 Packages are built in this order. Each step is planned and approved on its own.
@@ -148,9 +178,11 @@ Packages are built in this order. Each step is planned and approved on its own.
 | Z | `tilde` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-tilde.md). `tilde.Expand(field, p, home)`, the module's one expansion of a leading `~`, for a path key (a file or a directory) only, lifted from solace-util's `expandTilde`. "" and a path with no leading `~` come back unchanged and `home` is not called; `~` alone or before `/` or `\` becomes the home plus the rest, joined as text, with every backslash turned into `/`; `~user` is refused, as is a home that cannot be resolved (the cause kept with `%w`), is empty or holds whitespace. Whitespace after the `~` is left to the tool's path check. The tool passes the home function (`os.UserHomeDir`); the package reads no environment. Every message starts with the field and ends with the remedy, and none shows the value. Imports `charset` and the standard library; nothing imports it. At adoption both tools call it for their path keys, in the order expand, `charset.CheckHostPath`, rebase; no tool changes until then |
 | AB | `confirm`, `abbrev`, `notice`, `watch`, `runner/runnertest`, `kube/kubetest`, `watch/watchtest`, `goldentest` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-additions.md). `confirm.Prompter.Choose(heading, choices)` writes the heading, one line `  N) <choice>` per choice counted from 1 and the prompt `Choose [1-N]: ` in one write, reads one line through the run's one buffered reader (so it can follow an `Ask`) and returns the zero-based index; off a terminal it returns a `*NotTerminalError` and writes and reads nothing, and it does not look at `--no-prompt`; end of input is unanswered with a nil error; a reply that is not a whole number from 1 to N is a `*ChoiceError{Reply, Count}` (`"<reply>" is not a choice: enter a number from 1 to <N>`); no choices is an error before anything is written. `abbrev.Set.Resolve(word)` gives the canonical spelling as `Expand` does, or the error `invalid <kind> "<word>": expected <list>` with `List()` as the list, and `Kind()` gains a reader. `notice.VersionBlock(name, version)` returns the lines a `version` command prints: `<name> <version> <go version> <os>/<arch>` (read from `runtime`), then the lines of `Short()`. `notice.Must(name, kind, covers)` is `New` with a panic that carries `New`'s error. The writer `watch.LoopFrames` hands a refresh takes writes from several goroutines (a mutex guards the frame); each pass gets its own writer, and a write that arrives after the refresh returned is dropped, so it cannot land in the next frame. `runnertest`: `type Script func(n int, c Call) Reply` names the type of `Fake.Script` and of the results of `Seq` and `FailOn`; `Fake.ContextScript` answers `Run` in place of `Script` and is handed the call's context (`Attach` always goes to `Script`); `Fake.NoAttach` records every `Attach` and fails it with an error naming the command; `Call.HasToken` and `Call.HasTokens` match whole tokens (`HasTokens` in the given order, not necessarily adjacent), while `Call.Has` still matches inside a token; `FailOn` now matches a whole token, so `FailOn("rm", err)` no longer fails a call with `--format`; `Rule{Tokens, Reply}` and `Match(rest, rules...)` answer a call with the first rule whose tokens it holds, else from `rest` (the zero `Reply` when `rest` is nil); `Recorder` (zero value ready, safe for several goroutines) has `Stdout()` and `Stderr()` writers and `Out()`, `Err()` and `All()` (both, in the order of the writes). `kubetest.CanI(rest, refuse ...Probe)` with `Probe{Verb, Resource}` is a script that answers every `auth can-i` call `yes` with exit 0 and a call matching a `refuse` entry `no` with exit 1, as kubectl does; an empty field matches any, a resource is compared up to a `/`, and every other call goes to `rest`. `watchtest.StopAfter(n, cancel)` returns a `Sleep` for `watch.Options` that records each pause and stops the loop at the nth, and a function that returns the pauses; it calls `cancel` when one is given and returns the context's error, and with a nil `cancel` returns `context.Canceled`, and a cancel of another context still ends the loop; both end `Loop` and `LoopFrames` with nil. `goldentest.File(path, got, update)` compares `got` with the committed file: with `update` false a missing file or a difference is an error naming the path (a difference carries the `Diff` report), with `update` true a file that already matches is left alone and otherwise `got` is written through `atomicfile.Install` with mode 0644; a CRLF in the committed file is read as LF, and `got` is compared and written as it is. `goldentest.CheckASCII(text)` passes text whose every byte is 0x20 to 0x7e or a newline and otherwise names the byte, its line and offset and the line shown with `%+q`. `goldentest` now imports `atomicfile`, still no `testing`. The module's four golden tests (`containerart/compose`, `containerart/quadlet`, and two in `containerart/kubernetes`) call `goldentest.File` with `update` false, and `paritydoc`'s body test calls `goldentest.CheckASCII`. No tool changes until adoption |
 | AC | `output` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-output.md). Lifted from solace-util's `internal/output` and tidied; imports `charset` and the standard library, nothing imports it. `Sink` is built with `New(w)` over a writer or `NewFunc(f)` over a line function (called once per printed line with the format `%s` and the finished line); a nil writer, a nil function and a nil `*Sink` discard. A tool builds one sink over stderr for progress and one over stdout for reports. Methods: `Line` prints the text with no mark; `Step` prints `    :: <text>`; `OK`, `Warn`, `Fail`, `Info` and `Skip` print `[ ok ] `, `[warn] `, `[fail] `, `[info] ` and `[skip] ` before the text; `Result(what, err)` prints `[ ok ] <what>`, or `[fail] <what>: <err>` (`[fail] <err>` with an empty `what`), `what` and the error being data and never a format; `Section(title)` prints `=== <title> ===` padded with `=` to `SectionWidth` (60), a longer title whole; `KVBlock(rows)` prints `<key> : <value>` per row at the left edge with keys padded to the longest; `KVRow(width, key, value)` is one such row (a value that is empty or white space only prints `-`); `KVRowAt(level, width, key, value)` is the same row behind its tag; `Table(header, rows)` and `TaggedTable(header, rows)` print a header line and the rows, two spaces between columns, the last cell unpadded, `-` for a body cell that is empty or white space only and a short row filled, and no header line for an empty header (`TaggedTable` leads each row with its tag and indents the header by the width of one). `KV{Key, Value}` and `Row{Level, Cells}` are the row types. `Level` is `LevelInfo`, `LevelOK`, `LevelWarn`, `LevelSkip`, `LevelFail` in that order (skip ranks above warn and below fail, so the worst-of idiom `if row.Level > worst` keeps working; the zero value is info and an unknown value prints as info) and `LevelNone` (-1), a row with no tag indented by the width of one, for `KVRowAt` and `TaggedTable`. Every line obeys eight rules, set out in "Printing through `output`" above: one message one write; further lines of a marked row behind `     > `; further lines of an untagged value in the value column; `Line` keeps leading spaces; a line break in a key, a cell or a title shown as `\n`; control characters, invisible format characters and invalid bytes shown escaped; no line ends in a space; widths count characters. Not lifted: solace-util's `!!! WARNING` banner (its one caller prints a `[warn]` line with further lines) and the exported `TagWidth` variable (the module holds no variable). No tool changes until adoption |
+| AE | `output`, `exitcode/exitcodetest` | new; plan 2026-12-12 (docs/design/2026-12-12-plan-exit-contract.md). `output`: `Tally` counts the tagged rows a list or a report printed (four atomic counters; `Failed()` says whether a `[fail]` row was counted); `Sink.Counting(t)` returns a sink that prints as the first does and counts each tagged row into `t` (`OK`, `Warn`, `Skip`, `Fail`, `KVRowAt` and `TaggedTable` rows at a tagged level; `Info`, untagged rows, steps, lines, sections and `Result` are not counted); `Sink.Summary(what, t)` prints, in one write, `--- summary ` filled with `-` to `SectionWidth`, then `[ ok ] <what>: N ok, N warn, N skip, N fail`, tagged `[fail]` when a row failed, and returns a `*FailedError{What, Failed}` (a plain error, so exit 1 by `exitcode.Code`) or nil; `Printed(err)` is true for a `*FailedError` anywhere in the chain, so a tool's `main` does not print it twice. A sink that discards still counts; `Counting(nil)` and `Summary(what, nil)` are safe. A list of checks and a report end with the summary (owner ruling R1). `exitcode/exitcodetest`: `Situation` and its eight constants, `Row`, `Table()` in the order of the contract, `Cases`, `Check(run, cases)` and `Assert(t, run, cases)`: each tool hands in a `run(args) int` over its own fakes and at least one argument list per situation, a missing or unknown situation and every wrong code are returned in one error, and the empty argument list always runs for `NoCommand`. Imports `exitcode` and the standard library; nothing imports either change. No tool changes until adoption (road piece 11) |
 
 The `output` package is built (AC; owner 2026-12-11, docs/design/2026-12-11-plan-output.md): it is
 lifted from solace-util, tidied, and both tools print through it from their adoption round.
+Its summary (AE) counts the tagged rows of a list or a report; the tools end both with it.
 The lines of a `version` command come from `notice.VersionBlock` (AB), which
 each tool takes at adoption.
 
@@ -377,7 +409,14 @@ Notes on the available packages:
   something ran and failed, or the live system said no. A session's own status
   passes through only when the caller marks it with `ChildExit`. `Exited(name,
   code)` turns the code `runner.Attach` returns into an error that carries it and
-  reads `name: exit status N`, as os/exec words it.
+  reads `name: exit status N`, as os/exec words it. The rows of the contract a tool reaches
+  with nothing real behind it are held by `exitcode/exitcodetest`: no command, an unknown
+  command, an unknown flag, an unknown value for a flag, a wrong number of arguments, help for
+  an unknown command, help asked for, and a missing env file (`NoCommand`, `UnknownCommand`,
+  `UnknownFlag`, `UnknownValue`, `WrongArgCount`, `HelpUnknownCommand`, `Help`,
+  `EnvFileMissing`). Each tool's tests call `exitcodetest.Assert(t, run, cases)` with a `run`
+  over the tool's own fakes and at least one argument list per situation; the empty argument
+  list is always run for `NoCommand`.
 - `notice.New` takes the name, the kind word and the covers clause without its
   final period. One greedy wrap at 80 columns reproduces every committed notice.
 - `noticetest` checks `README.md` plus `docs/*.md` by default. The glob does not
@@ -827,6 +866,7 @@ disagree.
 | `charset` | none | none |
 | `envref` | none | none |
 | `exitcode` | none | none |
+| `exitcode/exitcodetest` | `exitcode` | none |
 | `goldentest` | `atomicfile` | none |
 | `notice` | none | none |
 | `notice/noticetest` | `notice` | none |
@@ -867,9 +907,9 @@ These are rules the graph keeps today. The test checks neither them nor the row 
   clients). The links run the other way only: the clients import `containerart/workload`,
   and `kube` also imports `containerart/kubernetes`.
 - A test-support package (`artifacttest`, `noticetest`, `runnertest`, `cataloguetest`,
-  `goldentest`, `kubetest`, `watchtest`) is imported by tests only, or by another
-  test-support package (`kubetest` imports `runnertest`), and `tilde` and `output` by nothing in the
-  module.
+  `goldentest`, `kubetest`, `watchtest`, `exitcodetest`) is imported by tests only, or by
+  another test-support package (`kubetest` imports `runnertest`), and `tilde` and `output` by
+  nothing in the module.
 - An `internal/...` package is out of a tool's reach.
 
 ## Adoption order

@@ -4,6 +4,11 @@ Road piece 8 of "Road to the breaking tag" ([plan T](2026-12-06-plan-t-clients.m
 the owner's rulings of 2026-12-11 in [plan AA](2026-12-11-plan-sweep.md) and the rulings on
 the look below. Drafted 2026-12-11. Approved by the owner 2026-12-11 ("build now.").
 
+Status 2026-12-12: one line of "Not in this plan" is reversed. The owner ruled that `output`
+counts the rows of a list and prints the summary
+([plan AE](2026-12-12-plan-exit-contract.md)); screens 3 and 4 below gain the two summary
+lines there.
+
 The package is lifted from solace-util's `internal/output`, tidied, and used by both tools.
 No tool changes here. Each tool moves its printing in its one adoption round (road piece 11).
 

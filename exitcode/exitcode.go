@@ -11,7 +11,9 @@
 // preflight, a host check, a deploy. The caller decides which errors are usage
 // errors by marking them with Usagef or AsUsage; an unmarked error is a failure. The package never prints and never
 // exits: a tool's main calls os.Exit(exitcode.Code(err)) itself, and a tool whose
-// handlers return an int uses the constants directly.
+// handlers return an int uses the constants directly. The rows of the contract a
+// tool reaches with nothing real behind it are held by the test package
+// exitcode/exitcodetest, which each tool's tests run.
 package exitcode
 
 import (
