@@ -1,0 +1,126 @@
+package kubetest_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"testing"
+
+	"github.com/hafio/go-deploy-utility/kube"
+	"github.com/hafio/go-deploy-utility/kube/kubetest"
+	"github.com/hafio/go-deploy-utility/kube/rbac"
+	"github.com/hafio/go-deploy-utility/runner"
+	"github.com/hafio/go-deploy-utility/runner/runnertest"
+)
+
+var (
+	yes = runnertest.Reply{Stdout: "yes\n"}
+	no  = runnertest.Reply{Stdout: "no\n", Code: 1}
+)
+
+// probe is the call kubectl gets for `auth can-i <verb> <resource>`.
+func probe(verb, resource string) runnertest.Call {
+	return runnertest.Call{Argv: []string{"kubectl", "auth", "can-i", verb, resource}}
+}
+
+// TestCanI: a probe is answered yes unless an entry refuses it; an entry matches on its
+// verb, its resource, both, or neither when a field is empty, and a resource is compared up
+// to a slash.
+func TestCanI(t *testing.T) {
+	refuse := []kubetest.Probe{
+		{Verb: "delete"},
+		{Resource: "secrets"},
+		{Verb: "create", Resource: "namespaces"},
+	}
+	s := kubetest.CanI(nil, refuse...)
+	for _, c := range []struct {
+		name     string
+		verb     string
+		resource string
+		want     runnertest.Reply
+	}{
+		{"allowed", "get", "pods", yes},
+		{"refused verb", "delete", "pods", no},
+		{"refused resource", "get", "secrets", no},
+		{"refused resource with a name", "get", "secrets/db", no},
+		{"refused verb and resource", "create", "namespaces", no},
+		{"a namespaces/<name> probe is compared as namespaces", "create", "namespaces/prod", no},
+		{"the verb alone does not match a pair", "get", "namespaces/prod", yes},
+		{"the resource alone does not match a pair", "create", "pods", yes},
+	} {
+		if got := s(0, probe(c.verb, c.resource)); got != c.want {
+			t.Errorf("%s: %s %s answered %+v, want %+v", c.name, c.verb, c.resource, got, c.want)
+		}
+	}
+}
+
+// TestCanINoRefusalsAndFlags: with nothing to refuse every probe is yes, and the probe is
+// found after the program and ahead of flags.
+func TestCanINoRefusalsAndFlags(t *testing.T) {
+	c := runnertest.Call{Argv: []string{"oc", "--context=x", "auth", "can-i", "get", "pods/log", "-n", "prod"}}
+	if got := kubetest.CanI(nil)(0, c); got != yes {
+		t.Errorf("answered %+v, want yes", got)
+	}
+}
+
+// TestCanIPassesOtherCallsToRest: a call that is no probe goes to rest (or gets the zero
+// Reply with a nil rest), including `auth can-i` with too few tokens after it.
+func TestCanIPassesOtherCallsToRest(t *testing.T) {
+	rest := func(n int, c runnertest.Call) runnertest.Reply { return runnertest.Reply{Stdout: c.String(), Code: n} }
+	s := kubetest.CanI(rest, kubetest.Probe{})
+	for _, argv := range [][]string{
+		{"kubectl", "get", "pods"},
+		{"kubectl", "auth", "can-i"},
+		{"kubectl", "auth", "can-i", "get"},
+		{"kubectl", "auth", "whoami", "get", "pods"},
+		{"auth"},
+		nil,
+	} {
+		c := runnertest.Call{Argv: argv}
+		if got := s(4, c); got != (runnertest.Reply{Stdout: c.String(), Code: 4}) {
+			t.Errorf("%q answered %+v, want rest's answer", argv, got)
+		}
+	}
+	if got := kubetest.CanI(nil)(0, runnertest.Call{Argv: []string{"kubectl", "get"}}); got != (runnertest.Reply{}) {
+		t.Errorf("nil rest answered %+v, want the zero Reply", got)
+	}
+}
+
+// TestCanICopiesRefuse: editing the slice after the call does not change the script.
+func TestCanICopiesRefuse(t *testing.T) {
+	refuse := []kubetest.Probe{{Verb: "delete"}}
+	s := kubetest.CanI(nil, refuse...)
+	refuse[0].Verb = "get"
+	if got := s(0, probe("delete", "pods")); got != no {
+		t.Errorf("answered %+v, want the refusal as first given", got)
+	}
+}
+
+// client builds a kube.Client over a Fake that runs the script.
+func client(t *testing.T, s runnertest.Script) *kube.Client {
+	t.Helper()
+	f := &runnertest.Fake{Script: s}
+	c, err := kube.New(f.Setup(io.Discard, io.Discard), kube.Config{})
+	if err != nil {
+		t.Fatalf("kube.New: %v", err)
+	}
+	return c
+}
+
+// TestCanIThroughRbacRun: the answers are the ones rbac.Run reads, an allowed probe as nil
+// and a refused one as a refusal that answers runner.ErrRefused.
+func TestCanIThroughRbacRun(t *testing.T) {
+	c := client(t, kubetest.CanI(nil, kubetest.Probe{Verb: "delete", Resource: "namespaces"}))
+	ctx := context.Background()
+	if _, err := rbac.Run(ctx, c, rbac.Probe{Verb: "get", Resource: "pods", Namespace: "prod"}); err != nil {
+		t.Errorf("allowed probe = %v, want nil", err)
+	}
+	_, err := rbac.Run(ctx, c, rbac.Probe{Verb: "delete", Resource: "namespaces", Name: "prod"})
+	if !errors.Is(err, runner.ErrRefused) {
+		t.Errorf("refused probe = %v, want an error for which errors.Is(err, runner.ErrRefused) holds", err)
+	}
+	var re *rbac.RefusedError
+	if !errors.As(err, &re) || re.Answer != "no" {
+		t.Errorf("refused probe = %v, want a *rbac.RefusedError with the answer no", err)
+	}
+}

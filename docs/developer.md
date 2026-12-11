@@ -40,8 +40,8 @@ time, both tools in the same step.
   keeps its own "overwrite?" question: `Check`, ask, write.
 - Shared code has no globals, registers no flags and never calls `os.Exit`.
   Seams are function fields or parameters. A golden test's update switch is a
-  parameter, never a package flag. The one exception is the parity body in
-  `paritydoc`: `go:embed` needs a package-level variable, which stays
+  parameter, never a package flag (`goldentest.File` takes it). The one exception is the
+  parity body in `paritydoc`: `go:embed` needs a package-level variable, which stays
   unexported and is never assigned. The other is `internal/libver`: the lib
   annotation names the module version, and only a linker flag
   (`-X .../internal/libver.value=VERSION`) can stamp it into a build, so it is one
@@ -101,9 +101,12 @@ Packages are built in this order. Each step is planned and approved on its own.
 | X | `goldentest`, `cataloguetest`, `watch` | new; plan 2026-12-10 (docs/design/2026-12-10-plan-diff-catalogue-watch.md). `goldentest.Diff(got, want)` returns "" for equal texts and otherwise a report of the first line where they part: the header "first difference at line N:", up to three numbered lines of context, then the got and want lines, each shown with `%+q` (`%q` as first built; changed 2026-12-11) and none clipped; one text with no line N, or only the final newline differing, has its own one-line shape. It reads no file, owns no update flag and imports only the standard library, no `testing`. `cataloguetest.Check(root, Options{Doc, Skip})` and `Assert(t, root, Options)` check a catalogue (`docs/test.md` by default) against the tree: every test function has a row (one test name alone in the first cell), a name is listed in as many tables as functions carry it, the sentence "<F> test files, <N> test functions" is right, and the Package / Files / Tests table has the right row per directory (the word root for the module root) and a Total row; every finding is returned in one error with its line. Imports the standard library only, with `testing`, `go/parser`, `go/ast` and `go/token`. `watch`: a refresh error for which `exitcode.IsUsage` is true ends `Loop` and `LoopFrames` and is returned unchanged, `LoopFrames` draws nothing for it, and every other error is still warned and retried; Ctrl-C still ends both with nil. `watch` now imports `exitcode`. The root test `TestTheCatalogueMatchesTheTests` runs `cataloguetest.Assert` on `docs/test.md`. At adoption they replace A's three `lineDiff` copies and `TestTestCatalogSnapshotInSync`, and B's two `firstDiff` copies; no tool changes until then |
 | Y | root (test only) | new; plan 2026-12-10 (docs/design/2026-12-10-plan-package-table.md). The section "Packages and imports" and the root test `TestThePackageTableMatchesTheImports` in imports_test.go, which reads every Go file's imports and fails when the table and the code disagree. No package added or changed. Owner ruling of 2026-12-10: the table and a gate |
 | Z | `tilde` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-tilde.md). `tilde.Expand(field, p, home)`, the module's one expansion of a leading `~`, for a path key (a file or a directory) only, lifted from solace-util's `expandTilde`. "" and a path with no leading `~` come back unchanged and `home` is not called; `~` alone or before `/` or `\` becomes the home plus the rest, joined as text, with every backslash turned into `/`; `~user` is refused, as is a home that cannot be resolved (the cause kept with `%w`), is empty or holds whitespace. Whitespace after the `~` is left to the tool's path check. The tool passes the home function (`os.UserHomeDir`); the package reads no environment. Every message starts with the field and ends with the remedy, and none shows the value. Imports `charset` and the standard library; nothing imports it. At adoption both tools call it for their path keys, in the order expand, `charset.CheckHostPath`, rebase; no tool changes until then |
+| AB | `confirm`, `abbrev`, `notice`, `watch`, `runner/runnertest`, `kube/kubetest`, `watch/watchtest`, `goldentest` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-additions.md). `confirm.Prompter.Choose(heading, choices)` writes the heading, one line `  N) <choice>` per choice counted from 1 and the prompt `Choose [1-N]: ` in one write, reads one line through the run's one buffered reader (so it can follow an `Ask`) and returns the zero-based index; off a terminal it returns a `*NotTerminalError` and writes and reads nothing, and it does not look at `--no-prompt`; end of input is unanswered with a nil error; a reply that is not a whole number from 1 to N is a `*ChoiceError{Reply, Count}` (`"<reply>" is not a choice: enter a number from 1 to <N>`); no choices is an error before anything is written. `abbrev.Set.Resolve(word)` gives the canonical spelling as `Expand` does, or the error `invalid <kind> "<word>": expected <list>` with `List()` as the list, and `Kind()` gains a reader. `notice.VersionBlock(name, version)` returns the lines a `version` command prints: `<name> <version> <go version> <os>/<arch>` (read from `runtime`), then the lines of `Short()`. `notice.Must(name, kind, covers)` is `New` with a panic that carries `New`'s error. The writer `watch.LoopFrames` hands a refresh takes writes from several goroutines (a mutex guards the frame); each pass gets its own writer, and a write that arrives after the refresh returned is dropped, so it cannot land in the next frame. `runnertest`: `type Script func(n int, c Call) Reply` names the type of `Fake.Script` and of the results of `Seq` and `FailOn`; `Fake.ContextScript` answers `Run` in place of `Script` and is handed the call's context (`Attach` always goes to `Script`); `Fake.NoAttach` records every `Attach` and fails it with an error naming the command; `Call.HasToken` and `Call.HasTokens` match whole tokens (`HasTokens` in the given order, not necessarily adjacent), while `Call.Has` still matches inside a token; `FailOn` now matches a whole token, so `FailOn("rm", err)` no longer fails a call with `--format`; `Rule{Tokens, Reply}` and `Match(rest, rules...)` answer a call with the first rule whose tokens it holds, else from `rest` (the zero `Reply` when `rest` is nil); `Recorder` (zero value ready, safe for several goroutines) has `Stdout()` and `Stderr()` writers and `Out()`, `Err()` and `All()` (both, in the order of the writes). `kubetest.CanI(rest, refuse ...Probe)` with `Probe{Verb, Resource}` is a script that answers every `auth can-i` call `yes` with exit 0 and a call matching a `refuse` entry `no` with exit 1, as kubectl does; an empty field matches any, a resource is compared up to a `/`, and every other call goes to `rest`. `watchtest.StopAfter(n, cancel)` returns a `Sleep` for `watch.Options` that records each pause and stops the loop at the nth, and a function that returns the pauses; it calls `cancel` when one is given and returns the context's error, and with a nil `cancel` returns `context.Canceled`, and a cancel of another context still ends the loop; both end `Loop` and `LoopFrames` with nil. `goldentest.File(path, got, update)` compares `got` with the committed file: with `update` false a missing file or a difference is an error naming the path (a difference carries the `Diff` report), with `update` true a file that already matches is left alone and otherwise `got` is written through `atomicfile.Install` with mode 0644; a CRLF in the committed file is read as LF, and `got` is compared and written as it is. `goldentest.CheckASCII(text)` passes text whose every byte is 0x20 to 0x7e or a newline and otherwise names the byte, its line and offset and the line shown with `%+q`. `goldentest` now imports `atomicfile`, still no `testing`. The module's four golden tests (`containerart/compose`, `containerart/quadlet`, and two in `containerart/kubernetes`) call `goldentest.File` with `update` false, and `paritydoc`'s body test calls `goldentest.CheckASCII`. No tool changes until adoption |
 
-The `output` package waits until the output-model decision is made, because only
-B uses it until then. Each tool keeps its own version printing.
+The `output` package is decided (owner 2026-12-11, docs/design/2026-12-11-plan-sweep.md):
+it is lifted from solace-util, tidied, and used by both tools. It is not built yet and has
+its own plan. The lines of a `version` command come from `notice.VersionBlock` (AB), which
+each tool takes at adoption.
 
 `internal/build` holds the helpers `containercli`, `kube` and `podman` share: the
 argv copy, the non-nil stdin copy, sh single-quoting and the upload script. It is
@@ -427,7 +430,10 @@ Notes on the available packages:
   leading `~`, and Go-escapes a token with an unprintable rune.
 - `runnertest.Fake` records calls and answers each from its `Script`: `Seq`
   matches by position, while `FailOn` or any other function matches by argv
-  content. It refuses what `Exec` refuses, and records nothing for a refused
+  content. `FailOn` matches a whole token, and `Match` answers from rules of whole
+  tokens, in order. `ContextScript` answers `Run` with the call's context, `NoAttach`
+  fails every `Attach` as unexpected, and `Recorder` keeps what a call writes to its
+  two streams. It refuses what `Exec` refuses, and records nothing for a refused
   call.
 - Some runner policy stays in the tools:
   - A keeps its `report` ok/error line, and maps a cancelled `logs --follow` to
@@ -474,7 +480,10 @@ Notes on the available packages:
   and want lines shown with `%+q` (so a tab, a trailing space or a carriage return can be
   seen, and a character outside ASCII is shown as its escape), or one sentence when only the
   final newline differs. It imports no `testing`, reads no file and owns no update flag; the
-  tool's message names the stale file and says how to regenerate it.
+  tool's message names the stale file and says how to regenerate it. `goldentest.File(path,
+  got, update)` is the drift check built on it: a missing file or a difference is an error
+  naming the path (with the `Diff` report), `update` writes through `atomicfile.Install`, and a
+  CRLF in the committed file reads as LF. `goldentest.CheckASCII` is the plain-ASCII check.
 - `cataloguetest` checks a test catalogue (`docs/test.md` by default, `Options.Doc`) against
   the test functions of the tree. A catalogue keeps one test name alone in the first cell of a
   row (the name may be in one pair of backticks), lists a name in as many tables as functions
@@ -654,7 +663,9 @@ Notes on the available packages:
   so the last frame stays on screen while the next is collected. A refresh that
   returns once the context is done writes nothing, and a refresh error is written
   with its header before `Warn`, but a usage error draws nothing, so the last complete frame
-  stays above it. `Loop` stays for a refresh that is quick or
+  stays above it. The writer the refresh gets is safe for several goroutines, as a
+  command's two stream copiers are, and a write that arrives after the refresh returned is
+  dropped. `Loop` stays for a refresh that is quick or
   streams its own output.
 - `kube` builders take `base`, the guarded kubectl argv with any `--context` or
   `--kubeconfig`, and put a namespace after the subcommand's own arguments as
@@ -766,22 +777,23 @@ disagree.
 | `charset` | none | none |
 | `envref` | none | none |
 | `exitcode` | none | none |
-| `goldentest` | none | none |
+| `goldentest` | `atomicfile` | none |
 | `notice` | none | none |
 | `notice/noticetest` | `notice` | none |
-| `paritydoc` | none | `notice` |
+| `paritydoc` | none | `goldentest`, `notice` |
 | `internal/libver` | none | none |
 | `internal/posture` | none | `containerart/compose`, `containerart/quadlet` |
 | `internal/terminal` | none | none |
 | `confirm` | `internal/terminal` | none |
 | `watch` | `exitcode`, `internal/terminal` | none |
+| `watch/watchtest` | none | `watch` |
 | `execguard` | `charset` | none |
 | `tilde` | `charset` | none |
 | `containerart/writer` | none | `containerart/workload` |
 | `containerart/workload` | `envref`, `execguard` | none |
-| `containerart/compose` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest` |
-| `containerart/quadlet` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest` |
-| `containerart/kubernetes` | `containerart/workload`, `containerart/writer`, `internal/libver`, `internal/posture` | `containerart/artifacttest` |
+| `containerart/compose` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest`, `goldentest` |
+| `containerart/quadlet` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest`, `goldentest` |
+| `containerart/kubernetes` | `containerart/workload`, `containerart/writer`, `internal/libver`, `internal/posture` | `containerart/artifacttest`, `goldentest` |
 | `containerart/artifacttest` | `containerart/compose`, `containerart/quadlet`, `containerart/workload`, `internal/libver`, `internal/posture` | none |
 | `runner` | `charset`, `execguard`, `exitcode` | `runner/runnertest` |
 | `runner/runnertest` | `exitcode`, `runner` | none |
@@ -795,6 +807,7 @@ disagree.
 | `kube` | `charset`, `containerart/kubernetes`, `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
 | `kube/rbac` | `charset`, `kube`, `runner` | `runner/runnertest` |
 | `kube/nsgate` | `confirm`, `kube`, `kube/rbac`, `runner` | `runner/runnertest` |
+| `kube/kubetest` | `runner/runnertest` | `kube`, `kube/rbac`, `runner` |
 
 These are rules the graph keeps today. The test checks neither them nor the row order.
 
@@ -802,8 +815,10 @@ These are rules the graph keeps today. The test checks neither them nor the row 
 - An artifact package (`containerart/...`) imports no package that executes (`runner`, the
   clients). The links run the other way only: the clients import `containerart/workload`,
   and `kube` also imports `containerart/kubernetes`.
-- A test-support package (`artifacttest`, `noticetest`, `runnertest`, `cataloguetest`) is
-  imported by tests only, and `goldentest` and `tilde` by nothing in the module.
+- A test-support package (`artifacttest`, `noticetest`, `runnertest`, `cataloguetest`,
+  `goldentest`, `kubetest`, `watchtest`) is imported by tests only, or by another
+  test-support package (`kubetest` imports `runnertest`), and `tilde` by nothing in the
+  module.
 - An `internal/...` package is out of a tool's reach.
 
 ## Adoption order

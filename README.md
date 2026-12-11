@@ -27,23 +27,23 @@ may change the API.
 | Package | Purpose | Status |
 | --- | --- | --- |
 | `exitcode` | Exit codes 0, 1 and 2, usage and child-exit markers | available |
-| `notice`, `notice/noticetest` | Support notice text and the doc gate that checks it | available |
+| `notice`, `notice/noticetest` | Support notice text, the lines of a `version` command and the doc gate that checks the notice | available |
 | `paritydoc` | Canonical `docs/parity.md` body and the check both tools run against it | available |
-| `abbrev` | Short forms for commands, platforms and roles | available |
-| `confirm` | Confirmation prompts for destructive commands, and a prompt answered by typing a name | available |
+| `abbrev` | Short forms for commands, platforms and roles, and the error for a word that is none of them | available |
+| `confirm` | Confirmation prompts for destructive commands, a prompt answered by typing a name, and a numbered menu | available |
 | `charset` | The character rules (control, invisible and unsafe characters), the check for a plain value and the host-path check | available |
 | `tilde` | The leading-`~` expansion for a path key, with the home directory handed in | available |
 | `execguard`, `envref` | Command allowlist and token checks; environment-name references | available |
-| `runner`, `runner/runnertest` | The command runner seam and its test fake | available |
+| `runner`, `runner/runnertest` | The command runner seam and its test fake, with scripts that match on whole tokens and a recorder for the two streams | available |
 | `containerart/workload` | The shared container description: value types and the checks that decide whether a value may be written into a compose file, a quadlet unit or a Kubernetes Deployment | available |
 | `containerart/writer` | The text of the renderers' artifacts: quoted scalars, a small YAML tree and the lines of a quadlet unit | available |
 | `containerart/compose`, `containerart/quadlet`, `containerart/artifacttest` | Compose and quadlet escaping and quoting, hardening lines, secret wiring, posture checks | available |
 | `containerart/kubernetes`, `internal/libver` | Kubernetes documents (Secret, TLS and registry Secret, Namespace, ConfigMap, volume, claim, Service, custom and raw) and the workloads (Deployment, StatefulSet, ReplicaSet, DaemonSet, Job, CronJob, Pod) with hardening stated, ownership labels and the lib annotation | available |
 | `podman`, `systemd`, `rootless` | Podman and systemd commands, rootless rules, host checks | available |
-| `containercli`, `containercli/inspect`, `watch` | Docker and compose commands, inspect decoding, the watch loop (a failed refresh is retried, a usage error ends it) and a variant that collects before it clears | available |
-| `kube`, `kube/rbac`, `kube/nsgate` | kubectl (or oc) commands and the `Client` that runs them (pods as a `runner.Target`, Secret key reads, top, server version), pod names by naming convention, permission probes (`rbac.Run`), the namespace gate (a metadata-only listing and the question table) | available |
+| `containercli`, `containercli/inspect`, `watch`, `watch/watchtest` | Docker and compose commands, inspect decoding, the watch loop (a failed refresh is retried, a usage error ends it) and a variant that collects before it clears, and a test pause that stops the loop | available |
+| `kube`, `kube/rbac`, `kube/nsgate`, `kube/kubetest` | kubectl (or oc) commands and the `Client` that runs them (pods as a `runner.Target`, Secret key reads, top, server version), pod names by naming convention, permission probes (`rbac.Run`), the namespace gate (a metadata-only listing and the question table), and a test script that answers permission probes | available |
 | `atomicfile` | The module's one file-writing helper: writes through a temporary file and a rename; `Output` for a `generate` output (mode by umask), `Install` and `InstallFrom` for an installed file (exact mode), `Check` before a tool's "overwrite?" question | available |
-| `goldentest` | Where two texts first part: the first differing line with three lines of context, for a golden-file test's message | available |
+| `goldentest` | Where two texts first part: the first differing line with three lines of context, for a golden-file test's message; the drift check against a committed golden file, with the update switch passed in; the plain-ASCII check | available |
 | `cataloguetest` | The test-catalogue gate: checks `docs/test.md` against the test functions that exist | available |
 
 ## Using it

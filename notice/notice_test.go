@@ -1,6 +1,7 @@
 package notice
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -232,5 +233,40 @@ func TestZeroNoticeRendersNothing(t *testing.T) {
 	}
 	if got := n.Plain(); got != "" {
 		t.Errorf("zero Notice Plain() = %q, want empty", got)
+	}
+}
+
+// TestVersionBlockIsTheVersionLines: the first line is name, version, the Go version and
+// os/arch, the rest is Short(), and a caller that edits the result cannot change the next.
+func TestVersionBlockIsTheVersionLines(t *testing.T) {
+	got := VersionBlock("solace-util", "v1.2.3")
+	first := "solace-util v1.2.3 " + runtime.Version() + " " + runtime.GOOS + "/" + runtime.GOARCH
+	if len(got) < 2 || got[0] != first {
+		t.Fatalf("VersionBlock()[0] = %q, want %q", got, first)
+	}
+	if strings.Join(got[1:], "\n") != strings.Join(Short(), "\n") {
+		t.Errorf("VersionBlock()[1:] = %q, want Short() %q", got[1:], Short())
+	}
+	got[0], got[1] = "hijacked", "hijacked"
+	if again := VersionBlock("solace-util", "v1.2.3"); again[0] != first || again[1] != Short()[0] {
+		t.Errorf("VersionBlock shares its slice between calls: %q", again)
+	}
+}
+
+// TestMustReturnsWhatNewReturnsAndPanicsOnABadName.
+func TestMustReturnsWhatNewReturnsAndPanicsOnABadName(t *testing.T) {
+	c := committed[0]
+	want := mustNew(t, c.name, c.kind, c.covers)
+	if got := Must(c.name, c.kind, c.covers); got != want {
+		t.Errorf("Must = %+v, want New's %+v", got, want)
+	}
+	_, newErr := New("Bad Name", c.kind, c.covers)
+	var msg any
+	func() {
+		defer func() { msg = recover() }()
+		Must("Bad Name", c.kind, c.covers)
+	}()
+	if s, _ := msg.(string); newErr == nil || s != "notice.Must: "+newErr.Error() {
+		t.Errorf("Must(bad name) panicked with %v, want %q", msg, "notice.Must: "+newErr.Error())
 	}
 }

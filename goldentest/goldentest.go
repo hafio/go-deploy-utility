@@ -1,7 +1,12 @@
-// Package goldentest tells a golden-file test where two texts first part. Both tools
-// report a mismatch through Diff, inside their own message, which names the stale file
-// and says how to regenerate it; the package reads no file, owns no update flag and
-// imports no testing, so each tool's test keeps its own flag and its own golden files.
+// Package goldentest tells a golden-file test where two texts first part, and checks a
+// rendered text against its committed file. Diff reads no file: both tools may report a
+// mismatch through it, inside their own message. File reads the committed file and, when
+// told to, writes it. CheckASCII holds a text to printable ASCII.
+//
+// The package owns no update flag: whether File may rewrite a file is the caller's switch,
+// passed as a parameter, so each tool's test keeps its own flag, its own golden files and
+// its own hint on how to regenerate them. It imports atomicfile (File writes through it)
+// and no testing.
 //
 // A text is a list of lines: an empty text has none, and otherwise one final newline
 // ends the last line and adds no empty one. Every line is shown with %+q, so a tab, a
@@ -27,8 +32,14 @@
 package goldentest
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"strings"
+
+	"github.com/hafio/go-deploy-utility/atomicfile"
 )
 
 // contextLines is how many equal lines are shown before the first difference.
@@ -81,4 +92,54 @@ func lines(s string) []string {
 		return nil
 	}
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+}
+
+// File compares got with the committed file at path and returns nil when they match.
+//
+// With update false, a file that cannot be read is an error that names the path and wraps
+// the cause (errors.Is(err, fs.ErrNotExist) holds for a missing file), and a difference
+// is an error that names the path and carries the report of Diff. With update true, a
+// missing or different file is replaced by got through atomicfile.Install with mode 0644
+// (missing directories are made, a link is refused) and its error is returned as it is; a
+// file that already matches is not touched; a read error other than a missing file is
+// returned as above.
+//
+// A CRLF in the committed file reads as LF, so a checkout that converted the line ends
+// still matches; got is compared and written as it is. The update switch is the caller's
+// own and the package registers no flag; the caller adds the hint on how to regenerate.
+func File(path string, got []byte, update bool) error {
+	data, err := os.ReadFile(path)
+	if err != nil && !(update && errors.Is(err, fs.ErrNotExist)) {
+		return fmt.Errorf("golden file %s: %w", path, err)
+	}
+	want := string(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
+	if err == nil && want == string(got) {
+		return nil
+	}
+	if update {
+		return atomicfile.Install(path, got, 0o644)
+	}
+	return fmt.Errorf("%s does not match what was rendered:\n%s", path, Diff(string(got), want))
+}
+
+// CheckASCII returns nil when every byte of text is printable ASCII (0x20 to 0x7e) or a
+// newline. Otherwise the error is for the first byte that is not: its value, its line
+// (counted from 1), its offset inside that line (counted from 0) and the whole line shown
+// with %+q. A tab, a carriage return and DEL are refused.
+func CheckASCII(text []byte) error {
+	line, start := 1, 0
+	for i, c := range text {
+		switch {
+		case c == '\n':
+			line, start = line+1, i+1
+		case c < 0x20 || c > 0x7e:
+			end := bytes.IndexByte(text[start:], '\n')
+			if end < 0 {
+				end = len(text) - start
+			}
+			return fmt.Errorf("byte 0x%02x at line %d, offset %d is not printable ASCII: %+q",
+				c, line, i-start, string(text[start:start+end]))
+		}
+	}
+	return nil
 }

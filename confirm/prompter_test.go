@@ -338,3 +338,135 @@ func TestNoPromptName(t *testing.T) {
 		t.Errorf("DefaultNoPromptFlag = %q, want %q", DefaultNoPromptFlag, "--"+NoPromptName)
 	}
 }
+
+// chooseMenu is what Choose writes for a heading and two choices.
+const chooseMenu = "Pick a platform:\n  1) docker\n  2) podman\nChoose [1-2]: "
+
+// countWrites counts Write calls, to pin that the menu goes out in one.
+type countWrites struct {
+	n   int
+	buf strings.Builder
+}
+
+func (c *countWrites) Write(p []byte) (int, error) {
+	c.n++
+	return c.buf.Write(p)
+}
+
+// TestChooseWritesTheMenuInOneWrite: the heading, the numbered lines and the prompt.
+func TestChooseWritesTheMenuInOneWrite(t *testing.T) {
+	var out countWrites
+	p := New(Options{IsTerminal: terminal, In: strings.NewReader("1\n"), Out: &out})
+	if _, _, err := p.Choose("Pick a platform:", []string{"docker", "podman"}); err != nil {
+		t.Fatal(err)
+	}
+	if out.n != 1 || out.buf.String() != chooseMenu {
+		t.Errorf("wrote %d times: %q; want one write of %q", out.n, out.buf.String(), chooseMenu)
+	}
+}
+
+// TestChooseWithoutAHeadingWritesNoHeadingLine, and one choice reads "[1-1]".
+func TestChooseWithoutAHeadingWritesNoHeadingLine(t *testing.T) {
+	var out strings.Builder
+	p := New(Options{IsTerminal: terminal, In: strings.NewReader("1\n"), Out: &out})
+	if _, _, err := p.Choose("", []string{"docker"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "  1) docker\nChoose [1-1]: "; out.String() != want {
+		t.Errorf("wrote %q, want %q", out.String(), want)
+	}
+}
+
+// TestChooseReturnsTheZeroBasedIndex: a good reply, with spaces around it.
+func TestChooseReturnsTheZeroBasedIndex(t *testing.T) {
+	for reply, want := range map[string]int{"1": 0, " 2 ": 1, "3": 2} {
+		p := New(Options{IsTerminal: terminal, In: strings.NewReader(reply + "\n"), Out: io.Discard})
+		idx, answered, err := p.Choose("h", []string{"a", "b", "c"})
+		if idx != want || !answered || err != nil {
+			t.Errorf("reply %q = %d, %v, %v; want %d, true, nil", reply, idx, answered, err, want)
+		}
+	}
+}
+
+// TestChooseRefusesAReplyThatIsNotAChoice: 0, N+1, a word and an empty reply are a
+// *ChoiceError carrying the reply and the count, and are answered.
+func TestChooseRefusesAReplyThatIsNotAChoice(t *testing.T) {
+	for _, c := range []struct{ reply, want string }{
+		{"0", `"0" is not a choice: enter a number from 1 to 2`},
+		{"3", `"3" is not a choice: enter a number from 1 to 2`},
+		{"docker", `"docker" is not a choice: enter a number from 1 to 2`},
+		{"", `"" is not a choice: enter a number from 1 to 2`},
+	} {
+		p := New(Options{IsTerminal: terminal, In: strings.NewReader(c.reply + "\n"), Out: io.Discard})
+		_, answered, err := p.Choose("h", []string{"a", "b"})
+		var ce *ChoiceError
+		if !errors.As(err, &ce) || !answered || ce.Reply != c.reply || ce.Count != 2 || err.Error() != c.want {
+			t.Errorf("reply %q = %v, %v; want a *ChoiceError %q", c.reply, answered, err, c.want)
+		}
+	}
+}
+
+// TestChooseEndOfInputIsUnanswered: (0, false, nil), and the next message starts on a
+// new line.
+func TestChooseEndOfInputIsUnanswered(t *testing.T) {
+	var out strings.Builder
+	p := New(Options{IsTerminal: terminal, In: strings.NewReader(""), Out: &out})
+	idx, answered, err := p.Choose("Pick a platform:", []string{"docker", "podman"})
+	if idx != 0 || answered || err != nil {
+		t.Errorf("Choose at end of input = %d, %v, %v; want 0, false, nil", idx, answered, err)
+	}
+	if out.String() != chooseMenu+"\n" {
+		t.Errorf("wrote %q, want the menu and a newline", out.String())
+	}
+}
+
+// TestChooseOnANonTerminalNeitherWritesNorReads: a *NotTerminalError.
+func TestChooseOnANonTerminalNeitherWritesNorReads(t *testing.T) {
+	var out strings.Builder
+	in := &countingReader{r: strings.NewReader("1\n")}
+	p := New(Options{IsTerminal: notTerminal, In: in, Out: &out})
+	_, answered, err := p.Choose("h", []string{"a", "b"})
+	if answered || !IsNotTerminal(err) {
+		t.Errorf("Choose = %v, %v; want false, a *NotTerminalError", answered, err)
+	}
+	if out.Len() != 0 || in.reads != 0 {
+		t.Errorf("wrote %q and read %d times, want neither", out.String(), in.reads)
+	}
+}
+
+// TestChooseWithNoChoicesIsAnErrorBeforeAnything: nothing is written or read, even off a
+// terminal, because the call itself is wrong.
+func TestChooseWithNoChoicesIsAnErrorBeforeAnything(t *testing.T) {
+	var out strings.Builder
+	in := &countingReader{r: strings.NewReader("1\n")}
+	p := New(Options{IsTerminal: notTerminal, In: in, Out: &out})
+	_, answered, err := p.Choose("h", nil)
+	if answered || err == nil || IsNotTerminal(err) ||
+		!strings.HasPrefix(err.Error(), "confirm: Choose needs at least one choice") {
+		t.Errorf("Choose with no choices = %v, %v; want an error naming the missing choices", answered, err)
+	}
+	if out.Len() != 0 || in.reads != 0 {
+		t.Errorf("wrote %q and read %d times, want neither", out.String(), in.reads)
+	}
+}
+
+// TestChooseFollowsAnAskOnTheSameInput: one write answers both, because Choose reads
+// through the run's one buffered reader.
+func TestChooseFollowsAnAskOnTheSameInput(t *testing.T) {
+	p := New(Options{IsTerminal: terminal, In: strings.NewReader("yes\n2\n"), Out: io.Discard})
+	if yes, answered, err := p.Ask("Go on? ", Strict); !yes || !answered || err != nil {
+		t.Fatalf("Ask = %v, %v, %v; want true, true, nil", yes, answered, err)
+	}
+	idx, answered, err := p.Choose("h", []string{"a", "b"})
+	if idx != 1 || !answered || err != nil {
+		t.Errorf("Choose after Ask = %d, %v, %v; want 1, true, nil -- the answer was buffered away", idx, answered, err)
+	}
+}
+
+// TestChoiceErrorIsFoundThroughWrapping: errors.As sees a wrapped *ChoiceError.
+func TestChoiceErrorIsFoundThroughWrapping(t *testing.T) {
+	var ce *ChoiceError
+	if !errors.As(fmt.Errorf("platform: %w", &ChoiceError{Reply: "9", Count: 3}), &ce) || ce.Count != 3 {
+		t.Error("errors.As missed a wrapped *ChoiceError")
+	}
+}

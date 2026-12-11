@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-133 test files, 1108 test functions. Two are not tests, and both are os/exec
+135 test files, 1146 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -35,17 +35,17 @@ helper-process shims that the tests re-execute as a child:
 | --- | --- | --- |
 | root (`deployutility`) | 2 | 3 |
 | exitcode | 1 | 12 |
-| abbrev | 1 | 14 |
-| notice | 1 | 8 |
+| abbrev | 1 | 15 |
+| notice | 1 | 10 |
 | notice/noticetest | 1 | 15 |
 | paritydoc | 1 | 9 |
 | charset | 2 | 9 |
 | tilde | 1 | 8 |
-| confirm | 3 | 25 |
+| confirm | 3 | 34 |
 | execguard | 2 | 27 |
 | envref | 1 | 10 |
 | runner | 6 | 73 |
-| runner/runnertest | 1 | 14 |
+| runner/runnertest | 1 | 22 |
 | containerart/compose | 4 | 30 |
 | containerart/quadlet | 5 | 37 |
 | containerart/artifacttest | 1 | 17 |
@@ -57,19 +57,21 @@ helper-process shims that the tests re-execute as a child:
 | rootless | 3 | 44 |
 | containercli | 11 | 106 |
 | containercli/inspect | 1 | 14 |
-| watch | 2 | 21 |
+| watch | 2 | 23 |
+| watch/watchtest | 1 | 4 |
 | kube | 15 | 129 |
 | kube/rbac | 2 | 18 |
 | kube/nsgate | 5 | 44 |
+| kube/kubetest | 1 | 5 |
 | atomicfile | 2 | 31 |
-| goldentest | 1 | 2 |
+| goldentest | 1 | 9 |
 | cataloguetest | 1 | 37 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 4 | 43 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **133** | **1108** |
+| **Total** | **135** | **1146** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -132,6 +134,7 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestEntriesCloneKeepsNilShort` | A word with no short form keeps a nil slice | new |
 | `TestSetIsIndependentOfInputSlice` | Changing New's input afterwards does not change the set | new |
 | `TestToolAliasDeclarationsConstruct` | A's command, platform and target aliases build and resolve | new |
+| `TestResolve` | A canonical word and a short form give the canonical spelling; an unknown word gives `invalid <kind> "<word>": expected <list>` with the short forms beside their words, or bare for a set with none | new (AB) |
 
 ### notice, notice_test.go
 
@@ -145,6 +148,8 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestShortMatchesVersionForm` | The two-line form A's `version` prints | new |
 | `TestLinesReturnsFreshSlice` | Returned slices are not shared | new |
 | `TestZeroNoticeRendersNothing` | A Notice built without New renders nothing | new |
+| `TestVersionBlockIsTheVersionLines` | The first line is name, version, the Go version and `os/arch`, the rest is `Short()`, and editing the result does not change the next call's | new (AB) |
+| `TestMustReturnsWhatNewReturnsAndPanicsOnABadName` | `Must` returns what `New` returns and panics with `notice.Must: ` and `New`'s error on a bad name | new (AB) |
 
 ### notice/noticetest, noticetest_test.go
 
@@ -251,6 +256,15 @@ names and rows unchanged.
 | `TestAskNameOnANonTerminalNeitherWritesNorReads` | No terminal is a `*NotTerminalError`, with no prompt written and nothing read | new (T9) |
 | `TestAskNameEndOfInputIsUnanswered` | Input that ends before a reply is not answered and not an error, and the next message starts on a new line | new (T9) |
 | `TestAskNameFollowsAnAskOnTheSameInput` | One write answers an `Ask` and then `AskName`, since both read through the run's one buffered reader | new (T9) |
+| `TestChooseWritesTheMenuInOneWrite` | The heading, the numbered lines and the `Choose [1-N]: ` prompt go out in one write | new (AB) |
+| `TestChooseWithoutAHeadingWritesNoHeadingLine` | An empty heading writes no heading line, and one choice reads `[1-1]` | new (AB) |
+| `TestChooseReturnsTheZeroBasedIndex` | A good reply, with spaces around it, gives its zero-based index, answered, no error | new (AB) |
+| `TestChooseRefusesAReplyThatIsNotAChoice` | `0`, N+1, a word and an empty reply are a `*ChoiceError` carrying the reply and the count, worded as the plan gives, and are answered | new (AB) |
+| `TestChooseEndOfInputIsUnanswered` | Input that ends before a reply is index 0, not answered and not an error, and the next message starts on a new line | new (AB) |
+| `TestChooseOnANonTerminalNeitherWritesNorReads` | No terminal is a `*NotTerminalError`, with no menu written and nothing read | new (AB) |
+| `TestChooseWithNoChoicesIsAnErrorBeforeAnything` | No choices is an error that is not a `*NotTerminalError`, with nothing written or read even off a terminal | new (AB) |
+| `TestChooseFollowsAnAskOnTheSameInput` | One write answers an `Ask` and then `Choose`, since both read through the run's one buffered reader | new (AB) |
+| `TestChoiceErrorIsFoundThroughWrapping` | `errors.As` finds a wrapped `*ChoiceError` | new (AB) |
 
 ### execguard, execguard_test.go
 
@@ -418,6 +432,14 @@ is where the command runs.
 | `TestFakeWritesScriptedStreams` | Scripted output reaches `Combined`, `Split` and `Output`; nil writers discard | new |
 | `TestFakeSeq` | Replies by position, the zero Reply past the end, immune to later edits | new |
 | `TestFakeFailOn` | Fails a call by argv token, not by stdin | new |
+| `TestFakeFailOnMatchesWholeTokens` | `FailOn("rm")` fails a call with an `rm` token and leaves a call whose token only contains it (`--format`, `--format=rm`) alone | new (AB) |
+| `TestScriptTakesAFunctionLiteral` | The named `Script` type assigns from and to a plain function literal, and `Seq`, `FailOn` and `Match` results are `Script`s | new (AB) |
+| `TestFakeContextScript` | `ContextScript` answers `Run` in place of `Script`, sees the call's context (a value and a cancel), runs outside the lock, and is not asked for `Attach`, which still goes to `Script` | new (AB) |
+| `TestFakeNoAttach` | With `NoAttach` set, `Attach` records the call and fails with an error naming it, without asking `Script` and whatever files it was handed; `Run` is unaffected | new (AB) |
+| `TestCallHasTokenAndHasTokens` | Whole tokens only, a fragment does not match; `HasTokens` wants the order but not adjacency; no tokens is true; a repeated token needs two matches | new (AB) |
+| `TestMatch` | The first matching rule answers, a call no rule matches goes to `rest`, a nil `rest` gives the zero `Reply`, and the rules are copied | new (AB) |
+| `TestRecorder` | Each stream is kept apart, `All` joins them in the order of the writes, the zero value is ready, a `Write` copies its bytes, and a `Fake` writes to it in order | new (AB) |
+| `TestRecorderConcurrentStreams` | Two goroutines write the two streams at once and every byte is accounted for; meaningful under `DEV_RACE=1` | new (AB) |
 | `TestFakeAttach` | Attach returns the scripted code and error | new |
 | `TestFakeRefusesWhatExecRefuses` | Refused calls, including a done context, reach neither the record nor the Script | new |
 | `TestFakeScriptMayReadCalls` | A Script may call `Calls` without deadlock | new |
@@ -1297,6 +1319,8 @@ ruled label lookups out (2026-12-09).
 | `TestLoopFramesDrawsNothingForAUsageError` | After one good frame, a refresh that writes to its frame and returns a usage error draws nothing, so Out holds exactly the first frame; the error comes back and nothing is warned | new |
 | `TestLoopFramesWritesNothingForAUsageErrorOnTheFirstPass` | With no earlier frame, a usage error leaves Out empty: no clear, no header, no frame | new |
 | `TestAUsageErrorAfterCtrlCEndsBothFormsWithNil` | A usage error returned once the context is done is not returned; Ctrl-C wins and both forms end with nil | new |
+| `TestLoopFramesTakesWritesFromSeveralGoroutines` | Two goroutines write many small chunks to the frame inside one refresh, as a command's two stream copiers do, and the frame that reaches Out holds every byte; meaningful under `DEV_RACE=1` | new (AB) |
+| `TestLoopFramesDropsAWriteAfterTheRefreshReturned` | A write made to a refresh's frame writer after its pass, from the next refresh or after `LoopFrames` returned, is in no frame and is still reported as taken | new (AB) |
 
 ### watch, vt_windows_test.go
 
@@ -1311,6 +1335,17 @@ it reaches is `internal/terminal/console_windows.go`, built only on Windows, so 
 lines are outside the recorded total, which is measured on Linux. `TestEnableVTOnAConsole`
 runs its console branch only when the Windows gate runs in a real console window, which a
 hosted runner is not; smoke S8 is the other check.
+
+### watch/watchtest, watchtest_test.go
+
+External package.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestStopAfterRecordsPauses` | The pauses are recorded in order, nil is returned before the nth, the nth and every later pause end the loop with the context's error, and the slice read is a copy | new (AB) |
+| `TestStopAfterEndsLoopFrames` | With a cancel, `LoopFrames` makes n passes and ends with nil, and each pause is the interval | new (AB) |
+| `TestStopAfterNilCancel` | Without a cancel the nth pause returns `context.Canceled` and the loop ends the same way | new (AB) |
+| `TestStopAfterCancelOfAnotherContext` | A cancel that belongs to another context is called and still ends the loop, since the nth pause returns `context.Canceled` | new (AB) |
 
 ### internal/build, build_test.go
 
@@ -1531,6 +1566,18 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestDeleteNamespaceName` | The bare flag name `delete-namespace` | new (T9) |
 | `TestDeleteProbeFor` | `delete namespaces` of the one named namespace, with no namespace of its own | new (T9) |
 
+### kube/kubetest, kubetest_test.go
+
+External package.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestCanI` | A probe is answered `yes` unless an entry refuses it; an entry matches on its verb, its resource, both, or neither when a field is empty, and a resource is compared up to a slash | new (AB) |
+| `TestCanINoRefusalsAndFlags` | With nothing to refuse every probe is `yes`, and the probe is found after the program and ahead of flags | new (AB) |
+| `TestCanIPassesOtherCallsToRest` | A call that is no probe, `auth can-i` with too few tokens after it included, goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (AB) |
+| `TestCanICopiesRefuse` | Editing the `refuse` slice after the call does not change the script | new (AB) |
+| `TestCanIThroughRbacRun` | The answers are the ones `rbac.Run` reads: an allowed probe is nil and a refused one is a `*rbac.RefusedError` that answers `runner.ErrRefused` | new (AB) |
+
 ### atomicfile, atomicfile_test.go
 
 | Test | What it covers | Source |
@@ -1580,6 +1627,13 @@ Built on unix only.
 | --- | --- | --- |
 | `TestDiffEqualTextsReportNothing` | Equal texts, empty ones included, give an empty report | new |
 | `TestDiffReports` | Every report shape in full: zero to three context lines, which text ends first, an empty text, the final newline alone, characters the quoting makes visible, a character outside ASCII shown as its escape, and a long line printed whole | new |
+| `TestFileEqual` | A matching file is nil with update off and on, and an update leaves it alone | new (AB) |
+| `TestFileDifferent` | With update off the error names the path and carries the `Diff` report, and nothing is written | new (AB) |
+| `TestFileMissing` | A missing file is an error that names the path and wraps `fs.ErrNotExist`; with update off nothing is created | new (AB) |
+| `TestFileCRLFInCommittedFile` | A CRLF in the committed file reads as LF so the LF text matches; a CR in `got` is not folded; an update leaves a file that matches after folding alone | new (AB) |
+| `TestFileUpdate` | Update writes a changed file with `got` as it is, makes a missing file in missing directories, and refuses a link without writing through it | new (AB) |
+| `TestFileUnreadable` | A path that exists and cannot be read as a file (a directory) is the read error, with update off and on, and nothing is written over it | new (AB) |
+| `TestCheckASCII` | Clean text (empty, newlines, no final newline) passes; the first offending byte is reported with its line, offset and the whole line for a high byte, a tab, a carriage return and DEL, and a later offence is not reported | new (AB) |
 
 ### cataloguetest, cataloguetest_test.go
 
@@ -1725,7 +1779,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from Z, the `tilde` package (2026-12-11; Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from AB, the additions of plan AB (2026-12-11; Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
 )
 
 // NoPromptName is the bare name a tool registers its no-prompt flag under; both tools
@@ -130,6 +132,39 @@ func (p *Prompter) AskName(prompt, want string) (matched, answered bool, err err
 	return want != "" && text == want, true, nil
 }
 
+// Choose asks the operator to pick one of choices by number. The heading and the choices
+// are the tool's words and are written as given: the heading on its own line (none when
+// it is empty), then "  N) <choice>" per choice counted from 1, then "Choose [1-N]: ",
+// all in one write. index is zero-based. It does not look at --no-prompt: a tool that has
+// a flag for the choice checks it first. No choices is an error before anything is
+// written. On a non-terminal it returns a *NotTerminalError without writing the menu or
+// reading anything. It reads through the run's one buffered reader, so it can follow an
+// Ask. answered is false when the input ended before a reply. A reply that is not a
+// number from 1 to len(choices) is a *ChoiceError with answered true; there is no second
+// question.
+func (p *Prompter) Choose(heading string, choices []string) (index int, answered bool, err error) {
+	if len(choices) == 0 {
+		return 0, false, errors.New("confirm: Choose needs at least one choice; pass the options to offer")
+	}
+	var menu strings.Builder
+	if heading != "" {
+		menu.WriteString(heading + "\n")
+	}
+	for i, c := range choices {
+		fmt.Fprintf(&menu, "  %d) %s\n", i+1, c)
+	}
+	fmt.Fprintf(&menu, "Choose [1-%d]: ", len(choices))
+	reply, answered, err := p.ReadLine(menu.String())
+	if err != nil || !answered {
+		return 0, answered, err
+	}
+	n, convErr := strconv.Atoi(reply)
+	if convErr != nil || n < 1 || n > len(choices) {
+		return 0, true, &ChoiceError{Reply: reply, Count: len(choices)}
+	}
+	return n - 1, true, nil
+}
+
 // Gate is the destructive-command confirmation. With noPrompt it confirms without
 // asking or reading. Otherwise it asks; a non-terminal or an unanswered prompt is
 // an error worded
@@ -158,6 +193,17 @@ type NotTerminalError struct{}
 
 func (*NotTerminalError) Error() string {
 	return "stdin is not a terminal, so this prompt cannot be answered interactively"
+}
+
+// ChoiceError is returned by Choose for a reply that is not a number from 1 to Count.
+// Reply is the operator's trimmed text. Test for it with errors.As.
+type ChoiceError struct {
+	Reply string
+	Count int
+}
+
+func (e *ChoiceError) Error() string {
+	return fmt.Sprintf("%q is not a choice: enter a number from 1 to %d", e.Reply, e.Count)
 }
 
 // IsNotTerminal reports whether err carries a *NotTerminalError anywhere in its chain.

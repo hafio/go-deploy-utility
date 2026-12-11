@@ -10,6 +10,7 @@ package notice
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 )
 
@@ -39,6 +40,16 @@ func New(name, kind, covers string) (Notice, error) {
 		return Notice{}, err
 	}
 	return Notice{name: name, kind: kind, covers: covers}, nil
+}
+
+// Must is New for a notice built from constants: it returns the Notice, or panics with
+// New's error, as abbrev.New panics on a bad declaration.
+func Must(name, kind, covers string) Notice {
+	n, err := New(name, kind, covers)
+	if err != nil {
+		panic("notice.Must: " + err.Error())
+	}
+	return n
 }
 
 func checkName(name string) error {
@@ -154,4 +165,12 @@ const shortText = "Not a supported Solace product. Created by Solace Professiona
 // wrapped at Width with no prefix. Each call returns a fresh slice.
 func Short() []string {
 	return wrap(shortText, "")
+}
+
+// VersionBlock is the lines a `version` command prints: name, version, the Go version
+// and "os/arch" on one line joined by single spaces, then the lines of Short. name and
+// version are written as given. Each call returns a fresh slice.
+func VersionBlock(name, version string) []string {
+	first := strings.Join([]string{name, version, runtime.Version(), runtime.GOOS + "/" + runtime.GOARCH}, " ")
+	return append([]string{first}, Short()...)
 }

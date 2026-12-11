@@ -1,9 +1,6 @@
 package compose_test
 
 import (
-	"os"
-	"path/filepath"
-	"testing"
 	"time"
 
 	"github.com/hafio/go-deploy-utility/containerart/compose"
@@ -30,16 +27,6 @@ func goldens() []golden {
 		{"edges", fixtureEdges()},
 		{"bridge_lean", fixtureBridgeLean()},
 	}
-}
-
-// readGolden returns the bytes of testdata/NAME.golden.
-func readGolden(t *testing.T, name string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name+".golden"))
-	if err != nil {
-		t.Fatalf("golden %s: %v", name, err)
-	}
-	return string(b)
 }
 
 // runAs states a numeric user for a fixture.

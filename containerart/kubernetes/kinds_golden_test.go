@@ -1,10 +1,12 @@
 package kubernetes_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/containerart/artifacttest"
+	"github.com/hafio/go-deploy-utility/goldentest"
 )
 
 // TestKindGoldens: each of the six goldens of the other kinds holds one document of its
@@ -22,8 +24,11 @@ func TestKindGoldens(t *testing.T) {
 	}
 	for _, g := range kindGoldens() {
 		got := string(g.output(t))
-		if got != readGolden(t, g.name) || got != string(g.output(t)) {
-			t.Errorf("%s: differs from its golden or between two writes", g.name)
+		if err := goldentest.File(filepath.Join("testdata", g.name+".golden"), []byte(got), false); err != nil {
+			t.Error(err)
+		}
+		if got != string(g.output(t)) {
+			t.Errorf("%s: differs between two writes", g.name)
 		}
 		if strings.Count(got, "\nkind: ")+boolInt(strings.HasPrefix(got, "kind: ")) != 1 {
 			t.Errorf("%s: want one document of one kind", g.name)

@@ -3,6 +3,7 @@ package quadlet_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/hafio/go-deploy-utility/containerart/quadlet"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/containerart/writer"
+	"github.com/hafio/go-deploy-utility/goldentest"
 	"github.com/hafio/go-deploy-utility/internal/posture"
 )
 
@@ -96,11 +98,10 @@ func errLines(err error) []string { return strings.Split(err.Error(), "\n") }
 // the container name with .container and .service.
 func TestRenderGolden(t *testing.T) {
 	for _, g := range goldens() {
-		want := readGolden(t, g.name)
 		f := render(t, g.unit)
 		got := string(f.Content)
-		if got != want {
-			t.Errorf("%s differs from testdata/%s.golden\n--- got ---\n%s--- want ---\n%s", g.name, g.name, got, want)
+		if err := goldentest.File(filepath.Join("testdata", g.name+".golden"), f.Content, false); err != nil {
+			t.Error(err)
 		}
 		if again := render(t, g.unit); string(again.Content) != got || again.Digest != f.Digest {
 			t.Errorf("%s: a second Render gave other bytes", g.name)

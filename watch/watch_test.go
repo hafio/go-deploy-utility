@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -586,6 +587,65 @@ func TestAUsageErrorAfterCtrlCEndsBothFormsWithNil(t *testing.T) {
 		if err != nil || len(r.warned) != 0 || r.slept != 0 {
 			t.Errorf("%s: returned %v, warned %q, paused %d times; want nil, no warning and no pause",
 				name, err, r.warned, r.slept)
+		}
+	}
+}
+
+// TestLoopFramesTakesWritesFromSeveralGoroutines: two goroutines write many small chunks
+// to the frame inside one refresh, as a command's two stream copiers do, and the frame
+// that reaches Out holds every byte. Under the race detector an unguarded buffer fails.
+func TestLoopFramesTakesWritesFromSeveralGoroutines(t *testing.T) {
+	const writers, chunks = 2, 500
+	calls, _, _ := runFrames(t, false, 1, func(_ time.Time, frame io.Writer) error {
+		var wg sync.WaitGroup
+		for w := 0; w < writers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := 0; i < chunks; i++ {
+					io.WriteString(frame, "ab")
+				}
+			}()
+		}
+		wg.Wait()
+		return nil
+	})
+	if len(calls) != 1 {
+		t.Fatalf("writes = %d, want one frame", len(calls))
+	}
+	_, body, _ := strings.Cut(calls[0], "\n")
+	if want := writers * chunks * 2; len(body) != want || strings.Count(body, "ab") != writers*chunks {
+		t.Errorf("frame holds %d bytes, want %d with every chunk whole", len(body), want)
+	}
+}
+
+// TestLoopFramesDropsAWriteAfterTheRefreshReturned: a refresh keeps its frame writer, and
+// a write made after the pass, from the next refresh and again after LoopFrames returned,
+// is in no frame; the writer still reports the write as taken.
+func TestLoopFramesDropsAWriteAfterTheRefreshReturned(t *testing.T) {
+	var kept io.Writer
+	var lateN int
+	var lateErr error
+	calls, _, _ := runFrames(t, false, 2, func(_ time.Time, frame io.Writer) error {
+		if kept != nil {
+			lateN, lateErr = io.WriteString(kept, "LATE\n")
+		}
+		if kept == nil {
+			kept = frame
+		}
+		io.WriteString(frame, "report\n")
+		return nil
+	})
+	io.WriteString(kept, "LATER\n")
+	if lateN != len("LATE\n") || lateErr != nil {
+		t.Errorf("late write = %d, %v; want it reported as taken", lateN, lateErr)
+	}
+	if len(calls) != 2 {
+		t.Fatalf("writes = %d, want 2 frames", len(calls))
+	}
+	for i, c := range calls {
+		if strings.Contains(c, "LATE") || !strings.HasSuffix(c, "\nreport\n") {
+			t.Errorf("frame %d = %q, want only its own report", i, c)
 		}
 	}
 }

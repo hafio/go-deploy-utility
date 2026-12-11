@@ -4,7 +4,8 @@
 // runner.Combined, runner.Split and runner.Output all work against it unchanged.
 //
 // Scripts match by position (Seq, for tests that know the call order) or by argv content
-// (FailOn, or any function of the Call, for tests that know only which command matters).
+// (FailOn and Match, or any function of the Call, for tests that know only which command
+// matters). A Recorder is the pair of writers a test hands to Fake.Setup and reads back.
 //
 // A Fake applies the same checks as runner.Exec first. A refused call is neither recorded
 // nor passed to the Script, so a builder bug fails a tool test the way it would fail in
@@ -40,7 +41,8 @@ type Call struct {
 	Attach bool
 }
 
-// Has reports whether any argv token contains sub.
+// Has reports whether any argv token contains sub, so "rm" is found in "--format". Use
+// HasToken to match a whole token.
 func (c Call) Has(sub string) bool {
 	for _, a := range c.Argv {
 		if strings.Contains(a, sub) {
@@ -48,6 +50,23 @@ func (c Call) Has(sub string) bool {
 		}
 	}
 	return false
+}
+
+// HasToken reports whether some argv element equals token.
+func (c Call) HasToken(token string) bool {
+	return slices.Contains(c.Argv, token)
+}
+
+// HasTokens reports whether tokens appear as whole argv elements in the given order, not
+// necessarily next to each other. No tokens is true.
+func (c Call) HasTokens(tokens ...string) bool {
+	i := 0
+	for _, a := range c.Argv {
+		if i < len(tokens) && a == tokens[i] {
+			i++
+		}
+	}
+	return i == len(tokens)
 }
 
 // String renders the argv for a failure message, quoted as Echo prints it.
@@ -89,12 +108,27 @@ type Reply struct {
 	Code int
 }
 
+// Script answers call n (zero-based, in arrival order) with a Reply. A function literal
+// of this shape assigns to a Script without a conversion.
+type Script func(n int, c Call) Reply
+
 // Fake is a recording runner.Runner. The zero value answers every call with the zero
 // Reply. A Fake is safe for concurrent use; use it by pointer.
 type Fake struct {
 	// Script answers call n (zero-based, in arrival order). nil answers every call
 	// with the zero Reply. It runs outside the Fake's lock, so it may call Calls.
-	Script func(n int, c Call) Reply
+	Script Script
+
+	// ContextScript, when non-nil, answers Run in place of Script and is handed the
+	// context of the call, so a script can wait for a cancel. It runs outside the lock
+	// like Script. Attach has no context, so it never calls ContextScript and keeps
+	// using Script.
+	ContextScript func(ctx context.Context, n int, c Call) Reply
+
+	// NoAttach, when set, makes every Attach record the call and fail with an error that
+	// names the command, without asking Script and before the files are checked, so an
+	// interactive call a test did not expect cannot pass quietly.
+	NoAttach bool
 
 	mu    sync.Mutex
 	calls []Call
@@ -125,7 +159,13 @@ func (f *Fake) Run(ctx context.Context, c runner.Cmd, stdout, stderr io.Writer) 
 		return fmt.Errorf("%s: not started: %w", c.Argv[0], err)
 	}
 	call := Call{Argv: c.Argv, Stdin: c.Stdin, Env: c.Env, Stdout: stdout, Stderr: stderr}
-	r := f.reply(f.record(call), call)
+	n := f.record(call)
+	var r Reply
+	if f.ContextScript != nil {
+		r = f.ContextScript(ctx, n, call.clone())
+	} else {
+		r = f.reply(n, call)
+	}
 	if r.Stdout != "" && stdout != nil {
 		_, _ = io.WriteString(stdout, r.Stdout)
 	}
@@ -138,8 +178,14 @@ func (f *Fake) Run(ctx context.Context, c runner.Cmd, stdout, stderr io.Writer) 
 	return r.Err
 }
 
-// Attach implements runner.Runner. The files are not touched.
+// Attach implements runner.Runner. The files are not touched. With NoAttach set the call
+// is recorded and refused before any check or Script.
 func (f *Fake) Attach(c runner.Cmd, stdin, stdout, stderr *os.File) (int, error) {
+	if f.NoAttach {
+		call := Call{Argv: c.Argv, Env: c.Env, Attach: true}
+		f.record(call)
+		return 0, fmt.Errorf("runnertest: unexpected Attach: %s", call)
+	}
 	if err := runner.CheckAttach(c, stdin, stdout, stderr); err != nil {
 		return 0, err
 	}
@@ -167,7 +213,7 @@ func (f *Fake) Calls() []Call {
 }
 
 // Seq answers call n with replies[n], and every call past the end with the zero Reply.
-func Seq(replies ...Reply) func(int, Call) Reply {
+func Seq(replies ...Reply) Script {
 	replies = append([]Reply{}, replies...)
 	return func(n int, _ Call) Reply {
 		if n < len(replies) {
@@ -177,15 +223,94 @@ func Seq(replies ...Reply) func(int, Call) Reply {
 	}
 }
 
-// FailOn answers a call whose argv has a token containing sub with err, and every other
-// call with the zero Reply.
-func FailOn(sub string, err error) func(int, Call) Reply {
+// FailOn answers a call whose argv has a token equal to token with err, and every other
+// call with the zero Reply. It matches a whole token, so "rm" does not match "--format".
+func FailOn(token string, err error) Script {
 	return func(_ int, c Call) Reply {
-		if c.Has(sub) {
+		if c.HasToken(token) {
 			return Reply{Err: err}
 		}
 		return Reply{}
 	}
+}
+
+// Rule is one answer of Match.
+type Rule struct {
+	Tokens []string // every one a whole token of the argv, in this order
+	Reply  Reply
+}
+
+// Match answers a call with the Reply of the first rule whose Tokens the call holds
+// (Call.HasTokens). A call no rule matches goes to rest, and with a nil rest gets the zero
+// Reply. The rules are copied.
+func Match(rest Script, rules ...Rule) Script {
+	rules = append([]Rule{}, rules...)
+	return func(n int, c Call) Reply {
+		for _, r := range rules {
+			if c.HasTokens(r.Tokens...) {
+				return r.Reply
+			}
+		}
+		if rest == nil {
+			return Reply{}
+		}
+		return rest(n, c)
+	}
+}
+
+// Recorder is a pair of writers that keep what they are given, in the order of the writes
+// across both streams. The zero value is ready and safe for several goroutines; use it by
+// pointer. A test hands Stdout and Stderr to Fake.Setup and reads the text afterwards.
+type Recorder struct {
+	mu     sync.Mutex
+	writes []recorded
+}
+
+// recorded is one write and the stream it went to.
+type recorded struct {
+	stderr bool
+	text   string
+}
+
+// recWriter is one stream of a Recorder.
+type recWriter struct {
+	r      *Recorder
+	stderr bool
+}
+
+// Write keeps a copy of p.
+func (w recWriter) Write(p []byte) (int, error) {
+	w.r.mu.Lock()
+	defer w.r.mu.Unlock()
+	w.r.writes = append(w.r.writes, recorded{stderr: w.stderr, text: string(p)})
+	return len(p), nil
+}
+
+// Stdout is the writer for the standard output stream.
+func (r *Recorder) Stdout() io.Writer { return recWriter{r: r} }
+
+// Stderr is the writer for the standard error stream.
+func (r *Recorder) Stderr() io.Writer { return recWriter{r: r, stderr: true} }
+
+// Out is what was written to Stdout.
+func (r *Recorder) Out() string { return r.join(func(w recorded) bool { return !w.stderr }) }
+
+// Err is what was written to Stderr.
+func (r *Recorder) Err() string { return r.join(func(w recorded) bool { return w.stderr }) }
+
+// All is every write, from both streams, in the order they arrived.
+func (r *Recorder) All() string { return r.join(func(recorded) bool { return true }) }
+
+func (r *Recorder) join(keep func(recorded) bool) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var b strings.Builder
+	for _, w := range r.writes {
+		if keep(w) {
+			b.WriteString(w.text)
+		}
+	}
+	return b.String()
 }
 
 // AssertResult fails t when res did not describe the command argv: the Result a client

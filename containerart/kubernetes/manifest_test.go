@@ -2,12 +2,14 @@ package kubernetes_test
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/containerart/kubernetes"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/containerart/writer"
+	"github.com/hafio/go-deploy-utility/goldentest"
 )
 
 // TestRenderGolden: each of the sixteen fixtures is written to its file byte for byte, twice
@@ -15,10 +17,9 @@ import (
 // "---" line between its documents and none before the first or after the last.
 func TestRenderGolden(t *testing.T) {
 	for _, g := range goldens() {
-		want := readGolden(t, g.name)
 		got := string(g.output(t))
-		if got != want {
-			t.Errorf("%s differs from testdata/%s.golden\n--- got ---\n%s--- want ---\n%s", g.name, g.name, got, want)
+		if err := goldentest.File(filepath.Join("testdata", g.name+".golden"), []byte(got), false); err != nil {
+			t.Error(err)
 		}
 		if again := string(g.output(t)); again != got {
 			t.Errorf("%s: a second write gave other bytes", g.name)

@@ -163,6 +163,228 @@ func TestFakeFailOn(t *testing.T) {
 	}
 }
 
+// TestFakeFailOnMatchesWholeTokens: "rm" fails a call with an rm token and leaves a call
+// whose token only contains it ("--format") alone.
+func TestFakeFailOnMatchesWholeTokens(t *testing.T) {
+	boom := errors.New("refused")
+	f := &Fake{Script: FailOn("rm", boom)}
+	ctx := context.Background()
+	if err := f.Run(ctx, cmd("podman", "rm", "web"), nil, nil); !errors.Is(err, boom) {
+		t.Errorf("rm call = %v, want the error", err)
+	}
+	if err := f.Run(ctx, cmd("podman", "ps", "--format", "{{.Names}}"), nil, nil); err != nil {
+		t.Errorf("--format call = %v, want nil", err)
+	}
+	if err := f.Run(ctx, cmd("podman", "inspect", "--format=rm"), nil, nil); err != nil {
+		t.Errorf("--format=rm call = %v, want nil", err)
+	}
+}
+
+// TestScriptTakesAFunctionLiteral: the named Script type assigns from a plain function
+// literal and from the results of Seq, FailOn and Match.
+func TestScriptTakesAFunctionLiteral(t *testing.T) {
+	var s Script = func(n int, _ Call) Reply { return Reply{Code: n} }
+	var plain func(int, Call) Reply = s
+	f := &Fake{Script: plain}
+	stdin, stdout, stderr := files(t)
+	if code, _ := f.Attach(cmd("bash"), stdin, stdout, stderr); code != 0 {
+		t.Errorf("Attach 0 = %d", code)
+	}
+	if code, _ := f.Attach(cmd("bash"), stdin, stdout, stderr); code != 1 {
+		t.Errorf("Attach 1 = %d, want 1", code)
+	}
+	for _, sc := range []Script{Seq(), FailOn("x", nil), Match(nil)} {
+		if r := sc(0, Call{}); r != (Reply{}) {
+			t.Errorf("empty script answered %+v", r)
+		}
+	}
+}
+
+// ctxKey keys the value TestFakeContextScript puts in the context.
+type ctxKey struct{}
+
+// TestFakeContextScript: ContextScript answers Run in place of Script, sees the call's
+// context (a value and a cancel), runs outside the lock, and is not asked for Attach,
+// which still goes to Script.
+func TestFakeContextScript(t *testing.T) {
+	scripted := 0
+	f := &Fake{Script: func(int, Call) Reply { scripted++; return Reply{Code: 9} }}
+	started := make(chan struct{})
+	f.ContextScript = func(ctx context.Context, n int, c Call) Reply {
+		if len(f.Calls()) != n+1 {
+			return Reply{Err: errors.New("the record does not end with this call")}
+		}
+		if v, _ := ctx.Value(ctxKey{}).(string); v != "" {
+			return Reply{Stdout: v}
+		}
+		close(started)
+		<-ctx.Done()
+		return Reply{Err: ctx.Err()}
+	}
+
+	ctx := context.WithValue(context.Background(), ctxKey{}, "from ctx")
+	if out, err := runner.Combined(ctx, f, cmd("kubectl", "get")); out != "from ctx" || err != nil {
+		t.Errorf("Combined = %q, %v; want the context value", out, err)
+	}
+	cctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-started
+		cancel()
+	}()
+	if err := f.Run(cctx, cmd("kubectl", "wait"), nil, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("Run = %v, want context.Canceled from the script", err)
+	}
+	if scripted != 0 {
+		t.Errorf("Script was asked %d times for Run, want 0", scripted)
+	}
+	stdin, stdout, stderr := files(t)
+	if code, err := f.Attach(cmd("bash"), stdin, stdout, stderr); code != 9 || err != nil || scripted != 1 {
+		t.Errorf("Attach = %d, %v (Script asked %d times); want 9, nil, 1", code, err, scripted)
+	}
+}
+
+// TestFakeNoAttach: with NoAttach set, Attach records the call and fails with an error
+// naming it, without asking Script and whatever files it was handed.
+func TestFakeNoAttach(t *testing.T) {
+	scripted := 0
+	f := &Fake{NoAttach: true, Script: func(int, Call) Reply { scripted++; return Reply{} }}
+	stdin, stdout, stderr := files(t)
+	code, err := f.Attach(cmd("kubectl", "exec", "-it", "web"), stdin, stdout, stderr)
+	if code != 0 || err == nil || err.Error() != "runnertest: unexpected Attach: kubectl exec -it web" {
+		t.Errorf("Attach = %d, %v; want 0 and the unexpected-Attach error", code, err)
+	}
+	if _, err := f.Attach(cmd("bash"), nil, nil, nil); err == nil || !strings.Contains(err.Error(), "unexpected Attach: bash") {
+		t.Errorf("Attach with nil files = %v, want the unexpected-Attach error", err)
+	}
+	calls := f.Calls()
+	if len(calls) != 2 || !calls[0].Attach || calls[0].String() != "kubectl exec -it web" {
+		t.Errorf("recorded %+v, want both Attach calls", calls)
+	}
+	if scripted != 0 {
+		t.Errorf("Script was asked %d times, want 0", scripted)
+	}
+	if err := f.Run(context.Background(), cmd("kubectl", "get"), nil, nil); err != nil {
+		t.Errorf("Run with NoAttach = %v, want nil", err)
+	}
+}
+
+// TestCallHasTokenAndHasTokens: whole tokens only; HasTokens wants the order but not
+// adjacency; no tokens is true; a repeated token needs two matches.
+func TestCallHasTokenAndHasTokens(t *testing.T) {
+	c := Call{Argv: []string{"kubectl", "--context=prod", "auth", "can-i", "get", "pods"}}
+	for _, tok := range []string{"kubectl", "auth", "pods"} {
+		if !c.HasToken(tok) {
+			t.Errorf("HasToken(%q) = false, want true", tok)
+		}
+	}
+	for _, tok := range []string{"prod", "pod", "--context", ""} {
+		if c.HasToken(tok) {
+			t.Errorf("HasToken(%q) = true, want false (a fragment is not a token)", tok)
+		}
+	}
+	for _, c2 := range []struct {
+		tokens []string
+		want   bool
+	}{
+		{nil, true},
+		{[]string{"auth", "can-i"}, true},
+		{[]string{"kubectl", "can-i", "pods"}, true},
+		{[]string{"can-i", "auth"}, false},
+		{[]string{"auth", "pod"}, false},
+		{[]string{"pods", "pods"}, false},
+		{[]string{"kubectl", "auth", "can-i", "get", "pods", "extra"}, false},
+	} {
+		if got := c.HasTokens(c2.tokens...); got != c2.want {
+			t.Errorf("HasTokens(%q) = %v, want %v", c2.tokens, got, c2.want)
+		}
+	}
+	if (Call{}).HasToken("x") || !(Call{}).HasTokens() {
+		t.Error("an empty Call has no token, and matches no tokens")
+	}
+}
+
+// TestMatch: the first matching rule answers, a call no rule matches goes to rest, a nil
+// rest gives the zero Reply, and the rules are copied.
+func TestMatch(t *testing.T) {
+	rules := []Rule{
+		{Tokens: []string{"get", "pods"}, Reply: Reply{Stdout: "pods"}},
+		{Tokens: []string{"get"}, Reply: Reply{Stdout: "get"}},
+	}
+	s := Match(func(n int, _ Call) Reply { return Reply{Stdout: fmt.Sprintf("rest %d", n)} }, rules...)
+	rules[0].Reply.Stdout = "edited after Match"
+	for _, c := range []struct {
+		n    int
+		argv []string
+		want string
+	}{
+		{0, []string{"kubectl", "get", "pods"}, "pods"},
+		{1, []string{"kubectl", "get", "nodes"}, "get"},
+		{2, []string{"kubectl", "apply"}, "rest 2"},
+	} {
+		if got := s(c.n, Call{Argv: c.argv}).Stdout; got != c.want {
+			t.Errorf("%q answered %q, want %q", c.argv, got, c.want)
+		}
+	}
+	if r := Match(nil, rules...)(0, Call{Argv: []string{"kubectl", "apply"}}); r != (Reply{}) {
+		t.Errorf("nil rest answered %+v, want the zero Reply", r)
+	}
+	f := &Fake{Script: Match(nil, Rule{Tokens: []string{"rm"}, Reply: Reply{Err: errors.New("no")}})}
+	if err := f.Run(context.Background(), cmd("podman", "rm", "x"), nil, nil); err == nil {
+		t.Error("Match through a Fake did not answer the matching call")
+	}
+}
+
+// TestRecorder: each stream is kept apart, All joins them in the order of the writes, the
+// zero value is ready, and a Write copies its bytes.
+func TestRecorder(t *testing.T) {
+	var r Recorder
+	if r.Out() != "" || r.Err() != "" || r.All() != "" {
+		t.Error("a zero Recorder is not empty")
+	}
+	buf := []byte("one")
+	if n, err := r.Stdout().Write(buf); n != 3 || err != nil {
+		t.Errorf("Write = %d, %v", n, err)
+	}
+	copy(buf, "XXX")
+	_, _ = io.WriteString(r.Stderr(), "two ")
+	_, _ = io.WriteString(r.Stdout(), " three")
+	if r.Out() != "one three" || r.Err() != "two " || r.All() != "onetwo  three" {
+		t.Errorf("Out = %q, Err = %q, All = %q", r.Out(), r.Err(), r.All())
+	}
+	f := &Fake{Script: Seq(Reply{Stdout: "o", Stderr: "e"})}
+	_ = f.Run(context.Background(), cmd("x"), r.Stdout(), r.Stderr())
+	if !strings.HasSuffix(r.All(), "oe") {
+		t.Errorf("All = %q, want it to end with the Fake's writes in order", r.All())
+	}
+}
+
+// TestRecorderConcurrentStreams: two goroutines write to the two streams at once and every
+// byte is accounted for. Run with DEV_RACE=1 to have the race detector check the locking.
+func TestRecorderConcurrentStreams(t *testing.T) {
+	var r Recorder
+	const each = 500
+	var wg sync.WaitGroup
+	for _, w := range []struct {
+		out io.Writer
+		c   string
+	}{{r.Stdout(), "o"}, {r.Stderr(), "e"}} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < each; i++ {
+				_, _ = io.WriteString(w.out, w.c)
+			}
+		}()
+	}
+	wg.Wait()
+	if r.Out() != strings.Repeat("o", each) || r.Err() != strings.Repeat("e", each) {
+		t.Errorf("Out has %d bytes and Err %d, want %d each", len(r.Out()), len(r.Err()), each)
+	}
+	if all := r.All(); len(all) != 2*each || strings.Count(all, "o") != each {
+		t.Errorf("All has %d bytes, want %d with %d of each", len(all), 2*each, each)
+	}
+}
+
 func TestFakeAttach(t *testing.T) {
 	boom := errors.New("no tty")
 	f := &Fake{Script: Seq(Reply{Code: 7}, Reply{Err: boom})}

@@ -19,6 +19,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hafio/go-deploy-utility/exitcode"
@@ -114,11 +115,15 @@ func Loop(ctx context.Context, o Options, refresh func(now time.Time) error) err
 // whatever the refresh wrote before failing, and then goes to Warn, so no clear
 // can wipe the message. Otherwise it is Loop: the same Options, checks, pause,
 // retry and quiet end.
+//
+// The frame writer may be written from several goroutines at once. A write that arrives
+// after the refresh returned is dropped, so it cannot land in a later frame.
 func LoopFrames(ctx context.Context, o Options, refresh func(now time.Time, frame io.Writer) error) error {
-	var frame, screen bytes.Buffer
+	var screen bytes.Buffer
 	return loop(ctx, o, refresh != nil, func(t time.Time) error {
-		frame.Reset()
-		err := refresh(t, &frame)
+		frame := &frameWriter{}
+		err := refresh(t, frame)
+		body := frame.finish()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -127,10 +132,35 @@ func LoopFrames(ctx context.Context, o Options, refresh func(now time.Time, fram
 		}
 		screen.Reset()
 		screen.WriteString(o.head(t))
-		screen.Write(frame.Bytes())
+		screen.Write(body)
 		o.Out.Write(screen.Bytes())
 		return err
 	})
+}
+
+// frameWriter is one pass's frame: safe for several goroutines, and closed by finish so a
+// late write from a goroutine the refresh left behind is dropped.
+type frameWriter struct {
+	mu   sync.Mutex
+	buf  bytes.Buffer
+	done bool
+}
+
+func (f *frameWriter) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.done {
+		f.buf.Write(p)
+	}
+	return len(p), nil
+}
+
+// finish closes the writer and returns what it holds.
+func (f *frameWriter) finish() []byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.done = true
+	return f.buf.Bytes()
 }
 
 // loop checks o and then makes one pass per interval until ctx is done. set says

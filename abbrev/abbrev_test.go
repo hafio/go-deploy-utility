@@ -387,3 +387,26 @@ func TestToolAliasDeclarationsConstruct(t *testing.T) {
 		})
 	}
 }
+
+// TestResolve pins Resolve: a canonical word and a short form give the canonical
+// spelling, and an unknown word gives the error a tool prints, with every word the set
+// takes -- short forms beside their words, or bare when there are none.
+func TestResolve(t *testing.T) {
+	platforms := New("platform", sample().Entries()[:3])
+	for _, in := range []string{"docker", "dk"} {
+		if got, err := platforms.Resolve(in); got != "docker" || err != nil {
+			t.Errorf("Resolve(%q) = %q, %v; want docker, nil", in, got, err)
+		}
+	}
+	_, err := platforms.Resolve("x")
+	const want = `invalid platform "x": expected kubernetes (kube), docker (dk) or podman (pm)`
+	if err == nil || err.Error() != want {
+		t.Errorf("Resolve(unknown) error = %v, want %q", err, want)
+	}
+	plain := New("action", []Entry{{Canonical: "start"}, {Canonical: "stop"}})
+	_, err = plain.Resolve("")
+	const wantPlain = `invalid action "": expected start or stop`
+	if err == nil || err.Error() != wantPlain {
+		t.Errorf("Resolve on a set with no short forms error = %v, want %q", err, wantPlain)
+	}
+}

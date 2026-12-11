@@ -134,6 +134,17 @@ func (s *Set) Expand(word string) (string, bool) {
 	return c, ok
 }
 
+// Resolve is Expand with the error phrased: the canonical spelling, or an error that
+// names the kind, the word and every word the set takes, as List renders them. The error
+// is plain; the tool marks it as a usage error.
+func (s *Set) Resolve(word string) (string, error) {
+	c, ok := s.expand[word]
+	if !ok {
+		return "", fmt.Errorf("invalid %s %q: expected %s", s.kind, word, s.List())
+	}
+	return c, nil
+}
+
 // Short returns the short forms approved for a canonical name, or nil.
 func (s *Set) Short(canonical string) []string {
 	for _, e := range s.entries {

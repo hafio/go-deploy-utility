@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hafio/go-deploy-utility/goldentest"
 	"github.com/hafio/go-deploy-utility/notice"
 )
 
@@ -44,10 +45,8 @@ func TestBodyShape(t *testing.T) {
 	if len(b) == 0 {
 		t.Fatal("Body() is empty")
 	}
-	for i, c := range b {
-		if c != '\n' && (c < 0x20 || c > 0x7e) {
-			t.Fatalf("body has byte 0x%02x at offset %d; it must be plain ASCII with LF endings", c, i)
-		}
+	if err := goldentest.CheckASCII(b); err != nil {
+		t.Fatalf("body must be plain ASCII with LF endings: %v", err)
 	}
 	s := string(b)
 	if !strings.HasSuffix(s, "\n") || strings.HasSuffix(s, "\n\n") {
