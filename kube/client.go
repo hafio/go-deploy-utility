@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hafio/go-deploy-utility/charset"
 	"github.com/hafio/go-deploy-utility/containerart/kubernetes"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
-	"github.com/hafio/go-deploy-utility/execguard"
 	"github.com/hafio/go-deploy-utility/internal/clientcore"
 	"github.com/hafio/go-deploy-utility/runner"
 )
@@ -31,7 +31,7 @@ type Config struct {
 	CLI string
 
 	// ContextFile, when set, is the kubeconfig file every command uses, written
-	// `--kubeconfig=<file>`. It passes execguard.CheckHostPath, so a leading `~` is
+	// `--kubeconfig=<file>`. It passes charset.CheckHostPath, so a leading `~` is
 	// refused (the tool expands it), and it does not start with `-`.
 	ContextFile string
 
@@ -65,7 +65,7 @@ func New(s runner.Setup, cfg Config) (*Client, error) {
 	}
 	var flags []string
 	if cfg.ContextFile != "" {
-		if err := execguard.CheckHostPath("Config.ContextFile", cfg.ContextFile); err != nil {
+		if err := charset.CheckHostPath("Config.ContextFile", cfg.ContextFile); err != nil {
 			return nil, err
 		}
 		if strings.HasPrefix(cfg.ContextFile, "-") {

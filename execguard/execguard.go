@@ -20,10 +20,9 @@
 // inert even if nobody validated first, and the two enforcement points cannot
 // drift because there is only one definition to drift from.
 //
-// CheckHostPath sits beside Check for a different input: a host path that lands in a
-// mount line, which a tool gates at load, before anything is rendered. The character
-// rules both draw on are in package charset; the names here re-export them until the
-// last adoption step.
+// The character rules, and CheckHostPath, the gate for a host path that lands in a
+// mount line, are in package charset; the names here re-export the character rules
+// until the last adoption step.
 //
 // The honest limit: a flag's VALUE is an unvalidatable position. Argument arity
 // is unknowable without modelling every flag of every allowed binary, so the token
@@ -173,47 +172,6 @@ func Approve(tool string, names []string) (Approvals, error) {
 		set[base(name)] = true
 	}
 	return Approvals{names: set}, nil
-}
-
-// CheckHostPath is the one gate for a host path that lands in a mount source (a
-// compose volume, a quadlet Volume= line, a file the tool opens). It runs on the value
-// as written, before any expansion: valid UTF-8, no control, invisible or whitespace
-// character, none of UnsafeChars except the backslash (a Windows path is a path), and
-// no leading '~', since the tool expands a tilde itself and one that survives would
-// name a directory literally called '~'. An embedded '~' is an 8.3 short name and
-// passes, and so does a colon: the renderer decides what a colon does to its line.
-//
-// An empty path passes: whether a field may be empty is the mandatory-field check's
-// question. field names the value in the message; the message never shows the path.
-func CheckHostPath(field, p string) error {
-	if p == "" {
-		return nil
-	}
-	if !utf8.ValidString(p) {
-		return fmt.Errorf("%s is not valid UTF-8; re-save its source as UTF-8", field)
-	}
-	if j := strings.IndexFunc(p, charset.IsControl); j >= 0 {
-		c, _ := utf8.DecodeRuneInString(p[j:])
-		return fmt.Errorf("%s contains a control character (0x%02x) at offset %d", field, c, j)
-	}
-	if j := strings.IndexFunc(p, charset.IsInvisible); j >= 0 {
-		c, _ := utf8.DecodeRuneInString(p[j:])
-		return fmt.Errorf("%s contains an invisible formatting character (U+%04X) at offset %d; it cannot "+
-			"be seen in a review or a log line", field, c, j)
-	}
-	if j := strings.IndexFunc(p, charset.IsSpace); j >= 0 {
-		return fmt.Errorf("%s contains whitespace at offset %d; a mount line is written as "+
-			"source:target:options on one line, so a path with a space cannot be delimited", field, j)
-	}
-	if j := strings.IndexAny(p, strings.ReplaceAll(charset.UnsafeChars, `\`, "")); j >= 0 {
-		return fmt.Errorf("%s contains a character from the unsafe set at offset %d; it is written verbatim "+
-			"into a compose file or quadlet unit, where it changes how the line is read", field, j)
-	}
-	if strings.HasPrefix(p, "~") {
-		return fmt.Errorf("%s starts with '~', which nothing after this check expands; write the path out "+
-			"in full, or expand the tilde before checking", field)
-	}
-	return nil
 }
 
 // IsControl reports the control characters no token may carry: C0, DEL and C1.

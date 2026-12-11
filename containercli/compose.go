@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hafio/go-deploy-utility/charset"
 	"github.com/hafio/go-deploy-utility/envref"
-	"github.com/hafio/go-deploy-utility/execguard"
 	"github.com/hafio/go-deploy-utility/internal/clientcore"
 	"github.com/hafio/go-deploy-utility/runner"
 )
@@ -22,7 +22,7 @@ type ComposeOptions struct {
 	Project string
 
 	// Dir anchors the file's relative paths (`--project-directory`). It is a host path
-	// that is not empty, does not start with '-' and passes execguard.CheckHostPath.
+	// that is not empty, does not start with '-' and passes charset.CheckHostPath.
 	Dir string
 
 	// Env holds KEY=VALUE entries for the compose child alone, the secrets and the
@@ -39,7 +39,7 @@ type ComposeOptions struct {
 // or the standalone `docker-compose`, as Config.Compose says. Refused before anything
 // runs, as runner.ErrNotStarted that never shows the value: an empty file, a project
 // that fails CheckName, a directory that is empty, starts with '-' or fails
-// execguard.CheckHostPath, and an environment entry that is not KEY=VALUE with a
+// charset.CheckHostPath, and an environment entry that is not KEY=VALUE with a
 // variable name envref.ValidName takes. On Podman it is runner.ErrUnsupported before
 // any run, and before any argument check. A failed command is the plain failure with
 // the engine's stderr.
@@ -84,7 +84,7 @@ func checkCompose(op string, o ComposeOptions) error {
 		return notStarted(op, errors.New("the project directory starts with '-', which compose would read as a "+
 			"flag (the value is not shown)"))
 	}
-	if err := execguard.CheckHostPath("the project directory", o.Dir); err != nil {
+	if err := charset.CheckHostPath("the project directory", o.Dir); err != nil {
 		return notStarted(op, err)
 	}
 	for i, e := range o.Env {

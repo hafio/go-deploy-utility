@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-131 test files, 1099 test functions. Two are not tests, and both are os/exec
+132 test files, 1100 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -33,15 +33,15 @@ helper-process shims that the tests re-execute as a child:
 
 | Package | Files | Tests |
 | --- | --- | --- |
-| root (`deployutility`) | 1 | 2 |
+| root (`deployutility`) | 2 | 3 |
 | exitcode | 1 | 12 |
 | abbrev | 1 | 14 |
 | notice | 1 | 8 |
 | notice/noticetest | 1 | 15 |
 | paritydoc | 1 | 9 |
-| charset | 1 | 7 |
+| charset | 2 | 9 |
 | confirm | 3 | 25 |
-| execguard | 3 | 29 |
+| execguard | 2 | 27 |
 | envref | 1 | 10 |
 | runner | 6 | 73 |
 | runner/runnertest | 1 | 14 |
@@ -68,7 +68,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **131** | **1099** |
+| **Total** | **132** | **1100** |
 
 `internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
 hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -88,12 +88,13 @@ detector would give a host-shaped answer.
 Source "new" means the test was written here. A lifted test names its origin
 as repo and file: A is solmq-conn-util, B is solace-util.
 
-### root, docs_test.go
+### root, docs_test.go and imports_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestEveryDocCarriesTheSupportNotice` | README.md and every `docs/*.md` open with this module's notice directly under the H1; `docs/handoff/` is not checked | B `internal/cli/commanddoc_test.go`, re-targeted |
 | `TestTheCatalogueMatchesTheTests` | `docs/test.md` lists every test by name, and its summary sentence and package table match the tree, checked by `cataloguetest.Assert` | new |
+| `TestThePackageTableMatchesTheImports` | The table "Packages and imports" in `docs/developer.md` matches the imports of every Go file in the module: a package with no row, a row for no package and a differing cell all fail | new |
 
 ### exitcode, exitcode_test.go
 
@@ -193,6 +194,15 @@ which stays where it is; no test of these names existed in `execguard`.
 | `TestCheckValue` | Plain, leading dash, embedded tilde and a literal U+FFFD pass; empty, control, C1, NEL, whitespace, invisible, invalid UTF-8, a leading tilde and every unsafe character are refused with the rule and offset | new (T1) |
 | `TestCheckValueNoEcho` | Refusals built around `hunter2` name the field and show neither the marker nor the whole input | new (T1) |
 
+### charset, hostpath_test.go
+
+External package.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestCheckHostPath` | Relative, absolute, drive-root, backslash, 8.3 and empty paths pass; a leading tilde, controls, invisible and whitespace characters, invalid UTF-8 and every unsafe character but the backslash are refused with the rule and offset | new (T1) in `execguard`, moved to `charset` 2026-12-11 |
+| `TestCheckHostPathNoEcho` | Refusals built around `hunter2` name the field and show neither the marker nor the whole path | new (T1) in `execguard`, moved to `charset` 2026-12-11 |
+
 ### confirm, terminal_test.go, line_test.go, prompter_test.go
 
 Since T2 `confirm.IsCharDevice` delegates to `internal/terminal`; its three tests keep their
@@ -261,16 +271,14 @@ keys) stay in B.
 | `TestScopeOmitted` | The allowlist message with and without a scope | new |
 | `TestExportedCharset` | `UnsafeChars`, `PathSeparators`, `IsControl`, `IsInvisible`, `ApproveFlag` | new |
 
-### execguard, charset_test.go, hostpath_test.go
+### execguard, charset_test.go
 
-External package. T1 adds the `charset` re-exports and `CheckHostPath`.
+External package. T1 adds the `charset` re-exports.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestCharsetReexport` | Each re-exported name equals its `charset` twin over the basic plane, `IsControl` on NEL excepted | new (T1) |
 | `TestIsControlNELStaysUntilAdoption` | `execguard.IsControl` still leaves NEL out while `charset.IsControl` includes it; the last adoption step makes them one | new (T1) |
-| `TestCheckHostPath` | Relative, absolute, drive-root, backslash, 8.3 and empty paths pass; a leading tilde, controls, invisible and whitespace characters, invalid UTF-8 and every unsafe character but the backslash are refused with the rule and offset | new (T1) |
-| `TestCheckHostPathNoEcho` | Refusals built around `hunter2` name the field and show neither the marker nor the whole path | new (T1) |
 ### envref, envref_test.go
 
 Neither tool tests its resolver on its own: B through `Load`, A through
@@ -1555,7 +1563,7 @@ Built on unix only.
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestDiffEqualTextsReportNothing` | Equal texts, empty ones included, give an empty report | new |
-| `TestDiffReports` | Every report shape in full: zero to three context lines, which text ends first, an empty text, the final newline alone, characters the quoting makes visible, and a long line printed whole | new |
+| `TestDiffReports` | Every report shape in full: zero to three context lines, which text ends first, an empty text, the final newline alone, characters the quoting makes visible, a character outside ASCII shown as its escape, and a long line printed whole | new |
 
 ### cataloguetest, cataloguetest_test.go
 
@@ -1701,7 +1709,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from X, the golden diff, the catalogue gate and the watch loop's usage error (2026-12-10; W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from Y, the package table and its gate (2026-12-11; X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

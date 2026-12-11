@@ -1,7 +1,8 @@
 // Package charset holds the character rules every other package of the module
 // shares: which runes are control characters, which are invisible, which are
 // whitespace, which ASCII characters no command token or host path may carry, and
-// CheckValue, the check for a plain value that is written bare.
+// CheckValue, the check for a plain value that is written bare, and CheckHostPath, the
+// gate for a host path that lands in a mount line.
 //
 // It imports nothing of the module, so the command guard (execguard), the runner,
 // the renderers and the clients can all use it without depending on one another.
@@ -105,6 +106,48 @@ func CheckValue(field, v string) error {
 	}
 	if strings.HasPrefix(v, "~") {
 		return fmt.Errorf("%s starts with '~', which nothing downstream expands; write the path out in full", field)
+	}
+	return nil
+}
+
+// CheckHostPath is the one gate for a host path that lands in a mount source (a
+// compose volume, a quadlet Volume= line, a file the tool opens). It runs after the
+// tool has expanded a leading '~' and before a relative path is rebased. The path must
+// be valid UTF-8 and hold no control, invisible or whitespace character, none of
+// UnsafeChars except the backslash (a Windows path is a path), and no leading '~': one
+// that survives the expansion would name a directory literally called '~'. An embedded
+// '~' is an 8.3 short name and passes, and so does a colon: the renderer decides what a
+// colon does to its line.
+//
+// An empty path passes: whether a field may be empty is the mandatory-field check's
+// question. field names the value in the message; the message never shows the path.
+func CheckHostPath(field, p string) error {
+	if p == "" {
+		return nil
+	}
+	if !utf8.ValidString(p) {
+		return fmt.Errorf("%s is not valid UTF-8; re-save its source as UTF-8", field)
+	}
+	if j := strings.IndexFunc(p, IsControl); j >= 0 {
+		c, _ := utf8.DecodeRuneInString(p[j:])
+		return fmt.Errorf("%s contains a control character (0x%02x) at offset %d", field, c, j)
+	}
+	if j := strings.IndexFunc(p, IsInvisible); j >= 0 {
+		c, _ := utf8.DecodeRuneInString(p[j:])
+		return fmt.Errorf("%s contains an invisible formatting character (U+%04X) at offset %d; it cannot "+
+			"be seen in a review or a log line", field, c, j)
+	}
+	if j := strings.IndexFunc(p, IsSpace); j >= 0 {
+		return fmt.Errorf("%s contains whitespace at offset %d; a mount line is written as "+
+			"source:target:options on one line, so a path with a space cannot be delimited", field, j)
+	}
+	if j := strings.IndexAny(p, strings.ReplaceAll(UnsafeChars, `\`, "")); j >= 0 {
+		return fmt.Errorf("%s contains a character from the unsafe set at offset %d; it is written verbatim "+
+			"into a compose file or quadlet unit, where it changes how the line is read", field, j)
+	}
+	if strings.HasPrefix(p, "~") {
+		return fmt.Errorf("%s starts with '~', which nothing after this check expands; write the path out "+
+			"in full, or expand the tilde before checking", field)
 	}
 	return nil
 }

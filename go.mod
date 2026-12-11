@@ -2,7 +2,7 @@ module github.com/hafio/go-deploy-utility
 
 go 1.27
 
-toolchain go1.27.3
+toolchain go1.27.5
 
 tool golang.org/x/vuln/cmd/govulncheck
 

@@ -63,6 +63,8 @@ reaches a file.
 
 ## 2. Package layout and imports
 
+Superseded by docs/developer.md, "Packages and imports" (2026-12-11). Kept as written.
+
 ```
 containerart/writer      one YAML node writer, one unit-line writer, the two quotes
 containerart/workload    the description, value types, parsers, checks, FieldError

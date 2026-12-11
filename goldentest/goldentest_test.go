@@ -19,7 +19,8 @@ func TestDiffEqualTextsReportNothing(t *testing.T) {
 
 // TestDiffReports pins every report shape in full: where the difference falls (zero
 // to three context lines), which text ends first, an empty text, the final newline
-// alone, characters the quoting makes visible, and a line printed whole.
+// alone, characters the quoting makes visible (a character outside ASCII is shown as its
+// escape), and a line printed whole.
 func TestDiffReports(t *testing.T) {
 	long := strings.Repeat("x", 500)
 	for _, c := range []struct{ name, got, want, report string }{
@@ -112,6 +113,28 @@ func TestDiffReports(t *testing.T) {
 			`first difference at line 1:` + "\n" +
 				`  got:    "a\r"` + "\n" +
 				`  want:   "a"`,
+		},
+		{
+			"a character outside ASCII is shown as its escape, in the context too",
+			"caf\u00e9\nsol\u0430ce\n", "caf\u00e9\nsolace\n",
+			`first difference at line 2:` + "\n" +
+				`       1  "caf\u00e9"` + "\n" +
+				`  got:    "sol\u0430ce"` + "\n" +
+				`  want:   "solace"`,
+		},
+		{
+			"got ends first and the want line holds a character outside ASCII",
+			"a\n", "a\n\u2013\n",
+			`first difference at line 2: got has no line 2` + "\n" +
+				`       1  "a"` + "\n" +
+				`  want:   "\u2013"`,
+		},
+		{
+			"want ends first and the got line holds a character outside ASCII",
+			"a\n\U0001f600\n", "a\n",
+			`first difference at line 2: want has no line 2` + "\n" +
+				`       1  "a"` + "\n" +
+				`  got:    "\U0001f600"`,
 		},
 		{
 			"a long line is printed whole", long + "y\n", long + "z\n",

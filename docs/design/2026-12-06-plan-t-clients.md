@@ -165,6 +165,8 @@ edits below are made by T1 (first four) or by the part named; this plan changes 
 
 ## Packages and imports (review item 5, for the clients)
 
+Superseded by docs/developer.md, "Packages and imports" (2026-12-11). Kept as written.
+
 New packages: `internal/clientcore` (the shared executor core), `internal/terminal` (terminal
 facts and the attach session), and `charset` (the character rules, open 7). Every other part adds
 files to a package that exists. Imports, each leaf first, no cycles:
@@ -2182,15 +2184,17 @@ built), not designed.
 | 4 | T3 to T9 (the clients) | M | built, each with a go-ahead note (T3 `4908b08`, T4 `283a1ea`, T5 `91d5801`, T6 `4816715`, T7 `1bdf889`, T8 `20f88cc`, T9 `5a7c8c7`, 2026-12-10) |
 | 5 | S11 and gdu 7: one atomic write for every `generate` output and installed file (temp file, rename, mode by umask, symlink refused), checked on Windows (review item 9) | M, used by A and B | built 2026-12-10 as `atomicfile` ([plan W](2026-12-10-plan-atomic-write.md)): the owner ruled the name, a failed rename on Windows fails at once, and a reader form; the Windows rows first run in the tag pipeline |
 | 6 | gdu 5 (one diff helper beside `artifacttest`), gdu 8 (a test-catalogue gate) and gdu 13 (the watch loop ends on a usage error) | M | built 2026-12-10 as `goldentest`, `cataloguetest` and a change to `watch` ([plan X](2026-12-10-plan-diff-catalogue-watch.md)): the owner answered the three open points, the diff's shape, the catalogue layout and nothing for the watch |
-| 7 | Review item 5: package inventory and import graph for everything proposed | M | drafted for T in this plan; for R1 to R5 in their plans; one merged table not written |
-| 8 | Review item 10: sweep of both tools for parallel code (B `internal/output`, the two `examples` packages, the `generate` writer); decides the `output` package | A and B read-only, then M | not designed; the `output` package waits on the output-model decision (docs/developer.md) |
+| 7 | Review item 5: package inventory and import graph for everything proposed | M | built 2026-12-11 ([plan Y](2026-12-10-plan-package-table.md)): the merged table "Packages and imports" in docs/developer.md, and a root test that fails when it and the code disagree |
+| 7a | gdu 2: the `tilde` package, the leading-`~` expansion both tools share, with the home directory an argument (decided 2026-11-13 to 2026-11-15) | M | not designed; given this row on 2026-12-11 ([plan Y](2026-12-10-plan-package-table.md), "Accepted and not built", home 7a); its own small plan, before 11 |
+| 8 | Review item 10: sweep of both tools for parallel code (B `internal/output`, the two `examples` packages, the `generate` writer); decides the `output` package; and, since 2026-12-11, every accepted addition that no plan built ([plan Y](2026-12-10-plan-package-table.md), "Accepted and not built", home 8: N72, N73, N75, the rest of N74, N20, N22, N63, N64, N1, part of N7, the rest of N12, and five closing bullets), each ruled with both tools read: before v1, after v1, or dropped | A and B read-only, then M | not designed; the `output` package waits on the output-model decision (docs/developer.md) |
 | 9 | The flatten of the env file (gdu 19, E1 to E25, ruling 11): [../review/2026-11-17-env-layout.md](../review/2026-11-17-env-layout.md); every key decided by 2026-11-27 (docs/todo.md item 19) | A and B | decided (the owner approved the layout 2026-12-06); building it is part of 11 |
-| 10 | Review item 8: the three edit lists (parity body, docs/developer.md and package docs, docs/test.md and smoke rows); this plan gives the second and third for the clients | M, A and B docs | partly drafted (this plan); parity body list not designed |
-| 11 | Adoption plan for A and B, one round per tool (open 22), drafted after this plan's approval (renderer adoption, labels, config keys, clients, builders private, the removals M3, M7, M12, M15, M17 and the `execguard` rules) | A and B, M plan | not designed |
+| 10 | Review item 8: the three edit lists (parity body, docs/developer.md and package docs, docs/test.md and smoke rows); this plan gives the second and third for the clients; since 2026-12-11 also the document lines of [plan Y](2026-12-10-plan-package-table.md), "Accepted and not built", home 10 (N5, the S1 doc lists, the parity rows of N8, N43, N63 and gdu 1, 3, 6, 9, 10, 11, 12, 14, 19, rule 5 and rule 13) | M, A and B docs | partly drafted (this plan); parity body list not designed |
+| 11 | Adoption plan for A and B, one round per tool (open 22), drafted after this plan's approval (renderer adoption, labels, config keys, clients, builders private, the removals M3, M7, M12, M15, M17 and the `execguard` rules); since 2026-12-11 also every accepted removal, rename, move and message change that no plan built ([plan Y](2026-12-10-plan-package-table.md), "Accepted and not built", home 11: N18, N19, N23, N24, N35, N36, N37, N66 to N70, the three CR-0001 removals, the `confirm` and wording bullets, `quadlet.Secret` and the N25 helpers, the rest of the M table), and, as its own question to the owner, what replaces the label method of gdu 16 and 18 | A and B, M plan | not designed |
 | 12 | Renderer adoption: `compose.File`, `quadlet.Unit`, `kubernetes.Manifest`, the lib annotation stamped in each tool's `build` task, `Identity`, goldens changed once | A, B | decided (design note section 8, 10); steps not designed |
 | 13 | Client adoption: both tools replace their wrappers with the clients; builders go private (open 2) | A, B | decided (design note section 6); steps not designed |
 | 14 | Review item 7 and design note 9.3 step 3: the new-tool guide and the example tool as a nested module, gated how (every dev-script task runs on `./...` from the root) | M | scope not designed; the example needs the final API, so it follows 4 and 12 |
 | 15 | `docs/parity.md` in both tools through `paritydoc.Check`; `scripts/dev-all.sh pin v1.0.0` | M, A, B | decided (docs/consuming.md); body edits not designed |
+| 15a | The dev scripts and CI: CR-0016 to CR-0020 (decided 2026-11-14, home init-devops) and gdu 15 (`--local`; decided 2026-11-14 to follow the tag) | M scripts, the init-devops skill | not designed; given this row on 2026-12-11 ([plan Y](2026-12-10-plan-package-table.md), "Accepted and not built", home 15a); the owner rules at its go-ahead which parts come before the tag |
 | 16 | Real-engine smoke rows (S7 to S9, R3 and R4, R5, T): all parked "not yet run"; the owner is reminded before any tag | M, A, B hosts | drafted, not run |
 | 17 | The tag: `dev-all.sh regen all scan cov` green in all three, `GOWORK=off ./scripts/dev.sh full` on a clean checkout, then the owner tags, then `resolve`, then `GOWORK=off all scan`, then merge | M, A, B | decided (docs/consuming.md) |
 
@@ -2201,6 +2205,11 @@ written once 4 is built; 11 after 8, 9 and 10; 12 and 13 together after 4, in on
 (open point 22 below); 14 after 4 and 12; 15 to 17 last. Pieces 12 and 13 touch different
 files (artifact producers, and execution wrappers), so within the round they can run in either
 order.
+
+Added 2026-12-11 (owner: "Add them to build plan as per your proposal then. Make sure
+everything gets included."): 7a comes before 11. 15a is placed at its go-ahead, before 17 or
+after the tag. The additions to rows 8, 10 and 11 name where each accepted and unbuilt item is
+put to the owner; none is approved for building by its row.
 
 Ruled 2026-12-09 (owner): before v1.0.0 the module holds only what A and B need, and anything
 else comes after it. The owner also wants the changes simplified and the two tools aligned,

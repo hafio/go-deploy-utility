@@ -4,9 +4,10 @@
 // imports no testing, so each tool's test keeps its own flag and its own golden files.
 //
 // A text is a list of lines: an empty text has none, and otherwise one final newline
-// ends the last line and adds no empty one. Every line is shown with %q, so a tab, a
-// trailing space or a carriage return can be seen, and no line is clipped. The report
-// never ends in a newline.
+// ends the last line and adds no empty one. Every line is shown with %+q, so a tab, a
+// trailing space or a carriage return can be seen and a character outside ASCII is shown
+// as its escape (two lines that differ only by a look-alike letter do not print alike),
+// and no line is clipped. The report never ends in a newline.
 //
 // With N the number of the first line (counted from 1) where the texts differ, the
 // report has one of three shapes:
@@ -61,15 +62,15 @@ func Diff(got, want string) string {
 		fmt.Fprintf(&b, "first difference at line %d:\n", n)
 	}
 	for k := max(0, i-contextLines); k < i; k++ {
-		fmt.Fprintf(&b, "%8d  %q\n", k+1, g[k])
+		fmt.Fprintf(&b, "%8d  %+q\n", k+1, g[k])
 	}
 	switch {
 	case i == len(g):
-		fmt.Fprintf(&b, "  want:   %q", w[i])
+		fmt.Fprintf(&b, "  want:   %+q", w[i])
 	case i == len(w):
-		fmt.Fprintf(&b, "  got:    %q", g[i])
+		fmt.Fprintf(&b, "  got:    %+q", g[i])
 	default:
-		fmt.Fprintf(&b, "  got:    %q\n  want:   %q", g[i], w[i])
+		fmt.Fprintf(&b, "  got:    %+q\n  want:   %+q", g[i], w[i])
 	}
 	return b.String()
 }

@@ -88,7 +88,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | R4 | `containerart/quadlet`, `containerart/workload`, `containerart/writer`, `internal/posture`, `containerart/artifacttest` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r4-quadlet.md). `quadlet.Unit`, `Setting`, `File`, `FileMode` and `Unit.Render`: one `workload.Spec` in, one `.container` unit out, written with `writer.Unit` in the 18 positions of the plan and checked for `SinkQuadlet`; a unit extra is checked against the deny list. `File.Digest` is the SHA-256 of the unit without its digest label line, and the unit then carries it as the last label. `workload`: on quadlet a mount, secret or config target holding whitespace, a quote, a backtick, a backslash, `$` or `,` is refused, and a Secret and a Config may not share a name. `writer`: `Bare` refuses a trailing backslash. `internal/posture`: `shmsize` and `ulimit` join the "keys M writes" group of the quadlet deny list (D1), and `servicename` is denied for renaming the generated service; the podman 5.6 keys `remapusers`, `remapuid`, `remapgid` and `remapuidsize` join the host group beside `userns`. `artifacttest`: `ReadOnly`, `Tmpfs` and `Pull` join the release table. The shipped quadlet helpers stay, each documented as replaced by `Unit.Render`, until the last adoption step. Six hand-written goldens in `containerart/quadlet/testdata`. Imports `workload`, `writer`, `internal/posture` and the standard library; no tool imports `Unit` yet |
 | R5a | `containerart/kubernetes`, `internal/libver`, `containerart/workload`, `containerart/artifacttest`, `kube` | new; plan 2026-12-05 (docs/design/2026-12-05-plan-r5-kubernetes.md), part R5a. `kubernetes.Manifest{Owner, Docs}` with `Render`, `Refs` (removal order, Namespace and Raw CustomResourceDefinition left out) and `Objects` (kind, name, namespace, size against `ObjectLimit`); documents `Secret`, `TLSSecret`, `RegistrySecret`, `Namespace`, `ConfigMap`, `PersistentVolume`, `PersistentVolumeClaim`, `Service`, `Custom` and `Raw`, each through the writer's Kubernetes dialect; every problem is collected before any text is built. Owned documents carry the five `Identity.Labels`, the `deploy.solace.com/lib` annotation (`go-deploy-` plus `internal/libver`, `go-deploy-devel` unstamped), the `deploy.solace.com/version` annotation when set, then the tool's own; `Raw` and an unowned `RegistrySecret` carry none. `workload`: `ValidDNSSubdomain`, and `ValidDataKey` exported. `artifacttest`: `CheckKubernetesOwnership` and `AssertKubernetesOwnership`. `kube.NamespaceManifest` is documented as replaced by `kubernetes.Namespace` at the last adoption step. Six hand-written goldens in `containerart/kubernetes/testdata`. Imports `workload`, `writer`, `internal/libver` and the standard library; no tool imports it yet |
 | R5b | `containerart/kubernetes`, `internal/posture`, `containerart/workload`, `containerart/artifacttest` | new; plan 2026-12-05, part R5b (R5c folded in by the owner). Seven workload documents: `Deployment`, `StatefulSet`, `ReplicaSet`, `DaemonSet`, `Job`, `CronJob` and `Pod`, each a `Meta` plus a shared `Template` (the `workload.Spec` container, init containers, a ConfigMap and its volume, CPU, `Placement`, a TCP liveness probe, mounts, and pod and container extras). Hardening is stated, not inherited: automount off, the seccomp profile, and per container no privilege escalation, not privileged, every capability dropped, a read-only root unless writable, and `runAsNonRoot` whenever a user other than 0 is stated. Secrets are projected volumes with `defaultMode: 0400`; configs mount by `subPath`. `Manifest.Render` also checks across documents: a workload's ConfigMap must be in the manifest, in its namespace, with its keys, and its `Spec.Identity` must be the owner. Names: StatefulSet a DNS label and CronJob a DNS subdomain, each of at most 52; Job a DNS label. `internal/posture`: Kubernetes posture constants and the pod and container deny lists for extras, with `KubernetesCheckedAgainst` (1.30). `workload`: `ValidKubeCPU`, `CheckContainerPath` and Kubernetes-only file checks in `Spec.Check`. `artifacttest`: `CheckKubernetesPosture` and `KubernetesWidening`, and a Pod may carry labels after the five. Ten hand-derived goldens. The R5c row of the plan is part of this one |
-| T1 | `charset`, `internal/clientcore`, `runner`, `runner/runnertest`, `execguard`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T1, with its go-ahead note. `charset`: the character rules and `CheckValue`, `execguard` re-exporting them. `execguard.CheckHostPath`. `runner`: `Setup`, `Result`, `Error` with eight kinds, `DisplayQuote`, `Printable`, `PrintableLines`. `runnertest`: `Fake.Setup`, `AssertResult`, and a `Reply.Code` read by `Run`. `confirm.NoPromptName`. `internal/clientcore`: the executor core every client will share (five stream classes, the bounded stderr tail, the secret buffer that is wiped, `Classify`, per-client `State`). No client yet and no exported name removed or changed; every shipped builder keeps working until the last adoption step |
+| T1 | `charset`, `internal/clientcore`, `runner`, `runner/runnertest`, `execguard`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T1, with its go-ahead note. `charset`: the character rules and `CheckValue`, `execguard` re-exporting them. `CheckHostPath` (in `execguard` as first built; moved to `charset` 2026-12-11). `runner`: `Setup`, `Result`, `Error` with eight kinds, `DisplayQuote`, `Printable`, `PrintableLines`. `runnertest`: `Fake.Setup`, `AssertResult`, and a `Reply.Code` read by `Run`. `confirm.NoPromptName`. `internal/clientcore`: the executor core every client will share (five stream classes, the bounded stderr tail, the secret buffer that is wiped, `Classify`, per-client `State`). No client yet and no exported name removed or changed; every shipped builder keeps working until the last adoption step |
 | T2 | `internal/terminal`, `internal/clientcore`, `runner`, `confirm`, `watch` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T2, with its go-ahead note. `internal/terminal`: `IsCharDevice` (moved from `confirm`), `IsTerminal` (the core's stderr test: the `TCGETS` ioctl on Linux, `GetConsoleMode` on Windows, a character device that is not the null device elsewhere), `EnableVT` returning `(on, restore)` and `CatchInterrupt`, lifted from A's `ignoreInterruptWhileAttached` and `enableVirtualTerminal`. `runner`: `AttachOptions`, `LogOptions` and the `Target` interface, types only. `internal/clientcore`: `Core.Attach`, the interactive session (a session that ran is a success whose code the tool returns; only one that never ran is `ErrNotStarted`), and the stderr tail is now kept under any `2>` redirect, null device included. `confirm.IsCharDevice` and `watch.CanRedraw` delegate to `terminal`; `watch`'s two `enableVT` files become one in `watch.go`. No exported name removed or changed |
 | T3 | `systemd`, `internal/clientcore` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T3, with its go-ahead note. `systemd.Client` (`New`, `With`, `DaemonReload`, `Start`, `Stop`, `Restart`, `State`, `LoadState`, `NRestarts`, `Show`, `Linger`, `EnableLinger`, `Run`, `Output`), `UnitState` with `Active` and `Stopped` ("unknown" is stopped), `ShowOptions`, `RunOptions`, `ValidUnit` and `ValidProperty`. `internal/clientcore`: `Cmd.AnyExit`, read by `Answer` for a command whose stdout is its answer whatever the exit code. Every shipped builder and parser keeps working and now says which method replaces it |
 | T4 | `podman`, `containerart/workload` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T4, with its go-ahead note. `podman.Client` (`New`, `With`, `CreateSecret`, `RemoveSecrets`, `SecretMatches`, `SecretLabels`, `SecretIDs`, `IDMap`, `Unshare`, `Run`, `Output`), `Config`, `RunOptions`, `IDMaps`, `Labels` and `Owned`. The podman version is read once per client, behind a pointer `With` shares, and an unreadable one counts as below 4.7. `workload.CheckSecretName`: the store-name rule a `Secret`'s `Name` passes, exported for the client. Every shipped builder and parser keeps working and now says which method replaces it, except `QuadletDir` and `SystemQuadletDir`, which stay |
@@ -98,7 +98,8 @@ Packages are built in this order. Each step is planned and approved on its own.
 | T8 | `kube`, `runner`, `containercli` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T8, with its go-ahead note. `kube.Pod{Namespace, Name, Container}` and `Client.Pod`, a `runner.Target` pinned by `var _ runner.Target`, whose seven methods call the client's own `Exec`, `ExecOutput`, `Attach`, `Upload`, `CopyTo`, `CopyFrom` and `Logs` (each takes a `Pod`); `WorkloadLogs` (kind and name, for `deployment`, `statefulset`, `daemonset`, `replicaset` and `job`); `SecretKeys` (names only, from a constant template), `CheckSecretKeys` with the pure `MissingKeys`, and `SecretValue` (base64 decoded in the module); `Top` and `TopRow{Pod, Container, CPU, Memory}` (one call for the namespace, rows kept by pod name); `ServerVersion` and `Versions{Client, Server}`. `runner.LogOptions.FromNow` is `--tail 0`, refused together with a `Tail`, and `containercli.Client.Logs` honours it as `kube` does. The seven target methods carry no rule and do not set `KeepStderr`, since kubectl's stderr and the command's are one stream, so a failure there is the plain failure. A local path of `CopyTo` and `CopyFrom` holds no colon (kubectl reads the first one as the end of a pod name). `SecretValue` keeps no stderr, so a refused read is the plain failure. `Exec`, `Upload`, `Logs`, `ExecOptions` and `LogOptions` stay and now say which method replaces them. Not built, by the owner's rulings of 2026-12-10: `ListLabelled` (lookups are by name only), `WhoAmI` (after v1) and `NamespaceLabels`. Least privilege: the Secret reads need `get` on the one Secret, `Top` needs `list` on pod metrics, `ServerVersion` only reaches the API server, and no method escalates |
 | T9 | `kube`, `kube/rbac`, `kube/nsgate`, `confirm` | new; plan 2026-12-06 (docs/design/2026-12-06-plan-t-clients.md), part T9, with its go-ahead note. `kube`: `RunOptions.AnyExit` (read by `Output` only: a command that started and exited non-zero returns the stdout it wrote with the error), `Object{Kind, Name}` with `String()` and `ValidResource`. `kube/rbac`: `Run(ctx, kc, p)` asks the question on a `kube.Client` with `AnyExit`, keeps both streams off the writers and returns a `*RefusedError` (which now answers `errors.Is(err, runner.ErrRefused)`), `ErrUnanswered` with the login hint for no verdict, and `ErrNotStarted` for an argument outside its rule; a probe of `namespaces` with a `Name` is asked `auth can-i <verb> namespaces/<name> -n <name>`, so an identity that may delete only that namespace passes. `rbac` imports `kube` and `charset`. `kube/nsgate`: `DeleteNamespaceName`, `Object` as an alias of `kube.Object`, `DeleteProbeFor(ns)`, `Read(ctx, kc, ns)` and the `Listing` it returns with `Listing.Occupants(owned)`, and the pure `Decide(Facts)` with `Facts` and `Action` (`Keep`, `Delete`, `Ask`). `Read` reads no label and, through one fixed template, only metadata, so no Secret or ConfigMap value leaves kubectl. `nsgate` imports `confirm`. `confirm`: `Prompter.AskName(prompt, want)`, for the typed namespace name. The gate's order is now `Decide`, `Protected`, `Read` and `Occupants`, `rbac.Run` of `DeleteProbeFor`, the questions (a yes, then the typed name), `kube.Client.DeleteNamespace`; `--no-prompt` alone never deletes a namespace. `CanI`, `Check`, `List`, `Occupants(out, owned)` and `DeleteProbe()` stay until adoption and now say what replaces them; `Answer`, `Refused` and `Verdict` stay |
 | W | `atomicfile` | new; plan 2026-12-10 (docs/design/2026-12-10-plan-atomic-write.md). The module's one file-writing helper, standard library only: `Output(path, content)` for a `generate` output, `Install(path, content, mode)` and `InstallFrom(path, reader, mode)` for a file a tool installs, and `Check(path)`, which runs the refusals a write would make and reports whether a regular file is there. Every entry refuses an empty path and a target that exists and is a symbolic link (a dangling one too), a directory or anything else that is not a regular file; only the last element of the path is checked. `Output` leaves the mode to the umask (0666 less the umask, no chmod, secrets included) and creates no directory, so a missing one is an error. `Install` and `InstallFrom` set the exact mode on the open temporary file before the first byte, whatever the umask is, and create missing directories with 0755 (an install only); a mode is refused unless it holds only permission bits and gives the owner read and write; a nil reader is refused. The temporary file is `.atomicfile-<16 hex>.tmp`, created with O_EXCL beside the target, so a file or link planted under its name is never opened. The sequence ends with a sync, a close and a rename over the target; any failure closes and removes the temporary file and returns an error naming the step and the path. The directory is not synced. On Windows the rename is tried once, and a failure says the file may be open in another program, with a hint to close it and run again; the previous file stays whole. No tool changes until adoption |
-| X | `goldentest`, `cataloguetest`, `watch` | new; plan 2026-12-10 (docs/design/2026-12-10-plan-diff-catalogue-watch.md). `goldentest.Diff(got, want)` returns "" for equal texts and otherwise a report of the first line where they part: the header "first difference at line N:", up to three numbered lines of context, then the got and want lines, each shown with `%q` and none clipped; one text with no line N, or only the final newline differing, has its own one-line shape. It reads no file, owns no update flag and imports only the standard library, no `testing`. `cataloguetest.Check(root, Options{Doc, Skip})` and `Assert(t, root, Options)` check a catalogue (`docs/test.md` by default) against the tree: every test function has a row (one test name alone in the first cell), a name is listed in as many tables as functions carry it, the sentence "<F> test files, <N> test functions" is right, and the Package / Files / Tests table has the right row per directory (the word root for the module root) and a Total row; every finding is returned in one error with its line. Imports the standard library only, with `testing`, `go/parser`, `go/ast` and `go/token`. `watch`: a refresh error for which `exitcode.IsUsage` is true ends `Loop` and `LoopFrames` and is returned unchanged, `LoopFrames` draws nothing for it, and every other error is still warned and retried; Ctrl-C still ends both with nil. `watch` now imports `exitcode`. The root test `TestTheCatalogueMatchesTheTests` runs `cataloguetest.Assert` on `docs/test.md`. At adoption they replace A's three `lineDiff` copies and `TestTestCatalogSnapshotInSync`, and B's two `firstDiff` copies; no tool changes until then |
+| X | `goldentest`, `cataloguetest`, `watch` | new; plan 2026-12-10 (docs/design/2026-12-10-plan-diff-catalogue-watch.md). `goldentest.Diff(got, want)` returns "" for equal texts and otherwise a report of the first line where they part: the header "first difference at line N:", up to three numbered lines of context, then the got and want lines, each shown with `%+q` (`%q` as first built; changed 2026-12-11) and none clipped; one text with no line N, or only the final newline differing, has its own one-line shape. It reads no file, owns no update flag and imports only the standard library, no `testing`. `cataloguetest.Check(root, Options{Doc, Skip})` and `Assert(t, root, Options)` check a catalogue (`docs/test.md` by default) against the tree: every test function has a row (one test name alone in the first cell), a name is listed in as many tables as functions carry it, the sentence "<F> test files, <N> test functions" is right, and the Package / Files / Tests table has the right row per directory (the word root for the module root) and a Total row; every finding is returned in one error with its line. Imports the standard library only, with `testing`, `go/parser`, `go/ast` and `go/token`. `watch`: a refresh error for which `exitcode.IsUsage` is true ends `Loop` and `LoopFrames` and is returned unchanged, `LoopFrames` draws nothing for it, and every other error is still warned and retried; Ctrl-C still ends both with nil. `watch` now imports `exitcode`. The root test `TestTheCatalogueMatchesTheTests` runs `cataloguetest.Assert` on `docs/test.md`. At adoption they replace A's three `lineDiff` copies and `TestTestCatalogSnapshotInSync`, and B's two `firstDiff` copies; no tool changes until then |
+| Y | root (test only) | new; plan 2026-12-10 (docs/design/2026-12-10-plan-package-table.md). The section "Packages and imports" and the root test `TestThePackageTableMatchesTheImports` in imports_test.go, which reads every Go file's imports and fails when the table and the code disagree. No package added or changed. Owner ruling of 2026-12-10: the table and a gate |
 
 The `output` package waits until the output-model decision is made, because only
 B uses it until then. Each tool keeps its own version printing.
@@ -358,11 +359,10 @@ Notes on the available packages:
   re-exports the names under their old spelling until the last adoption step,
   with one difference kept on purpose: `execguard.IsControl` still leaves NEL to
   the whitespace check, so no tool changes through `go.work`; the adoption step
-  turns it into a plain re-export. A host-path gate derives its own set from
-  `charset` rather than copying it, or calls `execguard.CheckHostPath`: valid
-  UTF-8, no control, invisible or whitespace character, none of `UnsafeChars`
-  except the backslash, no leading `~` (the tool expands it), an empty path
-  passes, and no message shows the path.
+  turns it into a plain re-export. `charset.CheckHostPath` is the host-path
+  gate: valid UTF-8, no control, invisible or whitespace character, none of
+  `UnsafeChars` except the backslash, no leading `~` (the tool expands it), an
+  empty path passes, and no message shows the path.
 - `envref.Ref` pairs a secret field with its reference key. `Check` needs no
   environment; `Resolve` takes the lookup seam (`os.LookupEnv`, or nil for a
   command with no environment access). An unset or empty variable is an
@@ -453,10 +453,10 @@ Notes on the available packages:
   podman's secret store, never from the file, and targets are absolute.
 - `goldentest.Diff(got, want)` is what a golden test puts in its mismatch message: "" for
   equal texts, else the first line where they part with up to three lines before it, the got
-  and want lines shown with `%q` (so a tab, a trailing space or a carriage return can be
-  seen), or one sentence when only the final newline differs. It imports no `testing`, reads
-  no file and owns no update flag; the tool's message names the stale file and says how to
-  regenerate it.
+  and want lines shown with `%+q` (so a tab, a trailing space or a carriage return can be
+  seen, and a character outside ASCII is shown as its escape), or one sentence when only the
+  final newline differs. It imports no `testing`, reads no file and owns no update flag; the
+  tool's message names the stale file and says how to regenerate it.
 - `cataloguetest` checks a test catalogue (`docs/test.md` by default, `Options.Doc`) against
   the test functions of the tree. A catalogue keeps one test name alone in the first cell of a
   row (the name may be in one pair of backticks), lists a name in as many tables as functions
@@ -730,6 +730,63 @@ Notes on the available packages:
   and `kube.ValidResource` (a name as `api-resources -o name` prints it, at most 253
   characters of lower-case letters, digits, `-` and `.`, a letter or digit at each end).
 
+## Packages and imports
+
+One row per directory that holds a Go file; the module root is `root`. "Imports" is every
+package of the module that the directory's non-test files import. "Tests also import" is
+what its `_test.go` files add, the package itself left out; an empty list is `none`. Rows run
+leaf first: a package comes after everything it imports. The root test
+`TestThePackageTableMatchesTheImports` (imports_test.go) fails when the table and the code
+disagree.
+
+| Package | Imports | Tests also import |
+| --- | --- | --- |
+| `root` | none | `cataloguetest`, `notice`, `notice/noticetest` |
+| `abbrev` | none | none |
+| `atomicfile` | none | none |
+| `cataloguetest` | none | none |
+| `charset` | none | none |
+| `envref` | none | none |
+| `exitcode` | none | none |
+| `goldentest` | none | none |
+| `notice` | none | none |
+| `notice/noticetest` | `notice` | none |
+| `paritydoc` | none | `notice` |
+| `internal/libver` | none | none |
+| `internal/posture` | none | `containerart/compose`, `containerart/quadlet` |
+| `internal/terminal` | none | none |
+| `confirm` | `internal/terminal` | none |
+| `watch` | `exitcode`, `internal/terminal` | none |
+| `execguard` | `charset` | none |
+| `containerart/writer` | none | `containerart/workload` |
+| `containerart/workload` | `envref`, `execguard` | none |
+| `containerart/compose` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest` |
+| `containerart/quadlet` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest` |
+| `containerart/kubernetes` | `containerart/workload`, `containerart/writer`, `internal/libver`, `internal/posture` | `containerart/artifacttest` |
+| `containerart/artifacttest` | `containerart/compose`, `containerart/quadlet`, `containerart/workload`, `internal/libver`, `internal/posture` | none |
+| `runner` | `charset`, `execguard`, `exitcode` | `runner/runnertest` |
+| `runner/runnertest` | `exitcode`, `runner` | none |
+| `internal/build` | `runner` | none |
+| `internal/clientcore` | `charset`, `internal/build`, `internal/terminal`, `runner` | `exitcode`, `runner/runnertest` |
+| `containercli/inspect` | `runner` | none |
+| `containercli` | `charset`, `containerart/workload`, `containercli/inspect`, `envref`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
+| `podman` | `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
+| `rootless` | `podman`, `runner` | none |
+| `systemd` | `charset`, `internal/clientcore`, `runner` | `rootless`, `runner/runnertest` |
+| `kube` | `charset`, `containerart/kubernetes`, `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
+| `kube/rbac` | `charset`, `kube`, `runner` | `runner/runnertest` |
+| `kube/nsgate` | `confirm`, `kube`, `kube/rbac`, `runner` | `runner/runnertest` |
+
+These are rules the graph keeps today. The test checks neither them nor the row order.
+
+- Nothing outside the standard library is imported.
+- An artifact package (`containerart/...`) imports no package that executes (`runner`, the
+  clients). The links run the other way only: the clients import `containerart/workload`,
+  and `kube` also imports `containerart/kubernetes`.
+- A test-support package (`artifacttest`, `noticetest`, `runnertest`, `cataloguetest`) is
+  imported by tests only, and `goldentest` by nothing in the module.
+- An `internal/...` package is out of a tool's reach.
+
 ## Adoption order
 
 Each step lands in M first. Then each tool gets one commit on its
@@ -764,7 +821,8 @@ key naming the user and a way to run podman and `systemctl --user` as that user.
 3. Cut every dependency on tool types: take plain values, small option structs
    or function seams instead.
 4. Lift the tests under their original names and add rows to [test.md](test.md).
-5. Add the package to the table in the README and in this guide.
+5. Add the package to the table in the README and in this guide, and a row to
+   "Packages and imports".
 6. Hand over `./scripts/dev.sh all scan` and record the new coverage total.
 
 ## Dev tasks

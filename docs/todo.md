@@ -213,6 +213,11 @@ expands nothing at load.
 
 - Which keys count as path keys in each tool. Each tool settles its own list.
 
+### Ruled 2026-12-11 (plan Y, docs/design/2026-12-10-plan-package-table.md)
+
+- The `tilde` package was in no road piece. It is now road piece 7a: its own small plan,
+  before the adoption plan.
+
 ## 3. One step order for deploy and remove on every platform
 
 Raised 2026-11-13 from the solmq-conn-util review of its platform pipelines.
@@ -363,6 +368,14 @@ solmq-conn-util keeps one local copy until the shared helper exists (decided 202
   remedy.
 - Correction to "Today": solmq-conn-util's three copies are in three packages and do not
   print alike, and both tools' copies miss texts that differ only in the final newline.
+
+### Ruled 2026-12-11
+
+- `Diff` stays on strings, so a caller writes strings. This replaces the byte slices accepted
+  in N74 of the surface review (2026-11-18); solace-util's three call sites convert at
+  adoption.
+- Every line is shown with `%+q`, not `%q`: a character outside ASCII prints as its escape,
+  so two lines that differ only by a look-alike letter no longer print alike.
 
 ## 6. Every artifact states its network mode
 
@@ -885,6 +898,11 @@ Decided 2026-11-14:
 
 - Nothing in this item.
 
+### Ruled 2026-12-11 (plan Y, docs/design/2026-12-10-plan-package-table.md)
+
+- This item was in no road piece. It is now road piece 15a, with the dev-script findings
+  CR-0016 to CR-0020. The owner rules at its go-ahead which parts come before the tag.
+
 ## 16. One behaviour for stale podman secrets
 
 Raised 2026-11-13 from the solace-util review of its podman secrets (solace-util CR-0042).
@@ -976,6 +994,16 @@ subtracts what it rendered, names each leftover and deletes it by name, not thro
 `apply --prune`. The delete runs after the rollout wait succeeds. When the identity may not
 run the wait, it runs right after the apply. When the wait fails or times out, the leftovers
 stay and a warning names them. A failed delete follows item 16.
+
+### Ruled 2026-12-11 (plan Y, docs/design/2026-12-10-plan-package-table.md)
+
+- The owner's ruling of 2026-12-09 (objects are found by name only, never by label) overrides
+  the finding half of "Decided" above: no listing by label is built. Deleting by name exists
+  (`podman.Client.RemoveSecrets`). "Failed removal" stands.
+- What replaces the label method is put to the owner as its own question in the adoption
+  plan (road piece 11), with item 18 and the fate of `podman.Client.SecretLabels`.
+- Parity rule 5 says both tools remove stale secrets today, and solace-util does not. The
+  rule is reworded or made true with that answer.
 
 ## 17. A readiness wait for OnDelete StatefulSets
 
@@ -1109,6 +1137,12 @@ Decided 2026-11-14:
 
 - The wording of the line that names a deleted leftover. It is settled when the work is
   built.
+
+### Ruled 2026-12-11 (plan Y, docs/design/2026-12-10-plan-package-table.md)
+
+- As in item 16: the ruling of 2026-12-09 overrides the listing by label selector. Deleting
+  by name exists (`kube.Client.DeleteNamed`). The replacement is put to the owner in the
+  adoption plan (road piece 11), together with item 16.
 
 ## 19. One shape for the platform sections of the env file
 

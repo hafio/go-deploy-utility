@@ -1,11 +1,10 @@
-package execguard_test
+package charset_test
 
 import (
 	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/charset"
-	"github.com/hafio/go-deploy-utility/execguard"
 )
 
 // TestCheckHostPath: a relative path, an absolute one, a Windows drive root and a
@@ -42,7 +41,7 @@ func TestCheckHostPath(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := execguard.CheckHostPath("tool.dir", tt.in)
+			err := charset.CheckHostPath("tool.dir", tt.in)
 			switch {
 			case tt.want == "" && err != nil:
 				t.Errorf("CheckHostPath(%q) = %v, want nil", tt.in, err)
@@ -60,7 +59,7 @@ func TestCheckHostPathNoEcho(t *testing.T) {
 		"~/hunter2", "/srv/hunter2\x00", "/srv/hunter2\u200b", "/srv/hunter2 data", "/srv/hunter2$",
 		"/srv/hunter2\xff", "/srv/hunter2\u0085",
 	} {
-		err := execguard.CheckHostPath("tool.dir", in)
+		err := charset.CheckHostPath("tool.dir", in)
 		if err == nil {
 			t.Errorf("CheckHostPath(%q) accepted a bad path", in)
 			continue

@@ -267,3 +267,21 @@ every run.
   test gates it.
 - Not run on a terminal or a cluster: the smoke rows are in docs/smoke.md, section X.
 
+## Changed after X (2026-12-11)
+
+The owner ruled on two points that plan Y (docs/design/2026-12-10-plan-package-table.md) had
+left open: "keep diff on string so caller will write string. switch to %+q".
+
+- Point 1 of `goldentest` stands: `Diff` takes strings. The byte slices accepted in N74 of
+  the surface review are replaced by this ruling.
+- Point 4 changes: every line is printed with `%+q`, not `%q`. `%q` shows a printable
+  character outside ASCII as itself, so a Cyrillic letter, an en dash or a curly quote in one
+  text printed the same as its ASCII look-alike in the other; `%+q` prints it as an escape
+  (`"sol\u0430ce"`). A text that is plain ASCII prints as before.
+- Files: the four format strings and the package comment in `goldentest/goldentest.go`, three
+  rows in `TestDiffReports` (the context line, the got and want lines, and each of the two
+  one-sided shapes hold a character outside ASCII), and the sentences in docs/developer.md
+  and docs/test.md. No name, signature or test count changes.
+- Gates on go1.27.5, 2026-12-11: build, vet, test, scan, the race test and cov passed; the
+  total is 99.9% and `Diff` is covered in full. The three new rows pass, which confirms the
+  escapes that `%+q` prints (`é`, `а`, `–`, `\U0001f600`).
