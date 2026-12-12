@@ -67,6 +67,18 @@ time, both tools in the same step.
   code. A client returns a typed `Refused` error for a refused convenience step
   and the tool turns it into a warning; the module never converts a refusal
   itself.
+- Refuse what cannot be applied. A standard Kubernetes field that a tool takes and applies
+  otherwise (on another platform) and cannot apply in the case at hand is refused by that
+  tool at load: a check that fails every command and says which key, why it cannot be
+  applied and what to do. The tool never drops such a key without a word and never only
+  warns. The module keeps accepting the field, since it is applied elsewhere. The rule
+  reaches no further: a key a tool does not take at all is an unknown key, and no key is
+  kept only to refuse it by name. The case that set the rule (owner 2026-12-13):
+  `extraHosts` is written by solmq-conn-util on all three platforms and by solace-util on
+  docker and podman; on Kubernetes solace-util writes the operator's resource, which has no
+  field for host entries, so it refuses the key there. A word Kubernetes itself does not
+  know is another case: a `host-gateway` entry is an error in `validate` and is left out by
+  every other command.
 - A lifted test keeps its original name, and [test.md](test.md) records its source.
 
 ### Printing through `output`

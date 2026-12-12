@@ -1,4 +1,4 @@
-# Plan AI: the podman floor and `AddHost=`
+# Plan AI: the podman floor, `AddHost=` and `host-gateway` on Kubernetes
 
 Road piece 10c of "Road to the breaking tag" ([plan T](2026-12-06-plan-t-clients.md)).
 Drafted 2026-12-12. NOT approved.
@@ -13,6 +13,10 @@ A is solmq-conn-util, B is solace-util, M is this module.
 - "increase the podman floor version. add in A's plan to refactor this to use AddHost"
 - "For podman floor version, validate shows error, but only warning for execution /
   deployment. M maintains common floor, apps decide to adhere or deviate on their own."
+- "B switches between 5.3 / 4.7 based on if extra-hosts is used"
+- "switch A to behave like B too. sorry i missed this. add extraHosts to B now."
+- "extrahost should also apply to k8 if specified. but doesn't support host-gateway
+  (silently ignored, validate throws error)"
 
 ## What was checked
 
@@ -21,7 +25,10 @@ A is solmq-conn-util, B is solace-util, M is this module.
 - A writes `PodmanArgs=--add-host=` because its floor is 4.5. A's `deploy` and `validate`
   refuse `host-gateway` below podman 4.7 today, and a version that cannot be read is a
   warning (`podmanLiveChecks` on A's `main`).
-- B has no extra hosts and no floor check; its docs name 4.7.
+- On Kubernetes M leaves a `host-gateway` entry out of the Spec and `Check` reports nothing
+  (plan AG). A's `validate` prints a warning for it today, and A's deploy skips it.
+- B has no extra hosts and no floor check; its docs name 4.7. The operator bundle B ships
+  (1.4.2) has no field for host entries.
 - M knows one version question, "4.7 or newer" (`podman.SupportsReplace` and the client's
   cached read), and has no exported read of the version.
 - `artifacttest.CheckQuadletKeys(unit, floor)` takes the floor from the caller and holds a
@@ -38,6 +45,7 @@ A is solmq-conn-util, B is solace-util, M is this module.
 | `artifacttest` | `AddHost` at 5.3 in the release table, citing the tag and the file |
 | Goldens | `hosts_cpu.golden`: four lines change and its floor becomes 5.3. Every other golden keeps its floor |
 | `internal/posture` | `addhost` stays refused as a tool-added line; only its comment changes (M now writes that key) |
+| `KubernetesEnv.Unwritten()` | The `host-gateway` entries that `Spec` leaves out, each as a problem named by its key (`extraHosts[1].ip`) in M's wording: Kubernetes takes an IP address, give the host's. `Check` still reports nothing for them, so a command that calls only `Check` goes on without a word. The name is a proposal |
 
 M decides nothing about errors and warnings and prints nothing: the tool calls `CheckFloor`
 with `podman.Floor` or with a floor of its own, and words the result as an error or as a
@@ -49,18 +57,26 @@ and quadlet has no key for the other two.
 
 ## What the tools do (at adoption, not built here)
 
-- `validate`: a podman below the tool's floor is an error.
+- Each tool keeps its own floor (A 4.5, B 4.7) and passes `podman.Floor` instead when the
+  file states `extraHosts`. The tool picks the floor it hands to `CheckFloor`, so M needs
+  nothing more.
+- `validate`: a podman below that floor is an error.
 - `deploy`: a warning, and the deploy goes on. With `extraHosts` in the file the unit then
   fails to load on such a host; the warning says so.
 - A version that cannot be read is a warning in both, as A's probes are today.
-- A adheres to `podman.Floor`. Its `host-gateway` check at 4.7 goes.
+- A's `host-gateway` check at 4.7 goes.
+- On Kubernetes `extraHosts` is written as the pod's `hostAliases`. A `host-gateway` entry
+  is an error in `validate`, from `KubernetesEnv.Unwritten`, and every other command leaves
+  it out without a word. This replaces the warning of A's `validate`.
+- B gains `extraHosts` in the round on docker and podman, and refuses it on Kubernetes
+  (owner 2026-12-13; [plan AH](2026-12-12-plan-adoption.md)). M accepts the key on all three.
+- Each tool's tests hold a unit without extra hosts to the tool's own floor and a unit with
+  them to `podman.Floor`, through `artifacttest.CheckQuadletKeys`.
 - My reading of "execution / deployment": the commands that change the host warn; a command
   that only reads (status, logs) prints nothing about the floor.
 
 ## Open
 
-- B: adhere to 5.3, or keep 4.7 as its own floor (recommended: nothing B writes needs more,
-  and 5.3 would make `validate` fail on RHEL 8.10 and RHEL 9.4, which ship podman 4.9.4).
 - The owner's yes to this plan.
 
 ## Tests
@@ -71,6 +87,8 @@ and quadlet has no key for the other two.
 - `Client.Version`: one call for it and the 4.7 question together, in either order; a
   failed read returned and not repeated; no answer under the Echo runner.
 - `podman.Floor` can be read by `CheckFloor`.
+- `Unwritten`: nothing without a `host-gateway` entry; one problem per such entry, at its
+  key; the same entries missing from `Spec`; `Check` still silent for them.
 - Render: `TestRenderExtraHosts`, the line order, the zero values, the golden.
 - `CheckQuadletKeys`: `AddHost` refused at 5.2 and passed at 5.3.
 - Coverage stays at or above 99.9%; docs/test.md rows and totals.
@@ -78,9 +96,10 @@ and quadlet has no key for the other two.
 ## Docs
 
 docs/developer.md (the quadlet paragraph, the package table row, a paragraph on the floor
-under "Rules for shared code"), docs/test.md, docs/smoke.md (`AddHost=` on 5.3 with
+under "Rules for shared code"), docs/env-keys.md (what `host-gateway` means on Kubernetes),
+docs/test.md, docs/smoke.md (`AddHost=` on 5.3 with
 `host-gateway` and an IPv6 address; the same unit on a podman below 5.3, recording what
-systemd reports; A's oldest podman becomes 5.3).
+systemd reports; a unit with extra hosts is run on 5.3 as its oldest podman).
 
 ## Executor
 

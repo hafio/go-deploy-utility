@@ -108,40 +108,62 @@ Drafted 2026-12-12 as [plan AG](2026-12-12-plan-module-gaps.md), with the answer
 Quadlet refuses `PodmanArgs` as a tool-added line (`internal/posture`), so `--cpus` and
 `--add-host` cannot be passed in by a tool: both need the typed fields above.
 
-### After plan AG: `AddHost=` and A's podman floor
+### After plan AG: `AddHost=` and the podman floor
 
-Ruled by the owner 2026-12-12, after plan AG was built: "increase the podman floor version.
-add in A's plan to refactor this to use AddHost". Read as:
+Ruled by the owner 2026-12-12, after plan AG was built, in this order:
 
-- A's podman floor rises from 4.5 to 5.3, the first release whose quadlet takes `AddHost=`
-  (podman's release notes for 5.3.0; the build reads the sentence at the tag and cites it).
+1. "increase the podman floor version. add in A's plan to refactor this to use AddHost"
+2. "For podman floor version, validate shows error, but only warning for execution /
+   deployment. M maintains common floor, apps decide to adhere or deviate on their own."
+3. "B switches between 5.3 / 4.7 based on if extra-hosts is used"
+4. "switch A to behave like B too. sorry i missed this. add extraHosts to B now."
+5. "extrahost should also apply to k8 if specified. but doesn't support host-gateway
+   (silently ignored, validate throws error)"
+6. 2026-12-13: "B refuses extraHosts then, M (and A) allows it. add another golden rule:
+   actively refuse (gate + fail) when standard k8 fields that are normally accepted (by M)
+   cannot be applied (in this case for B)."
+7. 2026-12-13: "to clarify, refuse what can't be apply only for those that can be applied
+   otherwise."
+
+Ruling 4 replaces the flat floor of 5.3 that ruling 1 gave A. Together:
+
 - Extra hosts on podman are written as `AddHost=name:ip`, one line per host name, in place
-  of `PodmanArgs=--add-host=name:ip`.
-- A's own `podmangen.go` goes in step 2, so the line is M's: `quadlet.Render` writes it, at
-  the place of the old lines. This is a build step of its own in M, before A's step 2:
+  of `PodmanArgs=--add-host=name:ip`. Quadlet takes the key from podman 5.3 (podman's
+  release notes for 5.3.0; the build reads the sentence at the tag and cites it).
+- A's own `podmangen.go` goes in step 2, so the line is M's: `quadlet.Render` writes it.
+  This is a build step of its own in M, before step 2:
   [plan AI](2026-12-12-plan-podman-floor.md), road piece 10c.
-- A, step 2: the floor in `docs/DESIGN.md`, `docs/configuration.md` and the comments, and A
-  checks its units with `artifacttest.CheckQuadletKeys(unit, podman.Floor)`.
+- M holds the common floor, `podman.Floor` (5.3), and the check `podman.CheckFloor`.
+- Each tool keeps its own floor (A 4.5, B 4.7) and holds the host to M's floor when the
+  file states `extraHosts`.
+- A podman below that floor is an error in `validate` and a warning in `deploy`, which goes
+  on. A version that cannot be read is a warning in both.
+- A's check that refuses `host-gateway` below podman 4.7 goes: the floor check covers it.
+  A's `deploy` no longer refuses such a file, it warns.
+- On Kubernetes `extraHosts` is written (A: the pod's `hostAliases`). A `host-gateway` entry
+  has no form there: `validate` reports it as an error, in M's wording (plan AI), and every
+  other command leaves it out without a word. A's `validate` warns today.
+- B gains the top-level list `extraHosts`: the key in step 1, `extra_hosts` on docker and
+  `AddHost=` on podman in step 2.
+- B on Kubernetes refuses `extraHosts` (ruling 6): B writes the operator's resource, and
+  the operator bundle B ships (1.4.2) has no field for host entries. The refusal is B's own
+  rule at load, so every command fails, with B's wording: the key, the reason, and what to
+  do. On docker and podman B applies the key (rulings 4 and 7).
+- The rule behind ruling 6 is in docs/developer.md, "Rules for shared code" ("Refuse what
+  cannot be applied"). At step 1 every key B takes that reaches Kubernetes is held against
+  the operator's resource; one B applies elsewhere and cannot apply there is refused the
+  same way. A key B does not take at all stays an unknown key (ruling 7, E2).
 - Memory, the CPU count and the CPU list stay on `PodmanArgs=`: `Memory=` needs podman 5.5
   and quadlet has no key for the other two.
+- The parity body gains both rules in step 6: the floor, and "refuse what cannot be applied".
 
-Ruled the same day: "For podman floor version, validate shows error, but only warning for
-execution / deployment. M maintains common floor, apps decide to adhere or deviate on their
-own." So:
-
-- M holds the common floor, `podman.Floor` (5.3), and the check `podman.CheckFloor`; a tool
-  passes M's floor or its own.
-- In a tool, a podman below its floor is an error in `validate` and a warning in `deploy`,
-  which goes on. A version that cannot be read is a warning in both.
-- A adheres to M's floor. Its check that refuses `host-gateway` below podman 4.7 goes, so
-  A's `deploy` no longer refuses such a file: it warns.
-- B adheres or keeps 4.7: open, asked with plan AI.
-- The parity body gains the rule in step 6.
-
-What the floor leaves out, by the podman each release ships: RHEL 8.10 and RHEL 9.4 (4.9.4)
-and RHEL 9.5 (a 5.x below 5.3; the exact number was not confirmed). RHEL 9.6 (5.4.0) and
-RHEL 10 (5.4 and later) are inside. Read from Red Hat's advisories and a rebuild's package
-list on 2026-12-12, not from a host.
+What a user of A loses: a file with `extra-hosts` works on podman 4.5 to 5.2 today, through
+`--add-host`. After step 2 the same file needs podman 5.3: `validate` says so, and a deploy
+warns and then the unit does not load. A's migration page names it. By the podman each
+release ships, that leaves out RHEL 8.10 and RHEL 9.4 (4.9.4) and RHEL 9.5 (a 5.x below
+5.3; the exact number was not confirmed); RHEL 9.6 (5.4.0) and RHEL 10 (5.4 and later) are
+inside. Read from Red Hat's advisories and a rebuild's package list on 2026-12-12, not from
+a host.
 
 ## Part 2: the round
 
@@ -167,7 +189,7 @@ keys are gone after step 1. Until step 3 each tool builds that command line from
 | Step | Size (from the readers) |
 | --- | --- |
 | 1 | 30 keys move, 13 are new, about 22 refuse-by-name keys go (E2); `Port.UnmarshalYAML` and the `create` unmarshalers go; `spec.Expand` goes (plan Z); A's shared `Resources` type splits; A fills its defaults before M's check; about 18 test files, the example file, the generator page (4396 lines, keys by name) |
-| 2 | `dockergen.go` and `podmangen.go` (36 helper calls) and `deploy.go` (8 Kubernetes documents) become three renderer calls; the two Kubernetes golden tests and every compose and quadlet golden change; the podman floor rises from 4.5 to 5.3 and extra hosts become `AddHost=` lines (owner 2026-12-12, "After plan AG") |
+| 2 | `dockergen.go` and `podmangen.go` (36 helper calls) and `deploy.go` (8 Kubernetes documents) become three renderer calls; the two Kubernetes golden tests and every compose and quadlet golden change; extra hosts on podman become `AddHost=` lines and the floor check replaces the `host-gateway` one (owner 2026-12-12, "After plan AG") |
 | 3 | `runner.go` shrinks from 1214 lines to about 225 (podman deploy and remove, probes, the status script); its test (2553 lines, 92 tests) mostly goes to M's own; approvals leave about 33 sites in 12 files; 25 `Combined` and `Split` sites; the namespace gate is rewritten |
 | 4 | 88 prints to stderr and 6 to stdout move to a sink; `statusreport.Table`, `KV` and the banners move to `Table`, `KVBlock` and `Section`; 64 asserting test lines and 158 capture sites; `progress.go` (297 lines) is choice at this step |
 | 5 | `emit`, `runner.WriteFile`, `examples.Write`, `libs.writeAtomic`; three `lineDiff` copies; the catalogue test; `vt_windows.go` and `ignoreInterruptWhileAttached` checked for removal |
@@ -177,7 +199,7 @@ keys are gone after step 1. Until step 3 each tool builds that command line from
 | Step | Size (from the readers) |
 | --- | --- |
 | 1 | 45 key paths change (4 dropped, 1 changes type, 3 change shape), 15 are new, 16 refuse-by-name keys go; five fields would collide with the inlined blocks and go; `expandTilde` goes; `convert` and the generator page (1664 lines) write keys by name |
-| 2 | `render.go` and `hostpath.go` (22 helper calls) become renderer calls; the broker's custom resource is written as a `Custom` object; the operator bundle (8 documents), the sysctl drop-in and `kubectl set env` stay B's own |
+| 2 | `render.go` and `hostpath.go` (22 helper calls) become renderer calls, with `extra_hosts` and `AddHost=` for the new `extraHosts` (owner 2026-12-12); the broker's custom resource is written as a `Custom` object; the operator bundle (8 documents), the sysctl drop-in and `kubectl set env` stay B's own |
 | 3 | 38 files import `runner`; `kube.Get` alone has 15 calls in 8 files; `internal/container/manager.go`, `transport.go`, `rootless.go` and `internal/k8s`; 29 `confirm` sites; 11 fake runners; `NoEnv` and `IsEcho` |
 | 4 | `internal/output` (296 lines, 381 of tests) is deleted, 20 importers move; 89 test lines in 14 files, the README and the help text pin the old marks; three of the eight exit-code situations fail today (no command, a mistyped command, `help` for an unknown command) |
 | 5 | `emitOrWrite` (7 callers), `writeArtifact`; two `firstDiff` copies, nine `-update` loops, `lockedWriter`; B gains a catalogue test |
@@ -215,7 +237,8 @@ Already done or overtaken, and not planned again: `containercli.Remove` is gone;
 - A on Kubernetes: the credentials Secret holds `data`, and its volume mounts one item per
   key; identity moves partly to the container.
 - Pods are found by name, never by label.
-- A on podman: podman 5.3 or newer (was 4.5), and extra hosts are `AddHost=` lines.
+- Podman: extra hosts are `AddHost=` lines, which need podman 5.3; below it `validate`
+  fails and a deploy warns. B gains `extraHosts` on docker and podman.
 - Output: the bracket tags, the step mark, the closing line and the summary; exit codes by
   the contract (B: no command, a mistyped command and `help <unknown>` exit 2).
 - A `generate -o` file takes its mode from the umask; an installed unit is 0600.
@@ -264,7 +287,8 @@ Asked at a step's go-ahead, with that step's note (each is listed in the readers
   Solace's docs refuse `_` there and ask for lower-case letters and digits only, while B
   allows `[A-Za-z0-9._-]` and its sample uses `solace-primary` (plan AG, "What was checked").
 - Step 2 (added and ruled 2026-12-12): a podman below the tool's floor is an error in
-  `validate` and a warning in `deploy` ("After plan AG"). Open: B's own floor.
+  `validate` and a warning in `deploy` ("After plan AG"). B refuses `extraHosts` on
+  Kubernetes (ruled 2026-12-13).
 - Step 2: which digest becomes the redeploy label; a digest label on B's quadlet unit;
   `artifacttest` (N36, and whether N37's move still holds).
 - Step 3: deleting `execguard`, and B's `--allow-command` with it; what finds stale podman

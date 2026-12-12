@@ -75,9 +75,11 @@ Nothing else changes in M; `paritydoc/body.md` waits for step 6.
   Kubernetes ids, `imagePullPolicy` `missing` on docker and podman, `service.type` `ClusterIP`,
   `projectName`, both names, `cli`. A bare uid is turned into `uid:0` first.
 - A's own rules run after M's check: the 6m memory floor, the length of the derived names, the
-  rootless range and uid 0 warnings, one replica in standalone mode, the `_GEN_` prefix, and a
-  warning for each `host-gateway` entry on Kubernetes. The live podman checks stay as they are
-  until step 3.
+  rootless range and uid 0 warnings, one replica in standalone mode, the `_GEN_` prefix. A
+  `host-gateway` entry on Kubernetes is an error in `validate`, from M once plan AI is built,
+  and every other command leaves it out without a word (owner 2026-12-12; A warns today).
+  The live podman checks stay as they are in this step; the floor check replaces the
+  `host-gateway` one in step 2.
 - `spec.Expand` goes. `tilde.Expand` runs on A's path keys. A's table of fields says, per
   field, whether a `${...}` is refused (the field has a grammar) or passed on (free text); the
   table is part of the build and of `docs/configuration.md`.
@@ -95,6 +97,14 @@ Nothing else changes in M; `paritydoc/body.md` waits for step 6.
   tag of an inlined block go; the `Command` type leaves the docker block.
 - Keys: 45 key paths change, 15 are new, 16 kept-to-refuse keys go. The mate site takes `cli`,
   `context` and `contextFile`.
+- `extraHosts` is new in B (owner 2026-12-12: "add extraHosts to B now"): B declares M's
+  optional top-level list and hands it to M's check on every platform. It reaches the compose
+  file and the quadlet unit in step 2. On Kubernetes B refuses the key at load, in every
+  command (owner 2026-12-13): the operator's resource has no field for host entries.
+- By the same rule ("Refuse what cannot be applied", docs/developer.md) every key B takes
+  that reaches Kubernetes is held against the operator's resource in this step; one B applies
+  elsewhere and cannot apply there is refused at load. A key B does not take at all stays an
+  unknown key.
 - The three old Secret-name keys (`kubernetes.adminSecret`, `tlsServerSecret`,
   `imagePullSecret`) stay as three fields that every command reads and ignores, with no
   warning. B builds each Secret under its derived name from the material in the file, or uses

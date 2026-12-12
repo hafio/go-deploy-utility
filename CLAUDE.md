@@ -19,6 +19,9 @@ no image, no binaries; consumers fetch the tag.
 - Least privilege: every command runs with the lowest permission that does the
   job, and a step that needs more only for convenience warns when refused and
   never blocks the operation (docs/developer.md "Rules for shared code").
+- Refuse what cannot be applied: a standard Kubernetes field a tool applies otherwise and
+  cannot apply in the case at hand is refused by that tool at load with a failing check,
+  never dropped silently (2026-12-13; docs/developer.md "Rules for shared code").
 - Every build and adoption step is planned and approved on its own
   (docs/developer.md).
 - An adoption step lands here first, then one commit per tool on the branch
