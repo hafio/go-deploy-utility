@@ -108,6 +108,41 @@ Drafted 2026-12-12 as [plan AG](2026-12-12-plan-module-gaps.md), with the answer
 Quadlet refuses `PodmanArgs` as a tool-added line (`internal/posture`), so `--cpus` and
 `--add-host` cannot be passed in by a tool: both need the typed fields above.
 
+### After plan AG: `AddHost=` and A's podman floor
+
+Ruled by the owner 2026-12-12, after plan AG was built: "increase the podman floor version.
+add in A's plan to refactor this to use AddHost". Read as:
+
+- A's podman floor rises from 4.5 to 5.3, the first release whose quadlet takes `AddHost=`
+  (podman's release notes for 5.3.0; the build reads the sentence at the tag and cites it).
+- Extra hosts on podman are written as `AddHost=name:ip`, one line per host name, in place
+  of `PodmanArgs=--add-host=name:ip`.
+- A's own `podmangen.go` goes in step 2, so the line is M's: `quadlet.Render` writes it, at
+  the place of the old lines. This is a build step of its own in M, before A's step 2:
+  [plan AI](2026-12-12-plan-podman-floor.md), road piece 10c.
+- A, step 2: the floor in `docs/DESIGN.md`, `docs/configuration.md` and the comments, and A
+  checks its units with `artifacttest.CheckQuadletKeys(unit, podman.Floor)`.
+- Memory, the CPU count and the CPU list stay on `PodmanArgs=`: `Memory=` needs podman 5.5
+  and quadlet has no key for the other two.
+
+Ruled the same day: "For podman floor version, validate shows error, but only warning for
+execution / deployment. M maintains common floor, apps decide to adhere or deviate on their
+own." So:
+
+- M holds the common floor, `podman.Floor` (5.3), and the check `podman.CheckFloor`; a tool
+  passes M's floor or its own.
+- In a tool, a podman below its floor is an error in `validate` and a warning in `deploy`,
+  which goes on. A version that cannot be read is a warning in both.
+- A adheres to M's floor. Its check that refuses `host-gateway` below podman 4.7 goes, so
+  A's `deploy` no longer refuses such a file: it warns.
+- B adheres or keeps 4.7: open, asked with plan AI.
+- The parity body gains the rule in step 6.
+
+What the floor leaves out, by the podman each release ships: RHEL 8.10 and RHEL 9.4 (4.9.4)
+and RHEL 9.5 (a 5.x below 5.3; the exact number was not confirmed). RHEL 9.6 (5.4.0) and
+RHEL 10 (5.4 and later) are inside. Read from Red Hat's advisories and a rebuild's package
+list on 2026-12-12, not from a host.
+
 ## Part 2: the round
 
 | Step | Holds | In M first |
@@ -132,7 +167,7 @@ keys are gone after step 1. Until step 3 each tool builds that command line from
 | Step | Size (from the readers) |
 | --- | --- |
 | 1 | 30 keys move, 13 are new, about 22 refuse-by-name keys go (E2); `Port.UnmarshalYAML` and the `create` unmarshalers go; `spec.Expand` goes (plan Z); A's shared `Resources` type splits; A fills its defaults before M's check; about 18 test files, the example file, the generator page (4396 lines, keys by name) |
-| 2 | `dockergen.go` and `podmangen.go` (36 helper calls) and `deploy.go` (8 Kubernetes documents) become three renderer calls; the two Kubernetes golden tests and every compose and quadlet golden change |
+| 2 | `dockergen.go` and `podmangen.go` (36 helper calls) and `deploy.go` (8 Kubernetes documents) become three renderer calls; the two Kubernetes golden tests and every compose and quadlet golden change; the podman floor rises from 4.5 to 5.3 and extra hosts become `AddHost=` lines (owner 2026-12-12, "After plan AG") |
 | 3 | `runner.go` shrinks from 1214 lines to about 225 (podman deploy and remove, probes, the status script); its test (2553 lines, 92 tests) mostly goes to M's own; approvals leave about 33 sites in 12 files; 25 `Combined` and `Split` sites; the namespace gate is rewritten |
 | 4 | 88 prints to stderr and 6 to stdout move to a sink; `statusreport.Table`, `KV` and the banners move to `Table`, `KVBlock` and `Section`; 64 asserting test lines and 158 capture sites; `progress.go` (297 lines) is choice at this step |
 | 5 | `emit`, `runner.WriteFile`, `examples.Write`, `libs.writeAtomic`; three `lineDiff` copies; the catalogue test; `vt_windows.go` and `ignoreInterruptWhileAttached` checked for removal |
@@ -180,6 +215,7 @@ Already done or overtaken, and not planned again: `containercli.Remove` is gone;
 - A on Kubernetes: the credentials Secret holds `data`, and its volume mounts one item per
   key; identity moves partly to the container.
 - Pods are found by name, never by label.
+- A on podman: podman 5.3 or newer (was 4.5), and extra hosts are `AddHost=` lines.
 - Output: the bracket tags, the step mark, the closing line and the summary; exit codes by
   the contract (B: no command, a mistyped command and `help <unknown>` exit 2).
 - A `generate -o` file takes its mode from the umask; an installed unit is 0600.
@@ -227,6 +263,8 @@ Asked at a step's go-ahead, with that step's note (each is listed in the readers
   not, docs/todo.md item 20); and the rule for the names B puts into the broker's keys:
   Solace's docs refuse `_` there and ask for lower-case letters and digits only, while B
   allows `[A-Za-z0-9._-]` and its sample uses `solace-primary` (plan AG, "What was checked").
+- Step 2 (added and ruled 2026-12-12): a podman below the tool's floor is an error in
+  `validate` and a warning in `deploy` ("After plan AG"). Open: B's own floor.
 - Step 2: which digest becomes the redeploy label; a digest label on B's quadlet unit;
   `artifacttest` (N36, and whether N37's move still holds).
 - Step 3: deleting `execguard`, and B's `--allow-command` with it; what finds stale podman

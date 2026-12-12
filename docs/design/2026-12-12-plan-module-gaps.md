@@ -174,3 +174,7 @@ Gates: `./scripts/dev.sh all scan` (build, vet, test, scan: no vulnerabilities),
 99.9% with the same six functions below 100% as before, `DEV_RACE=1 ./scripts/dev.sh test`.
 150 test files and 1275 test functions. Nothing was run on an engine or a cluster: docs/smoke.md
 has twelve new rows, all unchecked.
+
+Ruled after the build (owner, 2026-12-12): A's podman floor rises to 5.3 and the extra hosts
+on podman become `AddHost=` lines. Planned in [plan AH](2026-12-12-plan-adoption.md), "After
+plan AG"; not built here.
