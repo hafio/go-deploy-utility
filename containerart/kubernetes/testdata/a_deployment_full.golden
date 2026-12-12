@@ -47,147 +47,147 @@ spec:
     spec:
       automountServiceAccountToken: false
       imagePullSecrets:
-        - name: "solmq-image-pull"
+      - name: "solmq-image-pull"
       nodeSelector:
         "disktype": "ssd"
         "zone": "a"
       tolerations:
-        - key: "dedicated"
-          operator: Equal
-          value: "solace"
-          effect: NoSchedule
-        - key: "spot"
-          operator: Exists
-          effect: NoExecute
-          tolerationSeconds: 300
+      - key: "dedicated"
+        operator: Equal
+        value: "solace"
+        effect: NoSchedule
+      - key: "spot"
+        operator: Exists
+        effect: NoExecute
+        tolerationSeconds: 300
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              podAffinityTerm:
-                topologyKey: "kubernetes.io/hostname"
-                labelSelector:
-                  matchLabels:
-                    "app": "solmq"
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: "kubernetes.io/hostname"
+              labelSelector:
+                matchLabels:
+                  "app": "solmq"
       securityContext:
         runAsUser: 1000
         fsGroup: 2000
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        - name: "libs-init"
-          image: "registry.example.com/solace/libs:1.0"
-          command:
+      - name: "libs-init"
+        image: "registry.example.com/solace/libs:1.0"
+        command:
+        - "sh"
+        - "-c"
+        - "cp /dist/*.jar /app/libs/"
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsUser: 1000
+          runAsGroup: 0
+          runAsNonRoot: true
+        volumeMounts:
+        - name: "libs"
+          mountPath: "/app/libs"
+      containers:
+      - name: "solmq"
+        image: "registry.example.com/solace/connector:1.2.3"
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsUser: 1000
+          runAsGroup: 0
+          runAsNonRoot: true
+        ports:
+        - containerPort: 8080
+        env:
+        - name: "TZ"
+          value: "Europe/Paris"
+        - name: "JAVA_TOOL_OPTIONS"
+          value: "-Xms512m -Xmx1g"
+        - name: "SPRING_PROFILES_ACTIVE"
+          value: "prod"
+        volumeMounts:
+        - name: "credentials"
+          mountPath: "/app/external/credentials"
+          readOnly: true
+        - name: "stores"
+          mountPath: "/app/external/stores"
+          readOnly: true
+        - name: "config"
+          mountPath: "/app/config/application.yml"
+          subPath: "application.yml"
+          readOnly: true
+        - name: "config"
+          mountPath: "/app/config/status.sh"
+          subPath: "status"
+          readOnly: true
+        - name: "libs"
+          mountPath: "/app/libs"
+          readOnly: true
+        - name: "scratch"
+          mountPath: "/tmp"
+        livenessProbe:
+          tcpSocket:
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
             - "sh"
             - "-c"
-            - "cp /dist/*.jar /app/libs/"
-          securityContext:
-            allowPrivilegeEscalation: false
-            privileged: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-            runAsUser: 1000
-            runAsGroup: 0
-            runAsNonRoot: true
-          volumeMounts:
-            - name: "libs"
-              mountPath: "/app/libs"
-      containers:
-        - name: "solmq"
-          image: "registry.example.com/solace/connector:1.2.3"
-          securityContext:
-            allowPrivilegeEscalation: false
-            privileged: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-            runAsUser: 1000
-            runAsGroup: 0
-            runAsNonRoot: true
-          ports:
-            - containerPort: 8080
-          env:
-            - name: "TZ"
-              value: "Europe/Paris"
-            - name: "JAVA_TOOL_OPTIONS"
-              value: "-Xms512m -Xmx1g"
-            - name: "SPRING_PROFILES_ACTIVE"
-              value: "prod"
-          volumeMounts:
-            - name: "credentials"
-              mountPath: "/app/external/credentials"
-              readOnly: true
-            - name: "stores"
-              mountPath: "/app/external/stores"
-              readOnly: true
-            - name: "config"
-              mountPath: "/app/config/application.yml"
-              subPath: "application.yml"
-              readOnly: true
-            - name: "config"
-              mountPath: "/app/config/status.sh"
-              subPath: "status"
-              readOnly: true
-            - name: "libs"
-              mountPath: "/app/libs"
-              readOnly: true
-            - name: "scratch"
-              mountPath: "/tmp"
-          livenessProbe:
-            tcpSocket:
-              port: 8080
-            initialDelaySeconds: 30
-            periodSeconds: 10
-          readinessProbe:
-            exec:
-              command:
-                - "sh"
-                - "-c"
-                - "/app/bin/ready.sh"
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 3
-          resources:
-            requests:
-              cpu: "500m"
-              memory: "2Gi"
-            limits:
-              cpu: "500m"
-              memory: "2Gi"
+            - "/app/bin/ready.sh"
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "2Gi"
+          limits:
+            cpu: "500m"
+            memory: "2Gi"
       volumes:
-        - name: "config"
-          configMap:
-            name: "solmq-config"
-        - name: "credentials"
-          projected:
-            defaultMode: 0400
-            sources:
-              - secret:
-                  name: "solmq-credentials"
-                  items:
-                    - key: "MQ_USER"
-                      path: "mq-user"
-                    - key: "MQ_PASSWORD"
-                      path: "mq-password"
-        - name: "stores"
-          projected:
-            defaultMode: 0400
-            sources:
-              - secret:
-                  name: "solmq-stores"
-                  items:
-                    - key: "mq-id"
-                      path: "identity.p12"
-              - secret:
-                  name: "solmq-ca"
-                  items:
-                    - key: "mq-ca"
-                      path: "ca.p12"
-        - name: "libs"
-          persistentVolumeClaim:
-            claimName: "solmq-libs"
-        - name: "scratch"
-          emptyDir: {}
+      - name: "config"
+        configMap:
+          name: "solmq-config"
+      - name: "credentials"
+        projected:
+          defaultMode: 0400
+          sources:
+          - secret:
+              name: "solmq-credentials"
+              items:
+              - key: "MQ_USER"
+                path: "mq-user"
+              - key: "MQ_PASSWORD"
+                path: "mq-password"
+      - name: "stores"
+        projected:
+          defaultMode: 0400
+          sources:
+          - secret:
+              name: "solmq-stores"
+              items:
+              - key: "mq-id"
+                path: "identity.p12"
+          - secret:
+              name: "solmq-ca"
+              items:
+              - key: "mq-ca"
+                path: "ca.p12"
+      - name: "libs"
+        persistentVolumeClaim:
+          claimName: "solmq-libs"
+      - name: "scratch"
+        emptyDir: {}

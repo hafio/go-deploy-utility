@@ -41,14 +41,15 @@ func TestExtrasPosition(t *testing.T) {
 	}
 }
 
-// TestExtrasAEntrypointCommandTmpfs: A's three keys as the R3 plan shows them (P4): the flow
-// lists equal the bytes compose.FlowList writes, the tmpfs is a list, and a '$' is doubled.
+// TestExtrasAEntrypointCommandTmpfs: A's three keys as the R3 plan shows them (P4): the
+// entrypoint, command and tmpfs are block lists with their dashes at the key's indent,
+// and a '$' is doubled.
 func TestExtrasAEntrypointCommandTmpfs(t *testing.T) {
 	out := render(t, fixtureAFull())
 	for _, want := range []string{
-		"\n    entrypoint: " + compose.FlowList([]string{"/bin/sh", "/app/external/stores-init.sh"}) + "\n",
-		"\n    command: " + compose.FlowList([]string{"java", "-jar", "/app/app.jar"}) + "\n",
-		"\n    tmpfs:\n      - \"/app/external/stores:mode=0700,uid=1000,gid=0,size=1m\"\n",
+		"\n    entrypoint:\n    - \"/bin/sh\"\n    - \"/app/external/stores-init.sh\"\n",
+		"\n    command:\n    - \"java\"\n    - \"-jar\"\n    - \"/app/app.jar\"\n",
+		"\n    tmpfs:\n    - \"/app/external/stores:mode=0700,uid=1000,gid=0,size=1m\"\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("want %q in\n%s", want, out)
@@ -56,13 +57,12 @@ func TestExtrasAEntrypointCommandTmpfs(t *testing.T) {
 	}
 
 	dollar := render(t, withExtras(
-		compose.Setting{Key: "entrypoint", Value: writer.Flow(writer.Str("echo $HOME"), writer.Str("${X}"))},
+		compose.Setting{Key: "entrypoint", Value: writer.Seq(writer.Str("echo $HOME"), writer.Str("${X}"))},
 		compose.Setting{Key: "tmpfs", Value: writer.Seq(writer.Str("/run$x:size=1m"))},
 	))
 	for _, want := range []string{
-		"\n    entrypoint: " + compose.FlowList([]string{"echo $HOME", "${X}"}) + "\n",
-		"\n    entrypoint: [\"echo $$HOME\", \"$${X}\"]\n",
-		"\n    tmpfs:\n      - \"/run$$x:size=1m\"\n",
+		"\n    entrypoint:\n    - \"echo $$HOME\"\n    - \"$${X}\"\n",
+		"\n    tmpfs:\n    - \"/run$$x:size=1m\"\n",
 	} {
 		if !strings.Contains(dollar, want) {
 			t.Errorf("want %q in\n%s", want, dollar)
@@ -167,16 +167,15 @@ func TestExtrasDuplicateKey(t *testing.T) {
 	}
 }
 
-// TestExtrasRefuseInterpolation: an Interp node, bare and nested in a map, a list and a
-// flow list, is refused; text that holds ${...} is not an interpolation and is written
+// TestExtrasRefuseInterpolation: an Interp node, bare and nested in a map and a list, is
+// refused; text that holds ${...} is not an interpolation and is written
 // with its '$' doubled.
 func TestExtrasRefuseInterpolation(t *testing.T) {
 	in := writer.Interp("VAR")
 	for name, v := range map[string]writer.Node{
-		"bare":    in,
-		"in map":  writer.Map(writer.DataKV("k", in)),
-		"in seq":  writer.Seq(writer.Str("a"), in),
-		"in flow": writer.Flow(writer.Str("a"), in),
+		"bare":   in,
+		"in map": writer.Map(writer.DataKV("k", in)),
+		"in seq": writer.Seq(writer.Str("a"), in),
 	} {
 		err := refuse(t, name, withExtras(compose.Setting{Key: "x-a", Value: v}))
 		want := "extra[0]: an extra cannot interpolate a variable; only the two interpolations M writes are allowed"
@@ -197,7 +196,6 @@ func TestExtrasEmptyAndBadNodes(t *testing.T) {
 	for name, v := range map[string]writer.Node{
 		"empty map":     writer.Map(),
 		"empty list":    writer.Seq(),
-		"empty flow":    writer.Flow(),
 		"nil value":     nil,
 		"invalid UTF-8": writer.Str(marker + "\xff"),
 		"list in list":  writer.Seq(writer.Seq(writer.Str("a"))),

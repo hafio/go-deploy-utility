@@ -19,8 +19,9 @@ func TestKindString(t *testing.T) {
 	}
 }
 
-// TestTreeCountsAndOrder: 51 common keys and 15 optional ones, no path twice, in file order
-// (image, timezone, docker, podman, kubernetes), with the keys of an optional block together.
+// TestTreeCountsAndOrder: 51 common keys and 20 optional ones, no path twice, in file order
+// (image, timezone, extraHosts, docker, podman, kubernetes), with the keys of an optional block
+// together.
 func TestTreeCountsAndOrder(t *testing.T) {
 	tree := Tree()
 	var common, optional int
@@ -54,17 +55,18 @@ func TestTreeCountsAndOrder(t *testing.T) {
 			t.Errorf("the keys of %s are in %d runs, want one", block, n)
 		}
 	}
-	if common != 51 || optional != 15 {
-		t.Errorf("tree has %d common and %d optional keys, want 51 and 15", common, optional)
+	if common != 51 || optional != 20 {
+		t.Errorf("tree has %d common and %d optional keys, want 51 and 20", common, optional)
 	}
 	var sections []string
 	for _, k := range tree {
 		s, _, _ := strings.Cut(k.Path, ".")
+		s = strings.TrimSuffix(s, "[]")
 		if len(sections) == 0 || sections[len(sections)-1] != s {
 			sections = append(sections, s)
 		}
 	}
-	if want := []string{"image", "timezone", "docker", "podman", "kubernetes"}; !slices.Equal(sections, want) {
+	if want := []string{"image", "timezone", "extraHosts", "docker", "podman", "kubernetes"}; !slices.Equal(sections, want) {
 		t.Errorf("sections = %v, want %v", sections, want)
 	}
 	blocks := map[string]int{}
@@ -73,8 +75,20 @@ func TestTreeCountsAndOrder(t *testing.T) {
 			blocks[k.Block]++
 		}
 	}
-	if !reflect.DeepEqual(blocks, map[string]int{"docker.healthCheck": 6, "podman.healthCheck": 6}) {
-		t.Errorf("optional blocks = %v, want the two healthCheck blocks of six keys", blocks)
+	if !reflect.DeepEqual(blocks, map[string]int{"docker.healthCheck": 6, "podman.healthCheck": 6, "extraHosts[]": 2}) {
+		t.Errorf("optional blocks = %v, want the two healthCheck blocks of six keys and the two keys of an extraHosts entry",
+			blocks)
+	}
+	optionalKeys := map[string]bool{}
+	for _, k := range tree {
+		if k.Optional {
+			optionalKeys[k.Path] = true
+		}
+	}
+	for _, p := range []string{"docker.resources.cpu", "podman.resources.cpu", "extraHosts"} {
+		if !optionalKeys[p] {
+			t.Errorf("%s is not an optional key of the tree", p)
+		}
 	}
 }
 
@@ -90,24 +104,31 @@ func TestTreeIsFresh(t *testing.T) {
 
 // treeRoot composes the blocks the way a tool does, with every optional key.
 type treeRoot struct {
-	Image      Image   `yaml:"image"`
-	Timezone   string  `yaml:"timezone"`
-	Docker     tDocker `yaml:"docker"`
-	Podman     tPodman `yaml:"podman"`
-	Kubernetes tKube   `yaml:"kubernetes"`
+	Image      Image       `yaml:"image"`
+	Timezone   string      `yaml:"timezone"`
+	ExtraHosts []ExtraHost `yaml:"extraHosts"`
+	Docker     tDocker     `yaml:"docker"`
+	Podman     tPodman     `yaml:"podman"`
+	Kubernetes tKube       `yaml:"kubernetes"`
 }
 
 type tDocker struct {
-	Docker      `yaml:",inline"`
-	Network     Network     `yaml:"network"`
-	Resources   Resources   `yaml:"resources"`
+	Docker    `yaml:",inline"`
+	Network   Network `yaml:"network"`
+	Resources struct {
+		Resources `yaml:",inline"`
+		CPU       string `yaml:"cpu"`
+	} `yaml:"resources"`
 	HealthCheck HealthCheck `yaml:"healthCheck"`
 }
 
 type tPodman struct {
-	Podman      `yaml:",inline"`
-	Network     Network     `yaml:"network"`
-	Resources   Resources   `yaml:"resources"`
+	Podman    `yaml:",inline"`
+	Network   Network `yaml:"network"`
+	Resources struct {
+		Resources `yaml:",inline"`
+		CPU       string `yaml:"cpu"`
+	} `yaml:"resources"`
 	HealthCheck HealthCheck `yaml:"healthCheck"`
 }
 
@@ -217,7 +238,7 @@ func TestBlockTagsMatchTheTree(t *testing.T) {
 func TestBlocksHaveNoUnmarshaler(t *testing.T) {
 	for _, v := range []any{ImageRef{}, Image{}, Docker{}, Podman{}, Network{}, Resources{}, HealthCheck{},
 		Kubernetes{}, KubeResources{}, Existing{}, Secrets{}, SecurityContext{}, ContainerSecurity{}, Placement{},
-		ServicePort{}, Service{}} {
+		ServicePort{}, Service{}, ExtraHost{}} {
 		typ := reflect.TypeOf(v)
 		for _, m := range []string{"UnmarshalYAML", "UnmarshalText", "UnmarshalJSON"} {
 			if _, there := typ.MethodByName(m); there {

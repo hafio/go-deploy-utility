@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-148 test files, 1260 test functions. Two are not tests, and both are os/exec
+150 test files, 1275 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -33,7 +33,7 @@ helper-process shims that the tests re-execute as a child:
 
 | Package | Files | Tests |
 | --- | --- | --- |
-| root (`deployutility`) | 2 | 7 |
+| root (`deployutility`) | 3 | 9 |
 | exitcode | 1 | 12 |
 | exitcode/exitcodetest | 1 | 8 |
 | abbrev | 1 | 15 |
@@ -47,11 +47,11 @@ helper-process shims that the tests re-execute as a child:
 | envref | 1 | 10 |
 | runner | 6 | 73 |
 | runner/runnertest | 1 | 22 |
-| containerart/compose | 4 | 30 |
-| containerart/quadlet | 5 | 37 |
+| containerart/compose | 4 | 31 |
+| containerart/quadlet | 5 | 38 |
 | containerart/artifacttest | 1 | 17 |
-| containerart/kubernetes | 17 | 78 |
-| containerart/workload | 12 | 75 |
+| containerart/kubernetes | 17 | 80 |
+| containerart/workload | 12 | 79 |
 | containerart/writer | 6 | 32 |
 | podman | 6 | 59 |
 | systemd | 6 | 41 |
@@ -70,20 +70,20 @@ helper-process shims that the tests re-execute as a child:
 | output | 3 | 43 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 5 | 44 |
-| envblock | 6 | 30 |
-| envblock/envblocktest | 2 | 21 |
+| envblock | 7 | 34 |
+| envblock/envblocktest | 2 | 22 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **148** | **1260** |
+| **Total** | **150** | **1275** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
 reaches (the clock, the terminal test, the console and Ctrl-C seams of an attached session, and
 the two private buffers).
 
-`envblock` has six files: `image_test.go`, `engine_test.go`, `kubernetes_test.go`, `problem_test.go`
-and `tree_test.go` hold the tests, and `fixtures_test.go` holds no test, only the good sets the other
+`envblock` has seven files: `image_test.go`, `engine_test.go`, `kubernetes_test.go`,
+`extrahosts_test.go`, `problem_test.go` and `tree_test.go` hold the tests, and `fixtures_test.go` holds no test, only the good sets the other
 files spoil one key at a time.
 
 `internal/terminal` has three files: `terminal_test.go` (every platform), `terminal_linux_test.go`
@@ -99,7 +99,7 @@ detector would give a host-shaped answer.
 Source "new" means the test was written here. A lifted test names its origin
 as repo and file: A is solmq-conn-util, B is solace-util.
 
-### root, docs_test.go and imports_test.go
+### root, docs_test.go, imports_test.go and yamllayout_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -110,6 +110,8 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestTheDenyListComparisonFindsWhatIsWrong` | A page built from a list and spoiled one way at a time (no section, wrong or missing release line, no table, missing, extra, repeated and reordered key, wrong reason, short row, key without backticks) draws the matching finding, and the good page draws none | new, plan AD |
 | `TestTheEnvKeysPageMatchesTheTree` | `docs/env-keys.md` has a row for every key of `envblock.Tree`, once, whose Type cell is the key's kind and whose Common or optional cell is the word for it, and a row for no key the tree lacks; the Rule column is prose and is not compared | new, plan AF |
 | `TestTheEnvKeysComparisonFindsWhatIsWrong` | A page built from a small tree and spoiled one way at a time (no table, missing, extra and repeated key, wrong type, wrong word, short row, key without backticks) draws the matching finding, and the good page draws none | new, plan AF |
+| `TestYAMLGoldensKeepTheLayout` | Every `.golden`, `.yaml` and `.yml` file under `containerart/compose/testdata`, `containerart/kubernetes/testdata` and `envblock/envblocktest/testdata` holds no flow list, no flow map but `{}` and no dash indented past its key; a directory with no YAML file fails | new; plan AG |
+| `TestTheYAMLLayoutCheckFindsWhatIsWrong` | A flow list, a flow map and a dash past its key (30 sample rows) are each found with their line, whether at the top, as a list item, after a block scalar, in a second document or with CRLF; `{}` for an empty map, brackets inside quotes or a plain scalar, block scalar text, comments and `---` are not | new; plan AG |
 
 ### exitcode, exitcode_test.go
 
@@ -170,10 +172,10 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestNewRejectsBadInput` | Every invalid name, kind and covers value is refused with the field and value named | new |
 | `TestRenderedFormsAreASCII` | Every rendered form is printable ASCII | new, from A `support_test.go` |
 | `TestPlainStripsMarkup` | The words-only form A compares its generator page against | new |
-| `TestShortMatchesVersionForm` | The two-line form A's `version` prints | new |
+| `TestShortMatchesVersionForm` | The one line a `version` prints under its blank line, `Supported by Solace Professional Services only` | new, changed (AG) |
 | `TestLinesReturnsFreshSlice` | Returned slices are not shared | new |
 | `TestZeroNoticeRendersNothing` | A Notice built without New renders nothing | new |
-| `TestVersionBlockIsTheVersionLines` | The first line is name, version, the Go version and `os/arch`, the rest is `Short()`, and editing the result does not change the next call's | new (AB) |
+| `TestVersionBlockIsTheVersionLines` | The first line is name, version, the Go version and `os/arch`, then an empty line, then `Short()`, and editing the result does not change the next call's | new (AB), changed (AG) |
 | `TestMustReturnsWhatNewReturnsAndPanicsOnABadName` | `Must` returns what `New` returns and panics with `notice.Must: ` and `New`'s error on a bad name | new (AB) |
 
 ### notice/noticetest, noticetest_test.go
@@ -493,7 +495,7 @@ An internal test package, for the shipped helpers.
 
 #### fixtures_test.go, testdata
 
-No test of its own. `fixtures_test.go` holds the six `compose.File` fixtures (`fixtureAFull`, `fixtureAMinimal`, `fixtureBPrimary`, `fixtureBHost`, `fixtureEdges`, `fixtureBridgeLean`), the marker `hunter2` and the golden reader. The six goldens in `testdata/` (`a_full`, `a_minimal`, `b_primary`, `b_host`, `edges`, `bridge_lean`) are written by hand from the plan's tables and reviewed in the diff; there is no update switch. They are shaped like the files of A (`solmq-conn-util`) and B (`solace-util`), with no import of either tool.
+No test of its own. `fixtures_test.go` holds the seven `compose.File` fixtures (`fixtureAFull`, `fixtureAMinimal`, `fixtureBPrimary`, `fixtureBHost`, `fixtureEdges`, `fixtureBridgeLean`, `fixtureHostsCPU`), the marker `hunter2` and the golden reader. The seven goldens in `testdata/` (`a_full`, `a_minimal`, `b_primary`, `b_host`, `edges`, `bridge_lean`, `hosts_cpu`) are written by hand from the plan's tables and reviewed in the diff; there is no update switch. They are shaped like the files of A (`solmq-conn-util`) and B (`solace-util`), with no import of either tool.
 
 #### file_test.go
 
@@ -501,13 +503,14 @@ An external test package (`compose_test`), so it can import `artifacttest`. Each
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestRenderGolden` | The six fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR | new (R3b); goldens shaped like A `internal/dockergen` and B `internal/render` files |
+| `TestRenderGolden` | The seven fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR | new (R3b); goldens shaped like A `internal/dockergen` and B `internal/render` files |
 | `TestRenderArtifactChecks` | Each golden passes `CheckComposePosture`, `CheckSecretTargets`, `CheckAbsent` over `Widening()` and over `HostNetwork()` (`b_host` asserts its one `network_mode: host` line instead), and holds `posture.ComposeLines` exactly once | new (R3b) |
-| `TestRenderKeyOrder` | With every field set the service keys come in the 19 positions of draft 5.3, and the document keys in the order `name`, `services`, `networks`, `configs`, `secrets` | new (R3b) |
-| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value leaves its key out; no `TZ`, digest label, `start_period`, top-level `secrets:` or `configs:`; an empty `Network` writes the project network | new (R3b) |
+| `TestRenderKeyOrder` | With every field set the service keys come in the order of draft 5.3, with `cpus` after `mem_limit` and `extra_hosts` after `ports`, and the document keys in the order `name`, `services`, `networks`, `configs`, `secrets` | new (R3b); plan AG |
+| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value leaves its key out, `cpus` and `extra_hosts` included; no `TZ`, digest label, `start_period`, top-level `secrets:` or `configs:`; an empty `Network` writes the project network | new (R3b); plan AG |
 | `TestRenderPortsLeftOutUnderHostAndNone` | `host` and `none` drop the ports with no error, `bridge` and empty keep them; each writes its network line, and only the empty network writes the project network | new (R3b) |
 | `TestRenderMountOptions` | `ro`, `ro,Z`, `ro,z`, `Z`, `z` and no suffix, joined with a comma after one colon | new (R3b) |
 | `TestRenderUlimits` | Equal soft and hard writes the integer (`-1` included), unequal writes the `soft` and `hard` map, order kept; a soft above a hard is a `*workload.FieldError` at `ulimits[0]` | new (R3b) |
+| `TestRenderCPUAndExtraHosts` | `cpus` is a bare number right after `mem_limit`; `extra_hosts` follows `ports` with one quoted `name:ip` per host name, an IPv6 address bare and `host-gateway` as the word, and stays under the host network, which drops the ports; a Kubernetes quantity or a leading zero for the CPU count, a bad address, a host name listed twice and a port name are refused at their field and nothing is written | new; plan AG |
 | `TestRenderRestartWords` | Empty writes `"always"`; `"no"`, `"unless-stopped"` and `"on-failure:3"` are quoted; a bad word is refused and not echoed | new (R3b) |
 | `TestRenderLabels` | Five identity labels, the tool's labels, a `Var` label as `"${VAR:-}"` with a single `$`, the digest last and closing the service, keys quoted (`"123"`), `$` doubled in values | new (R3b) |
 | `TestRenderCollectsEveryProblem` | A bad project, image, environment name, denied extra and writer-refused extra come back as five lines of one joined error with nothing partial; `errors.As` reaches a `*workload.FieldError` and a `*writer.Error` | new (R3b) |
@@ -523,13 +526,13 @@ An external test package (`compose_test`), as `file_test.go`.
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestExtrasPosition` | Extras sit after `ulimits` and before `networks` (or `network_mode`), in the order given | new (R3b) |
-| `TestExtrasAEntrypointCommandTmpfs` | A's three keys as P4 shows them: the flow lists equal `compose.FlowList` bytes, the `tmpfs` list, `$` doubled | new (R3b); A `internal/dockergen` `entrypoint`, `command`, `tmpfs` |
+| `TestExtrasAEntrypointCommandTmpfs` | A's three keys as P4 shows them: `entrypoint`, `command` and `tmpfs` are block lists with their dashes at the key's indent, `$` doubled | new (R3b); A `internal/dockergen` `entrypoint`, `command`, `tmpfs` |
 | `TestExtrasDenied` | Every key of `posture.ComposeExtraKeys()` refused with its group sentence and echoed, `shm_size` and `ulimits` included; a Spec field and an extra of one name are one clear error, not the writer's duplicate-key error | new (R3b) |
 | `TestExtrasAllowed` | Keys not on the list pass, `x-` keys and A's `entrypoint`, `command` and `tmpfs` among them | new (R3b) |
 | `TestExtrasKeyGrammar` | An empty key says so; a key with a space, `$`, a control character, a leading digit or a YAML boolean word is refused by the writer with the key shown as `?` | new (R3b) |
 | `TestExtrasDuplicateKey` | A plain key twice names the key and both positions; a refused key twice is reported without the key; a denied key twice is two denials | new (R3b) |
-| `TestExtrasRefuseInterpolation` | An `Interp` bare and nested in a map, list and flow list is refused; text holding `${...}` is written with `$` doubled | new (R3b) |
-| `TestExtrasEmptyAndBadNodes` | An empty map, list or flow list, a nil value, invalid UTF-8 and a list in a list are refused by the writer, with nothing partial beside a good extra | new (R3b) |
+| `TestExtrasRefuseInterpolation` | An `Interp` bare and nested in a map and a list is refused; text holding `${...}` is written with `$` doubled | new (R3b) |
+| `TestExtrasEmptyAndBadNodes` | An empty map or list, a nil value, invalid UTF-8 and a list in a list are refused by the writer, with nothing partial beside a good extra | new (R3b) |
 
 ### containerart/quadlet
 
@@ -549,7 +552,7 @@ An internal test package, for the shipped helpers.
 
 #### fixtures_test.go, testdata
 
-No test of its own. `fixtures_test.go` holds the six `quadlet.Unit` fixtures (`fixtureAFull`, `fixtureAMinimal`, `fixtureBPrimary`, `fixtureBHost`, `fixtureEdges`, `fixtureLeanRootful`), each with the podman release its keys are held to, the marker `hunter2` and the golden reader. The six goldens in `testdata/` (`a_full`, `a_minimal`, `b_primary`, `b_host`, `edges`, `lean_rootful`) are written by hand from the plan's tables and reviewed in the diff; there is no update switch. The digest line of `a_full`, `a_minimal` and `b_primary` was computed once with `sha256sum` over the file with that line removed, and `TestDigestOfGolden` recomputes it. They are shaped like the units of A (`solmq-conn-util`) and B (`solace-util`), with no import of either tool.
+No test of its own. `fixtures_test.go` holds the seven `quadlet.Unit` fixtures (`fixtureAFull`, `fixtureAMinimal`, `fixtureBPrimary`, `fixtureBHost`, `fixtureEdges`, `fixtureLeanRootful`, `fixtureHostsCPU`), each with the podman release its keys are held to, the marker `hunter2` and the golden reader. The seven goldens in `testdata/` (`a_full`, `a_minimal`, `b_primary`, `b_host`, `edges`, `lean_rootful`, `hosts_cpu`) are written by hand from the plan's tables and reviewed in the diff; there is no update switch. The digest line of `a_full`, `a_minimal` and `b_primary` was computed once with `sha256sum` over the file with that line removed, and `TestDigestOfGolden` recomputes it. They are shaped like the units of A (`solmq-conn-util`) and B (`solace-util`), with no import of either tool.
 
 #### unit_test.go
 
@@ -557,13 +560,14 @@ An external test package (`quadlet_test`), so it can import `artifacttest`. Each
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestRenderGolden` | The six fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR; `File.Name` and `File.Service` | new (R4); goldens shaped like A `internal/podmangen` and B `internal/render` units |
+| `TestRenderGolden` | The seven fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR; `File.Name` and `File.Service` | new (R4); goldens shaped like A `internal/podmangen` and B `internal/render` units |
 | `TestRenderArtifactChecks` | Each golden passes `CheckQuadletPosture`, `CheckSecretTargets`, `CheckQuadletKeys` at its floor, `CheckAbsent` over `Widening()` and over `HostNetwork()` (`b_host` asserts its one `Network=host` line instead), and holds `posture.QuadletLines` exactly once in `[Container]` | new (R4) |
-| `TestRenderLineOrder` | With every field set the `[Container]` keys come in the 18 positions of the plan, `[Unit]` and `[Service]` and `[Install]` keys in order, sections in order, labels as identity, tool, digest | new (R4) |
-| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value removes exactly its keys; an empty `Restart` writes `always` and an empty `Network` writes `bridge` | new (R4) |
-| `TestRenderNetwork` | Empty writes `bridge`, each of the six words is written as it is; `host` and `none` drop the ports with no error; an unknown word is refused | new (R4) |
+| `TestRenderLineOrder` | With every field set the `[Container]` keys come in the 18 positions of the plan (`PodmanArgs` is one position: memory, `--cpus`, CPU list, then one `--add-host` per host name), `[Unit]` and `[Service]` and `[Install]` keys in order, sections in order, labels as identity, tool, digest | new (R4); plan AG |
+| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value removes exactly its keys, `--cpus` and `--add-host` included; an empty `Restart` writes `always` and an empty `Network` writes `private` | new (R4); plan AG |
+| `TestRenderNetwork` | Empty writes `private`, each of the six words is written as it is; `host` and `none` drop the ports with no error; an unknown word is refused | new (R4) |
 | `TestRenderPostureAndReadOnly` | The posture lines, then `ReadOnly=true` for `RootReadOnly`; `RootWritable` writes no `ReadOnly`; `RootUnset` is a `*workload.FieldError` at `root` | new (R4) |
-| `TestRenderResources` | `PodmanArgs` memory then cpuset, each alone, then `ShmSize`; no `Memory=` key in any output or golden; a bad memory and a bad CPU list refused | new (R4); B `podman_quadlet_primary.golden` |
+| `TestRenderResources` | `PodmanArgs` memory, then `--cpus`, then cpuset, each alone, then `ShmSize`; no `Memory=` key in any output or golden; a bad memory, a bad CPU list and a CPU count that is a Kubernetes quantity, zero or holds text refused at `cpu` | new (R4); B `podman_quadlet_primary.golden`; plan AG |
+| `TestRenderExtraHosts` | One `PodmanArgs=--add-host=name:ip` per host name, in the given order, after the CPU list and before `ShmSize`, IPv6 bare and `host-gateway` as the word, also under the host network; a bad address, a host name listed twice and a port name are refused at their field and nothing is written | new; plan AG |
 | `TestRenderUlimits` | One value when soft equals hard, `-1` as `-1` in `Ulimit=` and `infinity` in `Limit*=`, `soft:hard`, `1024:-1` and `1024:infinity`; the 13 accepted names against an explicit `Limit*` list; given order; `nice`, `rtprio` and `rttime` refused | new (R4) |
 | `TestRenderMountOptions` | `:ro`, `:ro,Z`, `:ro,z`, `:Z`, `:z` and no suffix; `%` doubled in the source | new (R4) |
 | `TestRenderSecretsAndConfigs` | Secrets then configs in order, `%` doubled in the target, no `mode=`, the config content in neither the unit nor an error, a shared Secret and Config name and a target with a comma refused | new (R4) |
@@ -583,8 +587,8 @@ An external test package (`quadlet_test`), as `unit_test.go`.
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestExtrasPosition` | Extras are the last `[Container]` lines, after the `Health*` keys, in the order given | new (R4) |
-| `TestExtrasTmpfsAndRepeats` | `Tmpfs=` passes; a repeated key is written each time in order with another key between; `%` doubled | new (R4) |
-| `TestExtrasDenied` | Every key of `posture.QuadletExtraKeys()` refused with its group sentence and echoed, in lower, upper and mixed case, `ShmSize`, `Ulimit` and `ServiceName` included; a Spec field and an extra of one name are one clear error | new (R4) |
+| `TestExtrasTmpfsAndRepeats` | `Tmpfs=` passes; a repeated key (`Tmpfs=`, `DNS=`) is written each time in order with another key between; `%` doubled | new (R4); changed (plan AG) |
+| `TestExtrasDenied` | Every key of `posture.QuadletExtraKeys()` refused with its group sentence and echoed, in lower, upper and mixed case, `ShmSize`, `Ulimit` and `ServiceName` included, and `addhost` among the keys on the list; a Spec field and an extra of one name are one clear error, and an `AddHost` extra is one clear error with nothing rendered | new (R4); changed (plan AG) |
 | `TestExtrasAllowed` | `Tmpfs`, `Exec`, `Entrypoint` and `Notify` pass and are written | new (R4) |
 | `TestExtrasKeyGrammar` | An empty key and a key with `=`, whitespace (a no-break space included) or a control character are refused and the key is not shown | new (R4) |
 | `TestExtrasValueGrammar` | Whitespace, a quote, a backslash or `$` refused with the key named and the value not; a line break cannot start another key or section; `%` doubled | new (R4) |
@@ -614,7 +618,7 @@ An external test package (`quadlet_test`).
 | `TestCheckQuadletPosture` | A line in `[Service]`, after `[Install]` when there is no `[Service]`, doubled or missing fails | new |
 | `TestCheckQuadletKeys` | Each tool's shape passes at its own floor; a newer key, an unknown key and a line with no `=` fail; `ReadOnly`, `Tmpfs` and `Pull` pass at 4.4, 4.5 and 4.6 and fail one release below; comments, blank lines and other sections are not read | new; changed (R4); the release table is B's `quadletKeysByRelease` (`internal/render/render_test.go`) plus `Label`, and `ReadOnly`, `Tmpfs` and `Pull` read from podman's source |
 | `TestCheckQuadletKeysBadFloor` | A floor that is not MAJOR.MINOR is an error | new |
-| `TestCheckSecretTargetsCompose` | Relative, missing and short-syntax targets fail; a quoted absolute target passes; a content block is not read; a flow list, items at the key's own indent and a block with no item fail rather than pass unread; CRLF is read | new |
+| `TestCheckSecretTargetsCompose` | Relative, missing and short-syntax targets fail; a quoted absolute target passes; a content block is not read; a flow list and a block with no item fail rather than pass unread; items at the key's own indent are read like items at indent 6, so a relative or short-syntax target there fails, and a line between `source:` and `target:` is passed over; CRLF is read | new; changed (plan AG) |
 | `TestCheckSecretTargetsQuadlet` | No `target=`, a bare name and a relative target fail, with LF or CRLF endings | new |
 | `TestCheckKubernetesOwnership` | The five labels in `Identity.Labels` order and the lib annotation (then version when set) are required on every document; a missing, extra, reordered or wrong label or annotation, an empty stream and an unmatched `Kind/name` exemption fail; an exempt document must carry none; a Pod may carry more labels after the five, a controller may not | new (R5a); changed (R5b) |
 | `TestCheckKubernetesOwnershipReadsMetadataOnly` | Label-like and annotation-like text in a block scalar or deeper in a spec is not read as metadata | new (R5a) |
@@ -635,14 +639,14 @@ the marker `hunter2`. The goldens are hand-written and assume an unstamped
 Shared fixtures and helpers, no tests. Goldens: `a_secrets`, `a_storage`,
 `b_secrets`, `b_operator`, `b_custom` and `refs` (R5a), then `a_deployment_full`,
 `a_deployment_minimal`, `a_deployment_image_user`, `edges_deployment`, `statefulset`,
-`replicaset`, `daemonset`, `job`, `cronjob` and `pod` (R5b), each `.golden`. R5b goldens
-were derived by hand from the plan tables, not from the builder.
+`replicaset`, `daemonset`, `job`, `cronjob` and `pod` (R5b), and `hosts_deployment` (plan AG),
+each `.golden`. R5b goldens were derived by hand from the plan tables, not from the builder.
 
 #### manifest_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestRenderGolden` | Each of the sixteen manifests matches its golden byte for byte, twice, with the right number of documents | new (R5a); changed (R5b) |
+| `TestRenderGolden` | Each of the seventeen manifests matches its golden byte for byte, twice, with the right number of documents | new (R5a); changed (R5b, plan AG) |
 | `TestRenderOrderAndJoin` | Documents come out in the order given, joined by `---`, with one final newline | new (R5a) |
 | `TestRenderCollectsEveryProblem` | Problems in several documents are all reported and nothing is rendered | new (R5a) |
 | `TestRenderErrorPrefix` | Each message starts `kubernetes: KIND "NAME": ` | new (R5a) |
@@ -719,7 +723,7 @@ were derived by hand from the plan tables, not from the builder.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestDeploymentGolden` | The four Deployment goldens each hold one apps/v1 Deployment with the owner's labels | new (R5b) |
+| `TestDeploymentGolden` | The five Deployment goldens each hold one apps/v1 Deployment with the owner's labels | new (R5b) |
 | `TestPostureBytes` | The smallest Deployment carries the posture lines at the depth of its pod spec, byte for byte | new (R5b) |
 | `TestDeploymentLineOrder` | Pod spec, container and Deployment spec keys come in the order of the plan tables | new (R5b) |
 | `TestDeploymentZeroValues` | Every optional field at its zero value writes no line | new (R5b) |
@@ -736,11 +740,13 @@ were derived by hand from the plan tables, not from the builder.
 | `TestTemplateConfigRefusals` | ConfigMap and volume required with configs and refused without; each name checked; the volume name unique | new (R5b) |
 | `TestTemplateVolumeRefusals` | A volume name that is no label, repeats or equals a Secret volume; a bad claim | new (R5b) |
 | `TestTemplateMountRefusals` | Unknown volume, relative path, repeated path, a Secret directory and a config target | new (R5b) |
-| `TestTemplateCPUAndLiveness` | The CPU quantity and each liveness bound; a valid probe is written and a zero delay writes no line | new (R5b) |
+| `TestTemplateCPUAndLiveness` | The CPU quantity of `Spec.CPU` and each liveness bound; a valid probe is written and a zero delay writes no line | new (R5b); changed (plan AG) |
+| `TestTemplateReadinessDelay` | A readiness delay above 0 writes `initialDelaySeconds` right after the probe's `exec`, 0 writes no line, and a negative delay or a delay with no health check is refused at `readinessInitialDelaySeconds` | new; plan AG |
+| `TestTemplateHostAliasesAndPortNames` | The extra hosts are the pod's `hostAliases`, after `imagePullSecrets` and before `nodeSelector`, an `ip` and its `hostnames` per entry; a port `name` is the first line of its port and an unnamed port writes none; `host-gateway`, a host name listed twice, a port name that breaks Kubernetes' rule and a port name used twice are refused at their field | new; plan AG |
 | `TestPlacementRefusals` | Pull secrets, node selector, every toleration branch and an affinity the writer refuses; `Equal` is written for an empty operator | new (R5b) |
 | `TestPlacementRunAs` | A stated 0:0 writes `runAsUser` and `fsGroup` | new (R5b) |
 | `TestTolerationSecondsZero` | A stated 0 is written | new (R5b) |
-| `TestInitRefusals` | Identity, bad Spec, the seven fields with no init form, a command token, repeated container name and unknown mount volume; a bad Template identity reported once | new (R5b) |
+| `TestInitRefusals` | Identity, bad Spec, the nine fields with no init form (`cpu` and `extraHosts` among them), a command token, repeated container name and unknown mount volume; a bad Template identity reported once | new (R5b) |
 | `TestExtras` | Empty, denied, repeated and writer-refused keys on both lists; extras are written last, a denied key alone is echoed | new (R5b) |
 | `TestSecretVolumesProjected` | Secrets of one volume are one projected volume with `defaultMode: 0400` bare and one source per Secret | new (R5b) |
 | `TestSecretFailingItsCheckIsLeftOut` | A Secret that fails its own check is reported at its field and declares no volume or directory, so a mount at its directory is not refused too | new (R5b) |
@@ -841,7 +847,9 @@ number is echoed on purpose and the tests pin that.
 | `TestParsePort` | Bare port and range mean `N:N`, protocols, IPv4 and bracketed IPv6 bind addresses, ports 1 and 65535, a host range with one container port; `String` writes both sides | new |
 | `TestParsePortRefuses` | Port 0, 65536, an unequal range size, a container range with one host port, backwards ranges, unbracketed IPv6, bad protocols, signs and leading zeros | new |
 | `TestParsePortEchoesOnlyNumbers` | 65536 and 0 are echoed as numbers; text is not | new |
-| `TestPortCheck` | Every `TestParsePort` row as a struct is accepted; an empty side, an unequal or backwards range, a bracketed or zoned address, a bad protocol and the marker in each part are refused; a struct that does not read back as itself is refused with its own sentence; only an out-of-range number is echoed | new (R3a) |
+| `TestPortCheck` | Every `TestParsePort` row as a struct is accepted; an empty side, an unequal or backwards range, a bracketed or zoned address, a bad protocol and the marker in each part are refused; a port with a `Name` is accepted, since `Check` does not read the name; a struct that does not read back as itself is refused with its own sentence; only an out-of-range number is echoed | new (R3a); changed (plan AG) |
+| `TestValidPortName` | Kubernetes' rule for a container port name: empty passes (no name is written); 16 characters, upper case, a `-` at either end, `--`, digits only and any other character are refused; the name is never echoed | new; plan AG |
+| `TestExtraHostCheck` | An IPv4 or IPv6 address with one or several names passes on every sink, `host-gateway` on compose and quadlet; an empty, bad, bracketed or zoned address, no host name and a name that is no DNS subdomain are refused at their field, neither shown; `host-gateway` is refused on Kubernetes by name; an unset sink is refused | new; plan AG; rows modelled on A `internal/validate/validate_resources_test.go` `TestExtraHostsAccepted` and `TestExtraHostsRejected` |
 
 #### words_test.go
 
@@ -889,6 +897,7 @@ number is echoed on purpose and the tests pin that.
 | `TestValidMemory` | E12: the Kubernetes quantity grammar. `512Mi`, `2G`, `1.5Gi`, `129e6` and `4096` pass; `512m`, `1m`, `5u`, `5n`, `Mi`, `1Ti5`, an empty value and the marker are refused | new (R2) |
 | `TestValidMemoryKubernetesRefusesBareM` | A bare `m`, `u` or `n` is refused with the message that says to write Mi or M, not m | new (R2) |
 | `TestValidCPUSet` | Lists and ranges; backwards ranges, empty items and spaces refused | new |
+| `TestValidCPU` | On compose and quadlet a count of 1 to 6 digits with an optional fraction of 1 to 6 digits; zero, a leading zero, a Kubernetes quantity such as `500m` and anything else refused, the value not echoed; on Kubernetes `ValidKubeCPU`'s quantity; an unset sink refused | new; plan AG; rows modelled on A `TestContainerResourcesAccepted` and `TestContainerResourcesRejected` |
 | `TestValidKubeCPU` | A whole or fractional CPU count and a millicpu value pass; an empty, signed, exponent, over-long, all-zero or malformed value is refused with the field `cpu` and never shown | new (R5b) |
 
 #### fixtures_test.go
@@ -928,13 +937,14 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | --- | --- | --- |
 | `TestSpecCheckValid` | The fixture passes on compose, quadlet and Kubernetes | new (R3a) |
 | `TestSpecCheckRequired` | An empty identity, name, image, an unset or out-of-range root, each refused on every sink; both root values pass | new (R3a) |
-| `TestSpecCheckField` | One row per field and sink, each changing one field of the fixture and naming the one field refused: the Kubernetes refusals of host name, CPU list, shared memory, ulimits, mounts, network, `Var` and digest, the sink-specific words, and a label key that passes compose and quadlet and is refused on Kubernetes | new (R3a) |
-| `TestSpecCheckDuplicates` | Environment names, `TZ` against `Timezone`, ulimit names, label keys against the digest key and the reserved identity keys, secret and config names (on Kubernetes one Secret with two keys passes and one key twice is refused), a Secret and a Config of one name (refused on quadlet at `configs[N].name` naming the secret by index, accepted on compose and Kubernetes), and the compose variable namespace | new (R3a); changed (R4) |
+| `TestSpecCheckField` | One row per field and sink, each changing one field of the fixture and naming the one field refused: the Kubernetes refusals of host name, CPU list, shared memory, ulimits, mounts, network, `Var` and digest, the sink-specific words, and a label key that passes compose and quadlet and is refused on Kubernetes; plan AG adds rows for env names with `-` and `.`, a port name on each sink, `cpu` on each sink and beside a CPU list, and extra hosts on each sink (`host-gateway` refused on Kubernetes) | new (R3a); changed (plan AG) |
+| `TestSpecCheckDuplicates` | Environment names, `TZ` against `Timezone`, ulimit names, label keys against the digest key and the reserved identity keys, secret and config names (on Kubernetes one Secret with two keys passes and one key twice is refused), a Secret and a Config of one name (refused on quadlet at `configs[N].name` naming the secret by index, accepted on compose and Kubernetes), and the compose variable namespace; plan AG adds an env name with `.` twice, a port name used twice on Kubernetes, and a host name listed twice across entries or within one (an address may repeat) | new (R3a); changed (R4, plan AG) |
 | `TestSpecCheckCollectsEveryProblem` | Several bad fields give one `errors.Join` in order, `errors.As` reaches a `*FieldError`, and no message holds the marker | new (R3a) |
 | `TestSpecCheckNoTypedNil` | A good spec returns a nil error interface on every sink | new (R3a) |
 | `TestSpecCheckInvalidSink` | A zero, unknown or negative sink is one error and nothing else is checked | new (R3a) |
-| `TestSpecCheckNeverEchoesFreeText` | The marker in an environment name or value, an image part, config content, a label key or value, a host name, an identity value, a secret or mount path, a health token, a time zone, a memory value or a port is in no message | new (R3a) |
+| `TestSpecCheckNeverEchoesFreeText` | The marker in an environment name or value, an image part, config content, a label key or value, a host name, an identity value, a secret or mount path, a health token, a time zone, a memory value or a port is in no message; plan AG adds a port name, a CPU count, an extra host address and an extra host name | new (R3a); changed (plan AG) |
 | `TestSpecCheckFieldPaths` | `identity.tool`, `pullPolicy`, `env["NAME"]`, `secrets[1].target` and `health.startPeriod`, while a direct call keeps `pull-policy`, `shm-size` and `env` | new (R3a) |
+| `TestValidEnvName` | The rule for a variable set inside the container takes letters, digits, `_`, `-` and `.`, not starting with a digit, and refuses `.` and a leading `..`; a refused name gets the new rule's hint at `env` and is not shown; `envref.ValidName`, the host-side rule, still refuses `-` and `.` | new; plan AG |
 | `TestSpecCheckKubernetesFiles` | On Kubernetes only: a container port with a bind address or a range, a config key empty with an invalid basename or repeated, secrets of one volume in two directories, two volumes in one directory and a secret directory equal to a config target are refused at their own field; each row passes compose and quadlet where it is valid there | new (R5b) |
 
 ### containerart/writer
@@ -969,16 +979,16 @@ environment or file system.
 | `TestKeywordKeyKubernetes` | A bare key is plain letters and digits starting with a letter; `yes`, `null`, `Y` and `123` refused | new |
 | `TestKeywordKeyCompose` | A bare compose key adds `_`, `-` and `.`; booleans, a leading digit or `_` and `$` refused | new |
 | `TestComposeKeyRefusals` | A data key with `$`, a space or a control character refused on compose; empty, control and invalid UTF-8 on both | new |
-| `TestEmptyNodes` | An empty map, list, flow list or nil value is an error; `EmptyMap` writes `{}`; an empty string is `""` | new |
-| `TestMisplacedNodesRefused` | A list in a list, a block as a list item, a non-scalar in a flow list and a key written twice are refused, `image` beside `"image"` included | new |
-| `TestInvalidUTF8Refused` | Invalid UTF-8 in `Str`, `StrDollar`, `Flow` and `Block` refused on both dialects | new |
-| `TestInterpolates` | A bare `Interp`, and one nested in `Map`, `Seq`, `Flow` and a map inside a list, is found; scalars, `Block`, `EmptyMap`, a tree with none, a nil node and a nil item are not | new (R3b) |
+| `TestEmptyNodes` | An empty map, list or nil value is an error; `EmptyMap` writes `{}`; an empty string is `""` | new |
+| `TestMisplacedNodesRefused` | A list in a list, a block as a list item, a bad word as a list item and a key written twice are refused, `image` beside `"image"` included | new |
+| `TestInvalidUTF8Refused` | Invalid UTF-8 in `Str`, `StrDollar`, `Seq` and `Block` refused on both dialects | new |
+| `TestInterpolates` | A bare `Interp`, and one nested in `Map`, `Seq` and a map inside a list, is found; scalars, `Block`, `EmptyMap`, a tree with none, a nil node and a nil item are not | new (R3b) |
 
 #### yaml_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestMarshalLayout` | Indent, a list under a key, a map in a list item with a list or map under its first key, a flow list, LF only, one final newline; a pod-spec tree on Kubernetes | new |
+| `TestMarshalLayout` | Indent, a list's dashes at the indent of its key, a map in a list item with a list or map under its first key, no flow list (a list of scalars, including the health `test`, is a block list), LF only, one final newline; a pod-spec tree on Kubernetes | new |
 | `TestMarshalIsDeterministic` | The same tree writes the same bytes, and writing does not change it | new |
 | `TestJoin` | One `---` line between documents, one final newline, an empty document and no document | new |
 | `TestMarshalCollectsEveryProblem` | Six bad nodes give one joined error of six `*Error` values and no output | new |
@@ -1809,7 +1819,7 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestAnswerAnyExitKeepsStdout` | With `AnyExit`, a command that exited non-zero returns its stdout (or nil) with the classified error, rules still applied; a zero exit is as before, a never-started or cancelled run and `Echo` are as before, and `Secret` returns nil on a failure with the marker nowhere | new (T3) |
 | `TestConfigErrorText` | The text is `Config.`, the field and the rule, and `errors.As` reaches the two parts through a wrap | new (plan AF) |
 
-### envblock, image_test.go, engine_test.go, kubernetes_test.go, problem_test.go, tree_test.go
+### envblock, image_test.go, engine_test.go, kubernetes_test.go, extrahosts_test.go, problem_test.go, tree_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -1822,23 +1832,27 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestRunAsDefaultStatesNothing` | The empty string and the word `default` state no user; any other good value is stated | new, plan AF |
 | `TestDockerCheckClientAndProject` | Each client key is refused with the rule of `containercli`, only the first refusal of the three is reported, and the project name is required and a compose project name that allows `_` | new, plan AF |
 | `TestDockerClient` | The three client keys are written as given, as a Docker engine config | new, plan AF |
-| `TestDockerSpec` | Every field the plan lists from a good set; the health check only when enabled; a digest in the tag; a false `readOnlyRoot` | new, plan AF |
+| `TestDockerSpec` | Every field the plan lists from a good set, `CPU` and `ExtraHosts` included, with `CPU` and `CPUSet` both stated; the health check only when enabled; a digest in the tag; a false `readOnlyRoot` | new, plan AF, changed (AG) |
+| `TestCPUAndExtraHostsAreOptional` | A nil or empty cpu states none, cpu and cpuset may both be stated, no extra hosts (nil or empty) gives no list, and the Spec's list is a copy of the tool's | new, plan AG |
 | `TestSpecOfABadSetIsTheFirstProblem` | A set with problems has no `Spec`, and the error is the first problem of `Check` as a `Problem` | new, plan AF |
 | `TestEngineCheckOrder` | With every key wrong, the problems come in the order of `Tree` | new, plan AF |
 | `TestKubernetesCheck` | A good set has no problem, and each table row gives exactly one problem on the key it names | new, plan AF |
 | `TestKubernetesStatesNothing` | The empty string and `default` state no id on both keys of a pair; a pair, a single unnamed port, targetPort 0, an empty cpu and the absent optional keys are fine | new, plan AF |
 | `TestKubernetesClient` | The three client keys are written as given | new, plan AF |
-| `TestKubernetesSpec` | The mapped fields; the container pair as `RunAs`; `Root` only when the optional key is there | new, plan AF |
+| `TestKubernetesSpec` | The mapped fields, `CPU` and `ExtraHosts` included; the container pair as `RunAs`; `Root` only when the optional key is there; a nil or empty cpu states none | new, plan AF, changed (AG) |
+| `TestKubernetesHostGatewayEntries` | An entry at `host-gateway` is not reported and is left out of the Spec wherever it stands, a list of only such entries gives no list, its names are still checked and count for the once-only rule, and an entry with no address is not one | new, plan AG |
 | `TestKubernetesRunAs` | The pod pair is runAsUser and fsGroup, the container pair runAsUser and runAsGroup, and each returns the problems of its own keys only | new, plan AF |
 | `TestKubernetesServicePorts` | Each entry becomes a `kubernetes.ServicePort` with a targetPort of 0 filled in by the port; the error is the first problem of the entries and nothing else | new, plan AF |
 | `TestKubernetesCheckOrder` | With every key wrong, the problems come in the order of `Tree` | new, plan AF |
+| `TestExtraHostsReportEveryProblem` | On docker, podman and Kubernetes each wrong address, entry with no names, refused name and repeated name is reported on the key of its entry (`extraHosts[1].hostnames[2]`), in the order of the entries and of `Tree`, the repeat at the later entry; `Spec` returns the first problem and no list | new, plan AG |
+| `TestExtraHostsHostGatewayFollowsTheSink` | `host-gateway` is an address on docker and podman and stays in the Spec; a word that only starts like it is refused | new, plan AG |
 | `TestProblemTextAndUnwrap` | A problem reads as its error, and `errors.As` finds the `FieldError` behind it, with the key as its field and the value only where the check showed one | new, plan AF |
 | `TestProbsRenameAndSkipNil` | `add` renames the check's field to the key and keeps a value the check showed; `add`, `err` and `when` record nothing for a nil result or an empty value | new, plan AF |
 | `TestRequired` | An empty required key is recorded and reported unset; a set one is not | new, plan AF |
 | `TestConfigProblem` | A client's `ConfigError` gives its rule under the key of its field with no `Config.` text; any other error is kept whole under the key for the empty field | new, plan AF |
 | `TestFirstUnder` | The first problem under a key prefix comes back as an error, or nil | new, plan AF |
 | `TestKindString` | Each kind has the word the page writes, and an unknown one says so | new, plan AF |
-| `TestTreeCountsAndOrder` | 51 common keys and 15 optional ones, no path twice, in file order, with the keys of an optional block together | new, plan AF |
+| `TestTreeCountsAndOrder` | 51 common keys and 20 optional ones, no path twice, in file order (the extra hosts after the time zone), with the keys of an optional block together; `extraHosts` and the two `resources.cpu` keys are optional | new, plan AF, changed (AG) |
 | `TestTreeIsFresh` | Changing the slice a call returned does not change the next one | new, plan AF |
 | `TestBlockTagsMatchTheTree` | The yaml tags of the blocks, composed as a tool composes them, name exactly the paths of `Tree` with its kinds; a plain name on every key, and the inline tag only on a block it holds | new, plan AF |
 | `TestBlocksHaveNoUnmarshaler` | No block has an `UnmarshalYAML` method, on the value or the pointer, since it would make yaml.v3 refuse the other keys of every struct that inlines it | new, plan AF |
@@ -1852,20 +1866,21 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestSampleHoldsEveryCommonKey` | The sample document has a line for each common key and none for an optional one | new, plan AF |
 | `TestSampleValuesMatchTheTree` | The table has a value for every key of the tree except a list and for nothing else, each of the key's kind, each string using only characters that need no escaping in a double-quoted YAML string | new, plan AF |
 | `TestSampleValuesPassTheChecks` | The sets built from the sample values have no problem and a `Spec`, so a tool's own checks accept the sample | new, plan AF |
-| `TestDocumentWithOptionalKeys` | The optional keys come out in their nodes, in the tree's order, in the same plain style | new, plan AF |
-| `TestStrictDoc` | The document of the top level is the bare key, a node nests it in flow style and a list entry puts it in a one-entry list | new, plan AF |
+| `TestDocumentWithOptionalKeys` | The optional keys (the extra hosts and the two `cpu` keys among them) come out in their nodes, in the tree's order, in the same plain style, a list's dashes at the column of its key | new, plan AF, changed (AG) |
+| `TestStrictDoc` | The document of the top level is the bare key, a node nests it in block style and a list entry (`extraHosts[]`, the Service ports, and an entry with a nested node) puts it in a one-entry list whose dash sits at the column of its key | new, plan AF, changed (AG) |
 | `TestNodes` | A node is listed once, parents first, in the order of the tree, and only for keys the tool has | new, plan AF |
 | `TestShapeAndValuesLookThroughPointersAndLists` | `shape` sees the keys behind a pointer, a list of pointers and a pointer inline block; `values` reads the first entry of a list and nothing behind a nil pointer or in an empty list | new, plan AF |
 | `TestShapeStopsAtAStructThatHoldsItself` | A tool key of a type that holds itself ends the walk instead of running for ever, and the keys after it are still read | new, plan AF |
 | `TestTypeOKAndDescribe` | A list wants a slice of structs, an optional key may be a pointer, a `*bool` key may not be anything else, and the wanted type is described accordingly | new, plan AF |
-| `TestCheckPassesATool` | A tool with every key, one with pointer optional keys and one with no healthCheck block at all pass | new, plan AF |
+| `TestCheckPassesATool` | A tool with every key, one with pointer optional keys (pointer extra host entries too), one with no healthCheck block and one with the common keys only pass | new, plan AF, changed (AG) |
 | `TestCheckRefusesAToolWithoutTheFunctions` | A nil `New` or `Decode`, and a `New` that does not return a pointer to a struct, are refused alone and call nothing | new, plan AF |
 | `TestCheckFindsMissingCommonKeys` | A root with one key says what else is missing and ends the check there, so `Decode` is never called | new, plan AF |
 | `TestCheckFindsAWrongType` | A common key and an optional key of the wrong type are named with the type the tree wants; a pointer to an optional key's type is fine | new, plan AF |
 | `TestCheckFindsAHalfOptionalBlock` | A healthCheck with some of its keys names what it has and what it lacks, once | new, plan AF |
+| `TestCheckFindsAHalfExtraHostEntry` | An `extraHosts` entry with one of its two keys names what it has and what it lacks, once | new, plan AG |
 | `TestCheckFindsASampleThatDoesNotDecode` | A `Decode` that fails on the sample says so, wraps the cause, and is not blamed for strictness, since an error is a refusal | new, plan AF |
-| `TestCheckFindsAValueThatDoesNotLand` | A value that lands elsewhere, a `*bool` left nil, an empty list and a decoder that fills nothing are each found at their path | new, plan AF |
-| `TestCheckFindsALenientDecoder` | A decoder that accepts the unknown key is named at every node the tool has, in the order of nodes, the optional healthCheck blocks counted | new, plan AF |
+| `TestCheckFindsAValueThatDoesNotLand` | A value that lands elsewhere, a `*bool` left nil, an empty list (the Service ports and the extra hosts), a `cpu` left empty and a decoder that fills nothing are each found at their path | new, plan AF, changed (AG) |
+| `TestCheckFindsALenientDecoder` | A decoder that accepts the unknown key is named at every node the tool has, in the order of nodes, the optional healthCheck blocks and the `extraHosts[]` entry counted | new, plan AF, changed (AG) |
 | `TestCheckCatchesAPanic` | A `Decode` that panics is one finding with the hint, whether it panics on every document or only on the first strictness document, and the panic does not escape | new, plan AF |
 | `TestAssertRecordsTheFindings` | A good tool records nothing; a bad one records one report that holds every finding | new, plan AF |
 | `TestYamlFields` | A field with no tag has the lower-cased name, a tag's options other than inline are ignored, `-` and an unexported field are skipped, and a non-struct has no fields | new, plan AF |
@@ -1901,8 +1916,8 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 | `TestQuadletLinesMatchRenderer` | The posture text is the two lines both tools write, and `quadlet.Posture` is that text | `quadlet_test.go` `TestPostureBytes` (inline copy) |
 | `TestComposeExtraDenied` | Every listed compose key is denied with the sentence of its group, and the exported list holds exactly those keys; `shm_size` and `ulimits` joined the "keys M writes" group in R3b | new; changed (R3b) |
 | `TestComposeExtraAllowed` | A's `entrypoint`, `command` and `tmpfs` (P4) and other keys not on the list pass; the match is exact and lower case; `shm_size` and `ulimits` left this test in R3b | new; changed (R3b) |
-| `TestQuadletExtraDenied` | Every listed quadlet key is denied with the sentence of its group, `shmsize` and `ulimit` in the "keys M writes" group and `servicename` in its own, `remapusers`, `remapuid`, `remapgid` and `remapuidsize` in the host group; `Tmpfs`, `Exec`, `Entrypoint` and `Notify` pass | new; changed (R4) |
-| `TestQuadletExtraCase` | Quadlet keys are matched without regard to case, `ShmSize`, `ULIMIT` and `ServiceName` included | new; changed (R4) |
+| `TestQuadletExtraDenied` | Every listed quadlet key is denied with the sentence of its group, `shmsize`, `ulimit` and `addhost` in the "keys M writes" group and `servicename` in its own, `remapusers`, `remapuid`, `remapgid` and `remapuidsize` in the host group; `Tmpfs`, `Exec`, `Entrypoint` and `Notify` pass | new; changed (R4) |
+| `TestQuadletExtraCase` | Quadlet keys are matched without regard to case, `ShmSize`, `ULIMIT`, `ServiceName`, `AddHost` and `ADDHOST` included | new; changed (R4, plan AG) |
 | `TestQuadletExtraKeyGrammar` | A key with `=`, a space, a line break or a control character, or empty, is denied with its own reason and not echoed | new |
 | `TestExtraListsAreFresh` | An edit to a returned list does not change the next call or a lookup | new |
 | `TestCheckedAgainstNamesVersions` | Each list names the engine release it was written against | new |
@@ -1921,7 +1936,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from AF, the shared env blocks of plan AF (2026-12-12; AE was 99.9%, AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from AG, the module's gaps of plan AG (2026-12-12; AF was 99.9%, AE was 99.9%, AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

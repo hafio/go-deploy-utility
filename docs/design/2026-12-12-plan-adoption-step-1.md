@@ -1,0 +1,166 @@
+# Plan AH, steps 0 and 1: the branches and the env file
+
+The first go-ahead note of the round planned in [plan AH](2026-12-12-plan-adoption.md).
+Drafted 2026-12-12. NOT approved. The owner answered choices 1 to 8 the same day; four points
+are still open (see "Open").
+
+A is solmq-conn-util, B is solace-util, M is this module. The choices with their samples are in
+`erika-fb-tmp/road11-step1/`; the reads behind them are `erika-fb-tmp/road11/findings/`
+(`a1-env-artifacts.md`, `b1-env-artifacts.md`, `a3-app-keys.md`).
+
+## Decided before
+
+- The key layout: docs/review/2026-11-17-env-layout.md with its corrections, and the rulings
+  P1, P3, P5, P6, K2 and F1 of 2026-12-12.
+- E2: a key the tool does not know is refused; no key is kept only to refuse it by name.
+- E24: `cli`, `context` and `contextFile` replace the free `command` keys.
+- [Plan Z](2026-12-11-plan-tilde.md): a leading `~` in a path key is expanded by
+  `tilde.Expand`; a `${VAR}` is passed on as written; A loses `spec.Expand`.
+- [Plan AF](2026-12-12-plan-env-blocks.md): the shared keys are M's blocks, one check and one
+  mapping per platform, `envblocktest.Assert` in each tool. M fills no default.
+- [Plan AG](2026-12-12-plan-module-gaps.md): `cpu` on docker and podman, `extraHosts`.
+- Migration is out of scope (2026-11-14): a file from before the change is edited by hand,
+  and each tool ships a page that says how.
+
+## The owner's answers (2026-12-12)
+
+| # | Choice | Answer |
+| --- | --- | --- |
+| 1 | B: names inside the broker's keys | 1B: "- and . passes, tested". Lower-case letters, digits, `-` and `.`; `_` is refused. Upper case is open |
+| 2 | B: the port rules B keeps | 2B: "k8 common behavior should reside in M" |
+| 3 | B: the three old Secret-name keys | "ignore old keys ... updating it now: validate also ignore" |
+| 4 | B: the default compose project | 4A: `solace-event-brokers`, with a migration note |
+| 5 | B: the mate site's command key | 5A: `cli`, `context`, `contextFile` |
+| 6 | Both: M's list of problems | 6A: the whole list is printed, then the tool stops |
+| 7 | B: `convert` and a wrapped kubectl | 7A: `cli: kubectl` and a warning |
+| 8 | A: the spelling of A's own keys | "only top level keys are camel, the rest will remain kebab or follow the original convention (what it ultimately lands up in)" |
+
+Answer 3 replaces the answer of 2026-11-27, which had `validate` warn. Answer 8 narrows E1 and
+P5: four nested keys that would have become camelCase stay as they are.
+
+## Step 0: the branches
+
+The owner's git operations (plan AH, Part 1): A's `main` is merged into
+`adopt/go-deploy-utility`; B's `adopt/go-deploy-utility` is cut from `main`. Then one small
+commit per tool:
+
+- `go.work` points at this checkout and stays untracked (A's `.gitignore` has it on the
+  branch; B's is checked).
+- The `toolchain` line of `go.mod` says go1.27.5, as M's.
+- The `build` task stamps M's version into the binary (`internal/libver`, docs/consuming.md).
+
+No behaviour changes in step 0.
+
+## Step 1 in M
+
+One addition, from answer 2: `kubernetes.Service` and `envblock`'s Service check refuse two
+ports with the same number and protocol (an absent protocol is TCP), which the API server
+refuses too. The problem is named at the later entry, `kubernetes.service.ports[2].port`.
+Nothing else changes in M; `paritydoc/body.md` waits for step 6.
+
+## Step 1 in A
+
+- The decoder is strict. `TestParseEnvUnknownKeyIgnored` turns into its opposite. An unknown
+  key inside `connections.<name>.solace` or `.mq` is still a connector property (the owner's
+  exception). `CertSources` checks its own keys, since strictness stops at a custom
+  unmarshaler.
+- The structs inline M's blocks (the list is `a1-env-artifacts.md`, section 2). A's shared
+  `Resources` type splits by platform; the fields that repeat a tag of an inlined block go;
+  `Port.UnmarshalYAML` and the `create` unmarshalers go.
+- Keys: the platform sections and `image` move to the approved layout (30 keys move, 13 are
+  new, about 22 kept-to-refuse keys go). Outside them only five top-level names change:
+  `javaOptions`, `extraHosts`, `leaderElection`, `solaceDefaults`, `mqDefaults`.
+  `docker.resources.cpu` and `podman.resources.cpu` are declared by A beside the inlined block.
+- A fills its defaults before M's check: `readOnlyRoot` true, `runAs` `1000:0`, the four
+  Kubernetes ids, `imagePullPolicy` `missing` on docker and podman, `service.type` `ClusterIP`,
+  `projectName`, both names, `cli`. A bare uid is turned into `uid:0` first.
+- A's own rules run after M's check: the 6m memory floor, the length of the derived names, the
+  rootless range and uid 0 warnings, one replica in standalone mode, the `_GEN_` prefix, and a
+  warning for each `host-gateway` entry on Kubernetes. The live podman checks stay as they are
+  until step 3.
+- `spec.Expand` goes. `tilde.Expand` runs on A's path keys. A's table of fields says, per
+  field, whether a `${...}` is refused (the field has a grammar) or passed on (free text); the
+  table is part of the build and of `docs/configuration.md`.
+- `validate` prints every problem as today. The other commands print M's whole list, then
+  stop; A's own rules still stop at the first.
+- Until step 3 one small function builds the old command line from `cli`, `context` and
+  `contextFile`.
+- Files: the example env file, the golden env file, the generator page, `docs/configuration.md`
+  and the pages that name keys, a new migration page, and one test calling
+  `envblocktest.Assert`.
+
+## Step 1 in B
+
+- The structs inline M's blocks (`b1-env-artifacts.md`, section 2). Five fields that repeat a
+  tag of an inlined block go; the `Command` type leaves the docker block.
+- Keys: 45 key paths change, 15 are new, 16 kept-to-refuse keys go. The mate site takes `cli`,
+  `context` and `contextFile`.
+- The three old Secret-name keys (`kubernetes.adminSecret`, `tlsServerSecret`,
+  `imagePullSecret`) stay as three fields that every command reads and ignores, with no
+  warning. B builds each Secret under its derived name from the material in the file, or uses
+  `secrets.<kind>.existing` when that is stated; both is an error.
+- B fills its defaults before M's check (`b1-env-artifacts.md`, 2.4), `docker.projectName`
+  `solace-event-brokers` among them. `network.mode` is no longer filled.
+- B's own rules run after M's check: the names of nodes and users (answer 1); a Service port
+  name held to `workload.ValidPortName`, since the operator copies it to the container port;
+  unique container ports; the cpuset count against the tier; `monitorCpuset`; an absolute
+  `dataDir`; the version gate; an id of 0; a digest in `image.tag`; the length of
+  `<name>-monitor` under `sameHost`; `loadBalancer` keys only with `LoadBalancer`.
+  B's own unique-service-port check goes: M's replaces it.
+- B prints M's whole list, then stops; its own rules still stop at the first.
+- `convert` writes the new keys, and maps `KUBE` by answer 7. The generator page, the sample
+  env file, the README and the docs follow; a new migration page, which says to take the old
+  compose project down first; one test calling `envblocktest.Assert`.
+- The comment bug in `convert` (`admin.additionalUsers` for `semp.additionalUsers`) is fixed.
+
+## Both tools
+
+- Order at load: decode strictly, resolve the `...Env` references, the tool's defaults,
+  `tilde.Expand` on the path keys, M's check, the tool's own rules.
+- No artifact changes in this step. A new key that only the new renderers read
+  (`readOnlyRoot`, `imagePullPolicy`, `network.mode`, `compose`, `context`) is checked now and
+  takes effect in step 2. The golden files of rendered artifacts do not change.
+- Messages for a shared key are M's: the full key path, no echoed value.
+
+## Settled here without a question
+
+- B does not know `docker.resources.cpu`, `podman.resources.cpu` or
+  `kubernetes.containerSecurity.readOnlyRootFilesystem`: each is an unknown key (E2).
+- A refuses an empty toleration at load; A's compose project name may hold `_`; A with no
+  `kubernetes.service.ports` writes no Service.
+- `workflows.file_pattern` keeps its `_`, by answer 8.
+- Each generator page is updated by hand and keeps the test it has.
+- Which credentials pull B's operator image when it has its own registry is asked at step 2.
+
+## Open
+
+- Upper case in B's node and user names: refuse it (U1, recommended) or lower-case it on load
+  (U2). Either way a standalone host whose own name breaks the rule needs
+  `redundancy.primary.name` stated.
+- What `convert` writes when the old file has both the admin password and an old Secret name:
+  `existing: <name>` without the password (C1, recommended) or the password as material (C2).
+- Who runs the gates in A and B (choice 9).
+- The owner's yes to plan AH's shape, and then to this note.
+
+## Tests
+
+- M: a refused and a passing row for the Service port pair, in the renderer and in `envblock`;
+  coverage stays at or above 99.9%.
+- Each tool: `envblocktest.Assert`; a row per moved key in the tool's own check table; every
+  default filled before M's check; every own rule after it; the strict decoder against one
+  unknown key per section; the three ignored keys of B; `convert`'s table for `KUBE`.
+- A tool's coverage total is stated against its last recorded one, with the reason when code
+  left the tool.
+
+## Executor
+
+Agents build each part, at a level fitted to the work: M first, then A, then B, each on the
+tool's branch `adopt/go-deploy-utility`, which the owner has checked out. The session reviews
+every diff. Gates in M are the session's; gates in A and B follow the answer to choice 9. The
+owner commits.
+
+## Verification
+
+M: `./scripts/dev.sh all scan`, `cov`, `DEV_RACE=1 ./scripts/dev.sh test`. Then in A, then in
+B: `./scripts/dev.sh all scan` and `cov` through `go.work`. `git status` in each repo shows
+only that step's files, and no golden file of a rendered artifact among them.

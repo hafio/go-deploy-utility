@@ -29,7 +29,7 @@ beside the decisions on this module's own review. Three of them apply to every i
   for items 1, 2, 4 to 14, 16, 18 and 19. Items 2 and 19 moved into it on 2026-11-15, since
   the renderers and clients take each tool's config and should map it once. Items 3 and 15
   follow as rules both tools align on. Item 17 moved to solace-util. Item 20 is fixed in each
-  tool's adoption step.
+  tool's adoption step. Item 21 is parked (2026-12-12).
 - The surface review of 2026-11-15
   ([review/2026-11-15-surface-review.md](review/2026-11-15-surface-review.md)) and the
   owner's rulings on it (the design note, section 10) change several items below; each
@@ -1262,10 +1262,52 @@ Each bug is fixed in its tool, with a test, when the tool adopts the module.
   need. gdu 3: remove resolves no credential (secrets assessment, E3 and O6).
 - solace-util's podman remove leaves a secret that was dropped from the env file between
   deploys: item 16 (secrets assessment, O6).
+- solace-util, a check asked by the owner (2026-12-12): are the host names of the
+  `redundancy` section lower-cased? A first read on 2026-12-12 says no. `identRE` allows
+  upper case (`internal/config/validate.go:384`), nothing in `internal/config/roles.go`,
+  `validate.go` or `internal/render/render.go` lower-cases or compares without case, and the
+  name is used as given for the container's host name (`roles.go:144-156`) and inside the
+  broker's `redundancy_group_node_<name>_*` settings (`render.go:883-885`). In standalone the
+  name can come from the machine's own host name (`roles.go:132-138`). To be checked in full
+  at step 1 of solace-util's adoption round
+  ([plan AH](design/2026-12-12-plan-adoption.md)).
+  Solace's documentation, read the same day, says a `routername` "must be constructed using
+  only lowercase letters and numbers from 0 to 9, especially when it is to be used to
+  configure redundancy", and that the `<name>` part of a configuration key given as an env
+  variable "cannot contain an underscore"
+  ([plan AG](design/2026-12-12-plan-module-gaps.md), "What was checked"). solace-util's own
+  sample uses `solace-primary`.
 
 ### Undecided
 
-- Nothing.
+- The host names of solace-util's `redundancy` section: whether the tool lower-cases them,
+  refuses upper case, or leaves them as given (the bullet above).
+
+## 21. The six Kubernetes kinds neither tool writes
+
+Parked by the owner on 2026-12-12 ("6 kinds to be parked for now"), to be worked on later.
+
+### Goal
+
+Decide, before v1.0.0, whether the module keeps the six kinds no tool writes.
+
+### Today
+
+`containerart/kubernetes` writes StatefulSet, DaemonSet, ReplicaSet, Pod, Job and CronJob
+(R5c of [the Kubernetes plan](design/2026-12-05-plan-r5-kubernetes.md)). solmq-conn-util
+writes a Deployment and solace-util the operator's custom resource, so neither tool calls
+any of the six. The standing rule of 2026-12-09 is that v1 holds only what the two tools
+need.
+
+### Decided
+
+- 2026-12-12: parked. The six kinds stay as built, tested and documented; nothing is removed
+  or added in the adoption round ([plan AH](design/2026-12-12-plan-adoption.md)).
+
+### Undecided
+
+- Keep all six in v1.0.0, move them behind a later tag, or remove them until a tool needs
+  one.
 
 ## Inputs from the solace-util review to items 1 to 4 and 9
 

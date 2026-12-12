@@ -234,8 +234,9 @@ func parseRelease(v string) ([2]int, error) {
 // Each item must be the long syntax, a source: with a target: that starts with '/'
 // once quotes are stripped. A service-level secrets: written in any other shape is
 // reported rather than skipped, since a check that cannot read a block would pass
-// it: a value on the key's own line (a flow list), items at the key's own indent,
-// or a block with no item at indent 6. The top-level secrets: map and inline
+// it: a value on the key's own line (a flow list), or a block with no item. An item
+// is a "- " line at indent 4, the key's own indent, as writer.Marshal lays it out, or
+// at indent 6, as the parked compose.ServiceSecrets does. The top-level secrets: map and inline
 // content: blocks are never read. In a quadlet unit it reads every Secret= line in
 // [Container], which must carry a target= option that starts with '/'. CRLF line
 // endings are read as LF.
@@ -272,17 +273,18 @@ func CheckSecretTargets(artifact string) error {
 // composeSecretItems returns the items of every service-level secrets: block,
 // each as its trimmed lines, and an error for each service-level secrets: it
 // cannot read. A block runs from a line at indent 4 that is "secrets:" and nothing
-// else to the next non-blank line at indent 4 or less, and an item starts at a
-// "- " line at indent 6.
+// else to the next non-blank line at indent 4 or less that is not a "- " line, and an
+// item starts at a "- " line at indent 4 or 6: the first one sets the indent of the
+// rest.
 func composeSecretItems(lines []string) ([][]string, []error) {
 	var items [][]string
 	var errs []error
-	in, cur, open := false, -1, 0
+	in, cur, open, itemAt := false, -1, 0, 0
 	// end closes the open block, reporting one that held no item it could read.
 	end := func() {
 		if in && cur < 0 {
-			errs = append(errs, fmt.Errorf("line %d: the service's secrets: has no item at indent 6, so its targets cannot be checked; "+
-				"write each secret as a \"- source:\" item indented under secrets:", open))
+			errs = append(errs, fmt.Errorf("line %d: the service's secrets: has no item, so its targets cannot be checked; "+
+				"write each secret as a \"- source:\" item under secrets:", open))
 		}
 		in, cur = false, -1
 	}
@@ -292,19 +294,16 @@ func composeSecretItems(lines []string) ([][]string, []error) {
 		switch {
 		case indent == 4 && t == "secrets:":
 			end()
-			in, cur, open = true, -1, i+1
+			in, cur, open, itemAt = true, -1, i+1, 0
 		case indent == 4 && strings.HasPrefix(t, "secrets:"):
 			end()
 			errs = append(errs, fmt.Errorf("line %d: the service's %s is not a block this check can read, so its targets cannot be checked; "+
 				"write secrets: on its own line with one \"- source:\" item per secret", i+1, t))
 		case !in || t == "":
-		case indent == 4 && strings.HasPrefix(t, "- "):
-			errs = append(errs, fmt.Errorf("line %d: the service's secrets: lists %s at the key's own indent, which this check cannot read; "+
-				"indent the items under secrets:", i+1, t))
-			in, cur = false, -1
-		case indent <= 4:
+		case indent <= 4 && !(indent == 4 && strings.HasPrefix(t, "- ")):
 			end()
-		case indent == 6 && strings.HasPrefix(t, "- "):
+		case strings.HasPrefix(t, "- ") && (indent == itemAt || itemAt == 0 && (indent == 4 || indent == 6)):
+			itemAt = indent
 			items = append(items, []string{t})
 			cur = len(items) - 1
 		case cur >= 0:
@@ -532,9 +531,9 @@ func indented(block string, n int) []string {
 // bare Pod (n = 2) are read by one rule. In that pod spec the line
 // `automountServiceAccountToken: false` must appear once at n, and the `securityContext:`
 // at n must appear once and end with posture.KubernetesSeccompLines indented by n+2.
-// Each item of `containers:` and `initContainers:` (a "- " at n+2) must hold one
-// `securityContext:` at n+4 whose block begins with posture.KubernetesContainerLines
-// indented by n+4; the container block goes on with the lines that vary. A block is counted
+// Each item of `containers:` and `initContainers:` (a "- " at n) must hold one
+// `securityContext:` at n+2 whose block begins with posture.KubernetesContainerLines
+// indented by n+2; the container block goes on with the lines that vary. A block is counted
 // by its first line, as CheckComposePosture does, so an adjacent second copy is caught. A
 // stream with no `containers:` line is reported. A Raw vendor document is not passed to
 // it: its text is not M's.
@@ -607,28 +606,30 @@ func countLine(lines []string, want string) int {
 }
 
 // checkContainers checks every item of the list that opens at lines[open], at indent n, and
-// ends no later than lines[last]. An item starts at a "- " line at indent n+2.
+// ends no later than lines[last]. An item starts at a "- " line at indent n, the indent
+// of the key.
 func checkContainers(lines []string, open, last, n int) []error {
 	var errs []error
 	list := strings.TrimSuffix(strings.TrimSpace(lines[open]), ":")
-	want := indented(posture.KubernetesContainerLines, n+4)
+	want := indented(posture.KubernetesContainerLines, n+2)
 	var item []string
 	first := 0
 	check := func() {
 		at := slices.Index(item, want[0])
 		switch c := countLine(item, want[0]); {
 		case c != 1:
-			errs = append(errs, fmt.Errorf("line %d: a container of the %s list must carry its securityContext exactly once at indent %d, got %d; write posture.KubernetesContainerLines", first+1, list, n+4, c))
+			errs = append(errs, fmt.Errorf("line %d: a container of the %s list must carry its securityContext exactly once at indent %d, got %d; write posture.KubernetesContainerLines", first+1, list, n+2, c))
 		case len(item)-at < len(want) || !slices.Equal(item[at:at+len(want)], want):
 			errs = append(errs, fmt.Errorf("line %d: the securityContext of a container of the %s list is incomplete or out of order; it must begin with posture.KubernetesContainerLines", first+1, list))
 		}
 	}
 	for j := open + 1; j <= last; j++ {
 		l := lines[j]
-		if l != "" && indentOf(l) <= n {
+		dash := indentOf(l) == n && strings.HasPrefix(l[n:], "- ")
+		if l != "" && indentOf(l) <= n && !dash {
 			break
 		}
-		if indentOf(l) == n+2 && strings.HasPrefix(l[n+2:], "- ") {
+		if dash {
 			if item != nil {
 				check()
 			}

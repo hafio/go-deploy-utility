@@ -27,12 +27,12 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: "echo"
-          image: "solace/echo:1.0"
-          securityContext:
-            allowPrivilegeEscalation: false
-            privileged: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
+      - name: "echo"
+        image: "solace/echo:1.0"
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true

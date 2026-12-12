@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/hafio/go-deploy-utility/envref"
 )
 
 // RootFS states whether the root file system is read-only. It has no default: the
@@ -28,19 +26,39 @@ const (
 )
 
 // EnvVar is one environment variable of the container. The name is held to
-// envref.ValidName and the value to CheckText.
+// ValidEnvName and the value to CheckText.
 type EnvVar struct {
 	Name  string
 	Value string
+}
+
+// ValidEnvName reports whether name may name an environment variable set inside the
+// container: ASCII letters, digits, '_', '-' and '.', not starting with a digit, and
+// neither "." nor starting with "..", which is Kubernetes' own rule. So
+// JAVA_TOOL_OPTIONS, logging.level and redundancy_group_node_solace-primary_connectvia
+// pass. It is wider than envref.ValidName, which stays the rule for a variable that a
+// shell or compose reads on the host: a shell cannot expand a name with '-' or '.', but
+// the program in the container reads it from its environment, and every sink writes
+// the name quoted.
+func ValidEnvName(name string) bool {
+	if name == "" || name[0] >= '0' && name[0] <= '9' || name == "." || strings.HasPrefix(name, "..") {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		if c := name[i]; !isAlnum(c) && c != '_' && c != '-' && c != '.' {
+			return false
+		}
+	}
+	return true
 }
 
 // Check applies the name and value rules. The value is never echoed, and neither is
 // a name that fails the name rules, since that is most likely a secret pasted into
 // the wrong place. The error's field is "env"; Spec.Check names it from the variable.
 func (e EnvVar) Check() *FieldError {
-	if !envref.ValidName(e.Name) {
+	if !ValidEnvName(e.Name) {
 		return fail("env", "the name is not a valid environment variable name (the value is not shown, in case it is "+
-			"a secret): use a letter or '_' followed by letters, digits or '_'")
+			"a secret): use letters, digits, '_', '-' or '.', not starting with a digit or \"..\"")
 	}
 	if f := CheckText(e.Value); f != nil {
 		return f.At("env")
@@ -56,8 +74,9 @@ func (e EnvVar) Check() *FieldError {
 // An input that only one sink reads is ignored on the other sinks (D2):
 // Identity.Version, Secret.EnvVar, Secret.Key, Secret.Volume, Config.Key and
 // DigestLabel.EnvVar. A feature a sink cannot express is refused on that sink with the
-// field named: HostName, CPUSet, ShmSize, Ulimits, Mounts, Network, Label.Var and
-// Digest on Kubernetes, and Label.Var on quadlet.
+// field named: HostName, CPUSet, ShmSize, Ulimits, Mounts, Network, Label.Var, Digest
+// and an ExtraHost at HostGateway on Kubernetes, Label.Var on quadlet, and Port.Name on
+// compose and quadlet.
 type Spec struct {
 	// Identity is required: Tool and Instance non-empty.
 	Identity Identity
@@ -93,15 +112,22 @@ type Spec struct {
 	Env []EnvVar
 
 	// Ports are left out later under host or none networking; they are checked here
-	// all the same.
+	// all the same. A port name is written on Kubernetes only, where the names are
+	// unique; compose and quadlet refuse it.
 	Ports []Port
 
 	// Network is checked by ValidNetwork. Empty is the deploy's own network on compose
-	// and Network=bridge on quadlet. Kubernetes refuses it.
+	// and Network=private on quadlet. Kubernetes refuses it.
 	Network string
 
 	// Memory is checked by ValidMemory. Empty writes nothing.
 	Memory string
+
+	// CPU is the number of CPUs the container may use, checked by ValidCPU: a count
+	// such as 1.5 on compose and quadlet, a quantity such as 500m on Kubernetes, where
+	// it is the request and the limit beside Memory. Empty writes nothing. CPUSet may be
+	// set beside it.
+	CPU string
 
 	// CPUSet is checked by ValidCPUSet. Empty writes nothing. Kubernetes refuses it.
 	CPUSet string
@@ -112,6 +138,11 @@ type Spec struct {
 	// Ulimits are checked one by one and their names are unique. Kubernetes refuses
 	// them.
 	Ulimits []Ulimit
+
+	// ExtraHosts are host names the container resolves to a fixed address, checked one
+	// by one; a host name is listed once across every entry. Kubernetes refuses an entry
+	// at HostGateway.
+	ExtraHosts []ExtraHost
 
 	// Secrets are files at absolute targets. Names are unique.
 	Secrets []Secret
@@ -156,8 +187,9 @@ func index(list string, i int) string { return list + "[" + strconv.Itoa(i) + "]
 // error and checks nothing else.
 //
 // The order is: identity, name, image, pull policy, host name, restart, root and time
-// zone; the environment; ports; network, memory, CPU list, shared memory and ulimits;
-// secrets, configs and mounts, then their targets and, on quadlet, a Secret and a Config
+// zone; the environment; ports and their names; network, memory, CPU count, CPU list,
+// shared memory, ulimits and extra hosts; secrets, configs and mounts, then their
+// targets and, on quadlet, a Secret and a Config
 // of one name; the health probe, labels and digest, then label keys and, on compose,
 // variable names; and last, on Kubernetes, the container port, ConfigMap key and secret
 // volume layout rules (kubernetesProblems).
@@ -194,7 +226,7 @@ func (s Spec) Check(sink Sink) error {
 	envNames := map[string]bool{}
 	for i, e := range s.Env {
 		path := index("env", i)
-		if envref.ValidName(e.Name) {
+		if ValidEnvName(e.Name) {
 			path = "env[" + strconv.Quote(e.Name) + "]"
 			if envNames[e.Name] {
 				add(fail(path, "is set twice: keep one entry for this variable"))
@@ -207,6 +239,7 @@ func (s Spec) Check(sink Sink) error {
 		add(e.Check().At(path))
 	}
 
+	portNames := map[string]string{}
 	for i, p := range s.Ports {
 		if f := p.Check(); f != nil {
 			add(f.At(index("ports", i)))
@@ -214,11 +247,27 @@ func (s Spec) Check(sink Sink) error {
 			add(fail(index("ports", i), "publishes a host port other than the container port, which a Deployment cannot "+
 				"do (no hostPort): publish the container port itself, or remove the port"))
 		}
+		at := index("ports", i) + ".name"
+		switch {
+		case p.Name == "":
+		case sink != SinkKubernetes:
+			add(failf(at, "has no %s form: only a Kubernetes container port takes a name; remove the field", sink))
+		case ValidPortName(p.Name) != nil:
+			add(ValidPortName(p.Name).At(at))
+		case portNames[p.Name] != "":
+			add(failValue(at, p.Name, "is the same port name as "+portNames[p.Name]+": give each container port its own "+
+				"name"))
+		default:
+			portNames[p.Name] = at
+		}
 	}
 
 	add(ValidNetwork(sink, s.Network).At("network"))
 	if s.Memory != "" {
 		add(ValidMemory(sink, s.Memory).At("memory"))
+	}
+	if s.CPU != "" {
+		add(ValidCPU(sink, s.CPU).At("cpu"))
 	}
 	if s.CPUSet != "" {
 		if sink == SinkKubernetes {
@@ -238,6 +287,22 @@ func (s Spec) Check(sink Sink) error {
 				add(failValue(index("ulimits", i), u.Name, "is set twice: keep one entry for this limit"))
 			}
 			limits[u.Name] = true
+		}
+	}
+	hosts := map[string]string{}
+	for i, h := range s.ExtraHosts {
+		add(pathed(index("extraHosts", i), h.Check(sink)))
+		for j, n := range h.Hostnames {
+			if !ValidDNSSubdomain(n) {
+				continue
+			}
+			at := index(index("extraHosts", i)+".hostnames", j)
+			if first, dup := hosts[n]; dup {
+				add(failValue(at, n, "is already listed at "+first+": a name resolves to one address, so list it under "+
+					"one entry"))
+				continue
+			}
+			hosts[n] = at
 		}
 	}
 

@@ -18,7 +18,7 @@ host and versions under "Runs" below.
 - Rootless podman 4.7 or later (`podman version`): 4.7 brings `secret inspect --showsecret`,
   which the secret comparison relies on.
 - Optional: `docker-compose` v1 and nerdctl, for the compose-from-stdin check.
-- Both tools built from `adopt-go-deploy-utility`, linked to this checkout through `go.work`
+- Both tools built from `adopt/go-deploy-utility`, linked to this checkout through `go.work`
   (docs/consuming.md).
 - A working env file for each tool, with at least one credential you can rotate.
 
@@ -136,8 +136,8 @@ was written against; run each row on the oldest podman each tool supports too (A
 
 - [ ] `Label="k=v"` read like `Environment="k=v"` (Q4): `podman inspect` shows the label value
       with `%` and `$` as written (`edges.golden`), at 4.5.
-- [ ] `Network=bridge` (R4 open 1): the unit starts on 4.5 and 4.7, rootless and rootful, and
-      `podman inspect` shows the bridge network in both modes; `Network=pasta` on 5.x
+- [ ] `Network=private` (R4 open 1, plan AG): the unit starts on 4.5 and 4.7, rootless and rootful,
+      and `podman inspect` shows the network podman picks for each mode; `Network=pasta` on 5.x
       (`lean_rootful.golden`).
 - [ ] `Pull=` and `ReadOnly=true` accepted at the releases the table gives (4.6 and 4.4);
       `touch /x` fails on the read-only root (`ReadOnly` in `a_full.golden`, `Pull` in
@@ -562,6 +562,40 @@ renders a Service with two named ports from a scratch program, until the first t
       applied to a scratch namespace of a real cluster with `kubectl apply -f`, is accepted;
       `kubectl get service` lists both ports, and each one is reachable (`kubectl port-forward`
       or a pod in the namespace) and reaches its own target port.
+
+## AG: CPU count, extra hosts, port names, readiness delay and the YAML layout (not yet run)
+
+Plan AG (docs/design/2026-12-12-plan-module-gaps.md) has no tool calling it yet, so these checks
+use the goldens `hosts_cpu` in `containerart/compose/testdata` and `containerart/quadlet/testdata`
+and `hosts_deployment` in `containerart/kubernetes/testdata` (copy one to a scratch directory and
+edit the values).
+
+- [ ] Docker: `cpus: 1.5` beside `cpuset` (`hosts_cpu.golden`); `docker inspect` shows `NanoCpus`
+      and `CpusetCpus` both set.
+- [ ] Docker: `extra_hosts` with an IPv4 address, an IPv6 address and `host-gateway` all land in
+      `/etc/hosts` inside the container, and the two names of one address both resolve.
+- [ ] Podman: `PodmanArgs=--cpus=` and `PodmanArgs=--add-host=` are accepted on 4.5 and 4.7,
+      rootless and rootful; `podman inspect` shows the CPU quota and the `/etc/hosts` lines.
+- [ ] Podman: `--add-host=name:host-gateway` is accepted on 4.7; note whether 4.5 refuses it.
+- [ ] Podman: `Network=private` (an empty network) starts on 4.5 and 4.7, rootless and rootful.
+- [ ] Extra hosts under the `host` and `none` networks (compose and quadlet): the lines are
+      written and the container starts; note what each engine does with them.
+- [ ] Environment names with `-` and `.` (`redundancy_group_node_solace-primary_connectvia`,
+      `logging.level`) are visible inside the container (`env`) on compose, quadlet and
+      Kubernetes.
+- [ ] Kubernetes: `hostAliases` appear in `/etc/hosts` of the pod, the port named `management` is
+      accepted, and `initialDelaySeconds: 15` delays the pod's Ready by about 15 seconds
+      (`hosts_deployment.golden`, `kubectl apply -f`).
+- [ ] The new layout (dashes at the key's indent, no flow list) is read by `docker compose config`
+      for each compose golden and by `kubectl apply --dry-run=server -f` for each Kubernetes
+      golden, with the same result as before the change.
+- [ ] After adoption, `version` in both tools: the first line, an empty line, then
+      `Supported by Solace Professional Services only`.
+- [ ] After adoption, an env file with `resources.cpu: 1.5` and an `extraHosts` entry at
+      `host-gateway` on docker and on podman: the container has the CPU limit and the
+      `/etc/hosts` line.
+- [ ] After adoption, the same `extraHosts` list on Kubernetes: the tool warns for the
+      `host-gateway` entry and the pod's `hostAliases` hold only the other entries.
 
 ## Runs
 

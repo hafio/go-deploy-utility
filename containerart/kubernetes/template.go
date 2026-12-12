@@ -26,9 +26,11 @@ import (
 // gives secrets a directory of their own.
 type Template struct {
 	// Spec is the container: name, image, pull policy, run-as user, restart word, root
-	// file system, environment, ports, memory, secrets, configs, health probe and labels.
-	// The restart word is checked for the kind. Health is the readiness probe, refused on
-	// a Job and a CronJob. Labels are the pod template labels.
+	// file system, environment, ports and their names, memory, CPU, extra hosts, secrets,
+	// configs, health probe and labels. The restart word is checked for the kind. Health
+	// is the readiness probe, refused on a Job and a CronJob. CPU and Memory are each
+	// written as the request and the limit. The extra hosts are the pod's hostAliases.
+	// Labels are the pod template labels.
 	Spec workload.Spec
 
 	// Init are the init containers, in order. Every kind has them.
@@ -41,15 +43,16 @@ type Template struct {
 	ConfigMap    string
 	ConfigVolume string
 
-	// CPU is a Kubernetes CPU quantity (workload.ValidKubeCPU), written as the request and
-	// the limit beside Spec.Memory. Empty writes none.
-	CPU string
-
 	// Placement is where the pod runs and the volumes it declares.
 	Placement Placement
 
 	// Liveness is a TCP liveness probe. Nil writes none.
 	Liveness *TCPProbe
+
+	// ReadinessInitialDelaySeconds is the wait before the first readiness probe, written
+	// as the probe's initialDelaySeconds. It is 0 or more; zero writes no line, and a
+	// delay above zero needs Spec.Health, the probe it delays.
+	ReadinessInitialDelaySeconds int
 
 	// Mounts are mounts of Placement.Volumes into the container, after the Secret and
 	// config mounts.
@@ -117,8 +120,9 @@ func (t Template) volumeNames() map[string]bool {
 }
 
 // problems returns every problem of the Template for the kind, in this order: the Spec,
-// the restart word and the probe rule of the kind, the CPU, the config names, the volumes,
-// the placement, the liveness probe, the mounts, the init containers and the extras.
+// the restart word and the probe rule of the kind, the readiness delay, the config names,
+// the volumes, the placement, the liveness probe, the mounts, the init containers and
+// the extras.
 // claims are the names of the claim templates of a StatefulSet, which a mount may name
 // like a volume.
 func (t Template) problems(kind templateKind, claims []string) []error {
@@ -143,8 +147,11 @@ func (t Template) problems(kind templateKind, claims []string) []error {
 		add(fail("health", "is set on a "+string(kind)+": its pod runs to completion and is no Service endpoint, so a "+
 			"readiness probe gates nothing: remove it"))
 	}
-	if t.CPU != "" {
-		add(workload.ValidKubeCPU(t.CPU).At("cpu"))
+	if n := t.ReadinessInitialDelaySeconds; n < 0 {
+		add(failNum("readinessInitialDelaySeconds", n, "must be 0 or more"))
+	} else if n > 0 && t.Spec.Health == nil {
+		add(failNum("readinessInitialDelaySeconds", n, "is set with no health check: it delays the readiness probe "+
+			"that Spec.Health writes, so set Spec.Health or remove the delay"))
 	}
 
 	vols := map[string]string{}
@@ -258,6 +265,8 @@ func (t Template) problems(kind templateKind, claims []string) []error {
 			{"secrets", len(in.Spec.Secrets) > 0, "an init container mounts only through Init.Mounts"},
 			{"configs", len(in.Spec.Configs) > 0, "an init container mounts only through Init.Mounts"},
 			{"memory", in.Spec.Memory != "", "an init container has no resources in this step"},
+			{"cpu", in.Spec.CPU != "", "an init container has no resources in this step"},
+			{"extraHosts", len(in.Spec.ExtraHosts) > 0, "the pod's hostAliases come from the Template's Spec"},
 		} {
 			if r.set {
 				add(fail(at+"."+r.field, "has no form on an init container: "+r.why+"; remove it"))
@@ -330,6 +339,18 @@ func (t Template) podEntries(kind templateKind) []writer.Entry {
 			items[i] = writer.Map(writer.KV("name", writer.Str(n)))
 		}
 		es = append(es, writer.KV("imagePullSecrets", writer.Seq(items...)))
+	}
+	if len(t.Spec.ExtraHosts) > 0 {
+		// Spec.Check refused host-gateway and gave every entry one host name at least.
+		items := make([]writer.Node, len(t.Spec.ExtraHosts))
+		for i, h := range t.Spec.ExtraHosts {
+			names := make([]writer.Node, len(h.Hostnames))
+			for j, n := range h.Hostnames {
+				names[j] = writer.Str(n)
+			}
+			items[i] = writer.Map(writer.KV("ip", writer.Str(h.IP)), writer.KV("hostnames", writer.Seq(names...)))
+		}
+		es = append(es, writer.KV("hostAliases", writer.Seq(items...)))
 	}
 	if len(p.NodeSelector) > 0 {
 		es = append(es, writer.KV("nodeSelector", writer.Map(pairs(p.NodeSelector)...)))
@@ -482,7 +503,11 @@ func (t Template) containerNode() writer.Node {
 		items := make([]writer.Node, len(s.Ports))
 		for i, p := range s.Ports {
 			n, _ := strconv.Atoi(p.Container)
-			port := []writer.Entry{writer.KV("containerPort", writer.Int(int64(n)))}
+			var port []writer.Entry
+			if p.Name != "" {
+				port = append(port, writer.KV("name", writer.Str(p.Name)))
+			}
+			port = append(port, writer.KV("containerPort", writer.Int(int64(n))))
 			if p.Protocol != "" {
 				port = append(port, writer.KV("protocol", writer.Word([]string{"TCP", "UDP"}, strings.ToUpper(p.Protocol))))
 			}
@@ -522,17 +547,21 @@ func (t Template) containerNode() writer.Node {
 		for i, tok := range h.Test {
 			cmd[i] = writer.StrDollar(tok)
 		}
-		es = append(es, writer.KV("readinessProbe", writer.Map(
-			writer.KV("exec", writer.Map(writer.KV("command", writer.Seq(cmd...)))),
+		probe := []writer.Entry{writer.KV("exec", writer.Map(writer.KV("command", writer.Seq(cmd...))))}
+		if t.ReadinessInitialDelaySeconds > 0 {
+			probe = append(probe, writer.KV("initialDelaySeconds", writer.Int(int64(t.ReadinessInitialDelaySeconds))))
+		}
+		probe = append(probe,
 			writer.KV("periodSeconds", writer.Int(int64(h.Interval/time.Second))),
 			writer.KV("timeoutSeconds", writer.Int(int64(h.Timeout/time.Second))),
 			writer.KV("failureThreshold", writer.Int(int64(h.Retries))),
-		)))
+		)
+		es = append(es, writer.KV("readinessProbe", writer.Map(probe...)))
 	}
-	if t.CPU != "" || s.Memory != "" {
+	if s.CPU != "" || s.Memory != "" {
 		var quantities []writer.Entry
-		if t.CPU != "" {
-			quantities = append(quantities, writer.KV("cpu", writer.Str(t.CPU)))
+		if s.CPU != "" {
+			quantities = append(quantities, writer.KV("cpu", writer.Str(s.CPU)))
 		}
 		if s.Memory != "" {
 			quantities = append(quantities, writer.KV("memory", writer.Str(s.Memory)))

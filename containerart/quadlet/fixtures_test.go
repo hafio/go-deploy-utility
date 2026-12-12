@@ -21,7 +21,8 @@ type golden struct {
 	unit  quadlet.Unit
 }
 
-// goldens lists the six fixtures in the order of the golden table of the R4 plan.
+// goldens lists the six fixtures in the order of the golden table of the R4 plan, then
+// the fixture of plan AG.
 func goldens() []golden {
 	return []golden{
 		{"a_full", "4.5", fixtureAFull()},
@@ -30,6 +31,7 @@ func goldens() []golden {
 		{"b_host", "4.7", fixtureBHost()},
 		{"edges", "5.6", fixtureEdges()},
 		{"lean_rootful", "5.6", fixtureLeanRootful()},
+		{"hosts_cpu", "4.5", fixtureHostsCPU()},
 	}
 }
 
@@ -343,6 +345,35 @@ func fixtureLeanRootful() quadlet.Unit {
 				Interval: 15 * time.Second,
 				Timeout:  5 * time.Second,
 				Retries:  3,
+			},
+		},
+	}
+}
+
+// fixtureHostsCPU is the plan AG case: a CPU count beside a CPU list and a memory cap,
+// extra hosts with two names to one IPv4 address, an IPv6 address and host-gateway, two
+// environment names with '-' and '.', and an empty network, which writes
+// Network=private.
+func fixtureHostsCPU() quadlet.Unit {
+	return quadlet.Unit{
+		Description: "Solace PubSub+ Event Broker (solace-hosts)",
+		Spec: workload.Spec{
+			Identity: workload.Identity{Tool: "solace-util", Instance: "hosts"},
+			Name:     "solace-hosts",
+			Image:    brokerImage(),
+			Root:     workload.RootWritable,
+			Env: []workload.EnvVar{
+				{Name: "redundancy_group_node_solace-primary_connectvia", Value: "solace-primary"},
+				{Name: "logging.level", Value: "debug"},
+			},
+			Ports:  []workload.Port{{Host: "8080", Container: "8080"}},
+			Memory: "2g",
+			CPU:    "1.5",
+			CPUSet: "0-3",
+			ExtraHosts: []workload.ExtraHost{
+				{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq1"}},
+				{IP: "2001:db8::10", Hostnames: []string{"mq2.internal"}},
+				{IP: workload.HostGateway, Hostnames: []string{"host.containers.internal"}},
 			},
 		},
 	}

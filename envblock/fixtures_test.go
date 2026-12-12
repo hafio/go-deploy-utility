@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/hafio/go-deploy-utility/containerart/workload"
 )
 
 // ptr returns a pointer to a copy of v.
@@ -20,6 +22,24 @@ func goodHealth() HealthCheck {
 		Timeout: "5s", StartPeriod: "10s", Retries: 3}
 }
 
+// goodHosts is a list of two entries: an address with two names, and the host gateway. The
+// first entry alone is good on every platform; the second has no Kubernetes form.
+func goodHosts() []ExtraHost {
+	return []ExtraHost{
+		{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq2.internal"}},
+		{IP: workload.HostGateway, Hostnames: []string{"host.internal"}},
+	}
+}
+
+// specHosts is goodHosts as a Spec holds them.
+func specHosts() []workload.ExtraHost {
+	var out []workload.ExtraHost
+	for _, h := range goodHosts() {
+		out = append(out, workload.ExtraHost{IP: h.IP, Hostnames: h.Hostnames})
+	}
+	return out
+}
+
 // eng is the keys docker and podman share, so one table holds both platforms.
 type eng struct {
 	Image     Image
@@ -32,6 +52,8 @@ type eng struct {
 	Network   Network
 	Resources Resources
 	Health    *HealthCheck
+	CPU       *string
+	Hosts     []ExtraHost
 }
 
 func goodEng() eng {
@@ -39,7 +61,7 @@ func goodEng() eng {
 		Image: goodImage(), Timezone: "Europe/Paris", Name: "app", Restart: "always", Pull: "missing",
 		RunAs: "1000:1000", Root: ptr(true),
 		Network:   Network{Mode: "bridge", Ports: []string{"8080:8080", "127.0.0.1:9090:9090/tcp"}},
-		Resources: Resources{Memory: "512m", CPUSet: "0-1"}, Health: ptr(goodHealth()),
+		Resources: Resources{Memory: "512m", CPUSet: "0-1"}, Health: ptr(goodHealth()), CPU: ptr("1.5"), Hosts: goodHosts(),
 	}
 }
 
@@ -48,7 +70,7 @@ func (e eng) docker() DockerEnv {
 		Image: e.Image, Timezone: e.Timezone,
 		Docker: Docker{CLI: "docker", Compose: "plugin", Context: "remote", ProjectName: "app_stack", Name: e.Name,
 			Restart: e.Restart, ImagePullPolicy: e.Pull, RunAs: e.RunAs, ReadOnlyRoot: e.Root},
-		Network: e.Network, Resources: e.Resources, Health: e.Health,
+		Network: e.Network, Resources: e.Resources, Health: e.Health, CPU: e.CPU, ExtraHosts: e.Hosts,
 	}
 }
 
@@ -57,7 +79,7 @@ func (e eng) podman() PodmanEnv {
 		Image: e.Image, Timezone: e.Timezone,
 		Podman: Podman{Name: e.Name, Restart: e.Restart, ImagePullPolicy: e.Pull, RunAs: e.RunAs,
 			ReadOnlyRoot: e.Root},
-		Network: e.Network, Resources: e.Resources, Health: e.Health,
+		Network: e.Network, Resources: e.Resources, Health: e.Health, CPU: e.CPU, ExtraHosts: e.Hosts,
 	}
 }
 
@@ -77,7 +99,7 @@ func goodKube() KubernetesEnv {
 		Placement:         Placement{Spread: "preferred"},
 		Service: Service{Type: "ClusterIP", Ports: []ServicePort{
 			{Name: "http", Port: 80, TargetPort: 8080, Protocol: "TCP"}, {Name: "metrics", Port: 9090}}},
-		Replicas: ptr(2), CPU: ptr("500m"), ReadOnlyRootFilesystem: ptr(true),
+		Replicas: ptr(2), CPU: ptr("500m"), ReadOnlyRootFilesystem: ptr(true), ExtraHosts: goodHosts()[:1],
 	}
 }
 

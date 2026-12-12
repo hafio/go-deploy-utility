@@ -14,13 +14,13 @@ Label="services.solace.com/developed-by=professional-services"
 Label="deploy.solace.com/instance=primary"
 Label="solace-connector/le-mode=active_active"
 Label="solace-connector/role=active"
-Label="solace-connector/deploy-sha256=be6c19d7a415d4d32451d2b9c0b977f3d69639b2c787d319e64cc98e1d105565"
+Label="solace-connector/deploy-sha256=68fd7c784f7c2410da9a1369f00243aa1afc2ee8c4d1d69b412c85302ac58556"
 User=1000
 Group=0
 NoNewPrivileges=true
 DropCapability=all
 ReadOnly=true
-Network=bridge
+Network=private
 PublishPort=8090:8090
 PublishPort=8080:8091
 Environment="TZ=Asia/Singapore"

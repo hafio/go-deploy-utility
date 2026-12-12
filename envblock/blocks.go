@@ -101,6 +101,18 @@ type Resources struct {
 	CPUSet string `yaml:"cpuset"`
 }
 
+// ExtraHost is one entry of the optional top-level extraHosts list: an address and the host
+// names that resolve to it. A tool takes the key as a list of this block, whole.
+type ExtraHost struct {
+	// IP is an IPv4 or IPv6 literal with no zone, an IPv6 one without brackets, or the word
+	// host-gateway on docker and podman.
+	IP string `yaml:"ip"`
+
+	// Hostnames are one or more DNS host names, such as mq1.internal; a name is listed once
+	// across the whole list.
+	Hostnames []string `yaml:"hostnames"`
+}
+
 // HealthCheck is the optional healthCheck node of docker and podman. It is held by a tool that
 // takes the key, and it is whole or absent: a tool never takes part of it.
 type HealthCheck struct {

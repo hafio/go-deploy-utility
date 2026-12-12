@@ -334,8 +334,8 @@ func shapeFindings(tree []envblock.Key, paths map[string]reflect.Type) []error {
 	for _, name := range order {
 		if b := blocks[name]; len(b.has) > 0 && len(b.lacks) > 0 {
 			out = append(out, fmt.Errorf("shape: the optional block %s is half there: it has %s but lacks %s; "+
-				"hold the whole of envblock.HealthCheck, or none of it", name, strings.Join(b.has, ", "),
-				strings.Join(b.lacks, ", ")))
+				"hold the whole of the block's envblock type (HealthCheck or ExtraHost), or none of it", name,
+				strings.Join(b.has, ", "), strings.Join(b.lacks, ", ")))
 		}
 	}
 	return out
@@ -406,23 +406,29 @@ func nodes(tree []envblock.Key, has func(envblock.Key) bool) []string {
 	return out
 }
 
-// strictDoc is a flow-style document that holds one unknown key in a node: the top level has
-// it bare, docker.network has docker: {network: {zzNotAKey: 1}}, and a list entry has
-// kubernetes: {service: {ports: [{zzNotAKey: 1}]}}.
+// strictDoc is a block-style document that holds one unknown key in a node: the top level has
+// it bare, docker.network nests it two levels down, and a list entry (the Service ports) holds
+// it in a one-entry list whose dash sits at the column of its key, as every document of this
+// package is laid out.
 func strictDoc(node string) string {
-	doc := UnknownKey + ": 1"
-	if node == "" {
-		return doc
+	var b strings.Builder
+	col, dash := 0, false
+	line := func(text string) {
+		if dash {
+			b.WriteString(strings.Repeat(" ", col-2) + "- " + text)
+			return
+		}
+		b.WriteString(strings.Repeat(" ", col) + text)
 	}
-	segs := strings.Split(node, ".")
-	for i := len(segs) - 1; i >= 0; i-- {
-		if name, entry := strings.CutSuffix(segs[i], "[]"); entry {
-			doc = name + ": [{" + doc + "}]"
-		} else {
-			doc = segs[i] + ": {" + doc + "}"
+	if node != "" {
+		for _, seg := range strings.Split(node, ".") {
+			name, entry := strings.CutSuffix(seg, "[]")
+			line(name + ":\n")
+			col, dash = col+2, entry
 		}
 	}
-	return doc
+	line(UnknownKey + ": 1")
+	return b.String()
 }
 
 // docNode is one name in the document being written.
@@ -435,7 +441,8 @@ type docNode struct {
 
 // document writes the keys the tree has and include accepts, in the plainest block style: two
 // spaces to a level, strings in double quotes, bools and ints bare, a list of strings as - "x"
-// lines and a list of entries as - key: value with the entry's other keys aligned under it.
+// lines and a list of entries as - key: value with the entry's other keys aligned under it, the
+// dashes of a list at the column of the key that holds it.
 func document(tree []envblock.Key, include func(envblock.Key) bool) string {
 	vals := sampleValues()
 	root := &docNode{}
@@ -479,8 +486,8 @@ func (n *docNode) render(sb *strings.Builder, indent int) {
 		case c.entry:
 			sb.WriteString(pad + c.name + ":\n")
 			var in strings.Builder
-			c.render(&in, indent+4)
-			sb.WriteString(pad + "  - " + strings.TrimPrefix(in.String(), pad+"    "))
+			c.render(&in, indent+2)
+			sb.WriteString(pad + "- " + strings.TrimPrefix(in.String(), pad+"  "))
 		default:
 			sb.WriteString(pad + c.name + ":\n")
 			c.render(sb, indent+2)
@@ -500,7 +507,7 @@ func (c *docNode) writeLeaf(sb *strings.Builder, pad string) {
 	case []string:
 		sb.WriteString(pad + c.name + ":\n")
 		for _, s := range v {
-			sb.WriteString(pad + `  - "` + s + "\"\n")
+			sb.WriteString(pad + `- "` + s + "\"\n")
 		}
 	}
 }

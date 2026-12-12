@@ -8,9 +8,9 @@ services:
     restart: "always"
     privileged: false
     cap_drop:
-      - ALL
+    - ALL
     security_opt:
-      - no-new-privileges=true
+    - no-new-privileges=true
     mem_limit: "4g"
     cpuset: "0-3"
     shm_size: "1g"
@@ -21,13 +21,13 @@ services:
         soft: 2448
         hard: 38048
     networks:
-      - default
+    - default
     ports:
-      - "8080:8080"
-      - "55555:55555"
-      - "1883:1883"
-      - "8008:8008"
-      - "5672:5672"
+    - "8080:8080"
+    - "55555:55555"
+    - "1883:1883"
+    - "8008:8008"
+    - "5672:5672"
     environment:
       "nodetype": "message_routing"
       "routername": "primary"
@@ -38,18 +38,22 @@ services:
       "redundancy_group_node_primary_nodetype": "message_routing"
       "redundancy_matelink_connectvia": "solace-backup"
     secrets:
-      - source: "username_admin_password"
-        target: "/run/secrets/username_admin_password"
-      - source: "redundancy_group_password"
-        target: "/run/secrets/redundancy_group_password"
-      - source: "ssl_server_certificate"
-        target: "/run/secrets/ssl_server_certificate"
+    - source: "username_admin_password"
+      target: "/run/secrets/username_admin_password"
+    - source: "redundancy_group_password"
+      target: "/run/secrets/redundancy_group_password"
+    - source: "ssl_server_certificate"
+      target: "/run/secrets/ssl_server_certificate"
     volumes:
-      - "/opt/solace/jail:/usr/sw/jail:Z"
-      - "/opt/solace/var:/usr/sw/var:Z"
-      - "/opt/solace/spool:/usr/sw/internalSpool:Z"
+    - "/opt/solace/jail:/usr/sw/jail:Z"
+    - "/opt/solace/var:/usr/sw/var:Z"
+    - "/opt/solace/spool:/usr/sw/internalSpool:Z"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:5550/health-check/guaranteed-active"]
+      test:
+      - "CMD"
+      - "curl"
+      - "-fsS"
+      - "http://localhost:5550/health-check/guaranteed-active"
       interval: "15s"
       timeout: "5s"
       retries: 5

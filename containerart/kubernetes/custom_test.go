@@ -29,7 +29,7 @@ func TestCustomBody(t *testing.T) {
 	if !strings.HasPrefix(got, want) {
 		t.Errorf("apiVersion and kind are not written first and quoted:\n%s", got)
 	}
-	body := "spec:\n  count: 3\n  enabled: true\n  mode: \"fast\"\n  list:\n    - \"a\"\n    - \"b\"\n"
+	body := "spec:\n  count: 3\n  enabled: true\n  mode: \"fast\"\n  list:\n  - \"a\"\n  - \"b\"\n"
 	if !strings.HasSuffix(got, body) {
 		t.Errorf("the body is not the tree of the fixture:\n%s", got)
 	}

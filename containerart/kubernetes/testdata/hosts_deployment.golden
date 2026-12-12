@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "solace-hosts"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solace-util"
+    "services.solace.com/product": "solace-util"
+    "services.solace.com/solution": "event-broker"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "dev-broker"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "0.9.0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      "app": "solace-hosts"
+  template:
+    metadata:
+      labels:
+        "app": "solace-hosts"
+    spec:
+      automountServiceAccountToken: false
+      hostAliases:
+      - ip: "10.0.0.5"
+        hostnames:
+        - "mq1.internal"
+        - "mq1"
+      - ip: "2001:db8::10"
+        hostnames:
+        - "mq2.internal"
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: "solace-hosts"
+        image: "solace/pubsubplus-standard:10.9.1"
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        ports:
+        - name: "management"
+          containerPort: 8080
+        - containerPort: 55555
+        env:
+        - name: "redundancy_group_node_solace-primary_connectvia"
+          value: "solace-primary"
+        - name: "logging.level"
+          value: "debug"
+        readinessProbe:
+          exec:
+            command:
+            - "/usr/sbin/healthcheck"
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: "1.5"
+          limits:
+            cpu: "1.5"

@@ -57,7 +57,9 @@ func allFields() quadlet.Unit {
 	u.Spec.PullPolicy = "newer"
 	u.Spec.HostName = "connector.example.net"
 	u.Spec.Memory = "1g"
+	u.Spec.CPU = "1.5"
 	u.Spec.CPUSet = "0-1"
+	u.Spec.ExtraHosts = []workload.ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq1"}}}
 	u.Spec.ShmSize = "256m"
 	u.Spec.Ulimits = []workload.Ulimit{{Name: "nofile", Soft: 1024, Hard: 4096}}
 	u.Extra = []quadlet.Setting{{Key: "Tmpfs", Value: "/run"}}
@@ -93,7 +95,7 @@ func rep(key string, n int) []string {
 // errLines returns the messages of a joined error, one per line.
 func errLines(err error) []string { return strings.Split(err.Error(), "\n") }
 
-// TestRenderGolden: each of the six fixtures renders to its file byte for byte, twice
+// TestRenderGolden: each of the seven fixtures renders to its file byte for byte, twice
 // to the same bytes, the text ends in exactly one LF, and the file and service names are
 // the container name with .container and .service.
 func TestRenderGolden(t *testing.T) {
@@ -164,7 +166,7 @@ func TestRenderLineOrder(t *testing.T) {
 		[]string{"Image", "Pull", "ContainerName", "HostName"},
 		rep("Label", 8),
 		[]string{"User", "Group", "NoNewPrivileges", "DropCapability", "ReadOnly", "Network"},
-		rep("PublishPort", 2), rep("PodmanArgs", 2),
+		rep("PublishPort", 2), rep("PodmanArgs", 5),
 		[]string{"ShmSize", "Ulimit"},
 		rep("Environment", 2), rep("Secret", 5),
 		[]string{"Volume", "HealthCmd", "HealthInterval", "HealthTimeout", "HealthRetries", "HealthStartPeriod", "Tmpfs"},
@@ -209,7 +211,7 @@ func TestRenderLineOrder(t *testing.T) {
 
 // TestRenderZeroValuesWriteNothing: each optional field at its zero value, one at a time,
 // removes exactly its keys; an empty Restart still writes Restart=always and an empty
-// Network still writes Network=bridge.
+// Network still writes Network=private.
 func TestRenderZeroValuesWriteNothing(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -221,7 +223,9 @@ func TestRenderZeroValuesWriteNothing(t *testing.T) {
 		{"RunAs", func(u *quadlet.Unit) { u.Spec.RunAs = workload.RunAs{} }, []string{"User=", "Group="}},
 		{"Root", func(u *quadlet.Unit) { u.Spec.Root = workload.RootWritable }, []string{"ReadOnly="}},
 		{"Memory", func(u *quadlet.Unit) { u.Spec.Memory = "" }, []string{"PodmanArgs=--memory"}},
+		{"CPU", func(u *quadlet.Unit) { u.Spec.CPU = "" }, []string{"PodmanArgs=--cpus="}},
 		{"CPUSet", func(u *quadlet.Unit) { u.Spec.CPUSet = "" }, []string{"PodmanArgs=--cpuset"}},
+		{"ExtraHosts", func(u *quadlet.Unit) { u.Spec.ExtraHosts = nil }, []string{"PodmanArgs=--add-host"}},
 		{"ShmSize", func(u *quadlet.Unit) { u.Spec.ShmSize = "" }, []string{"ShmSize="}},
 		{"Ulimits", func(u *quadlet.Unit) { u.Spec.Ulimits = nil }, []string{"Ulimit=", "LimitNOFILE="}},
 		{"Extra", func(u *quadlet.Unit) { u.Extra = nil }, []string{"Tmpfs="}},
@@ -249,14 +253,14 @@ func TestRenderZeroValuesWriteNothing(t *testing.T) {
 	u := allFields()
 	u.Spec.Restart, u.Spec.Network = "", ""
 	out := text(t, u)
-	for _, want := range []string{"\nRestart=always\n", "\nNetwork=bridge\n"} {
+	for _, want := range []string{"\nRestart=always\n", "\nNetwork=private\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("an empty value does not write %q:\n%s", want, out)
 		}
 	}
 }
 
-// TestRenderNetwork: an empty network writes bridge; each of the six words is written as
+// TestRenderNetwork: an empty network writes private; each of the six words is written as
 // it is; host and none drop the ports without an error; private, bridge, pasta and
 // slirp4netns keep them.
 func TestRenderNetwork(t *testing.T) {
@@ -264,7 +268,7 @@ func TestRenderNetwork(t *testing.T) {
 		network, written string
 		ports            bool
 	}{
-		{"", "bridge", true},
+		{"", "private", true},
 		{"private", "private", true},
 		{"bridge", "bridge", true},
 		{"pasta", "pasta", true},
@@ -309,22 +313,24 @@ func TestRenderPostureAndReadOnly(t *testing.T) {
 	}
 }
 
-// TestRenderResources: the memory cap and the CPU list ride PodmanArgs, memory first,
-// each alone when only one is set, then ShmSize; no Memory= key is ever written.
+// TestRenderResources: the memory cap, the CPU count and the CPU list ride PodmanArgs in
+// that order, each alone when only one is set, then ShmSize; no Memory= key is ever
+// written. A CPU count that is a Kubernetes quantity is refused and nothing is written.
 func TestRenderResources(t *testing.T) {
 	for _, c := range []struct {
-		memory, cpuset string
-		want           string
+		memory, cpu, cpuset string
+		want                string
 	}{
-		{"512m", "", "PodmanArgs=--memory=512m\nShmSize=64m\n"},
-		{"", "0-3,5", "PodmanArgs=--cpuset-cpus=0-3,5\nShmSize=64m\n"},
-		{"512m", "0-3,5", "PodmanArgs=--memory=512m\nPodmanArgs=--cpuset-cpus=0-3,5\nShmSize=64m\n"},
+		{"512m", "", "", "PodmanArgs=--memory=512m\nShmSize=64m\n"},
+		{"", "1.5", "", "PodmanArgs=--cpus=1.5\nShmSize=64m\n"},
+		{"", "", "0-3,5", "PodmanArgs=--cpuset-cpus=0-3,5\nShmSize=64m\n"},
+		{"512m", "0.25", "0-3,5", "PodmanArgs=--memory=512m\nPodmanArgs=--cpus=0.25\nPodmanArgs=--cpuset-cpus=0-3,5\nShmSize=64m\n"},
 	} {
 		u := fixtureLeanRootful()
-		u.Spec.Memory, u.Spec.CPUSet, u.Spec.ShmSize = c.memory, c.cpuset, "64m"
+		u.Spec.Memory, u.Spec.CPU, u.Spec.CPUSet, u.Spec.ShmSize = c.memory, c.cpu, c.cpuset, "64m"
 		out := text(t, u)
 		if !strings.Contains(out, "\n"+c.want) {
-			t.Errorf("Memory %q CPUSet %q: want %q in\n%s", c.memory, c.cpuset, c.want, out)
+			t.Errorf("Memory %q CPU %q CPUSet %q: want %q in\n%s", c.memory, c.cpu, c.cpuset, c.want, out)
 		}
 		if strings.Contains(out, "\nMemory=") {
 			t.Errorf("Memory= is written:\n%s", out)
@@ -341,6 +347,57 @@ func TestRenderResources(t *testing.T) {
 	u = fixtureLeanRootful()
 	u.Spec.CPUSet = "0-" + marker
 	refuse(t, "bad cpu list", u)
+	for _, cpu := range []string{"500m", "0", "1 " + marker} {
+		u = fixtureLeanRootful()
+		u.Spec.CPU = cpu
+		if err := refuse(t, "bad cpu count", u); !strings.Contains(err.Error(), `quadlet: unit "solace-lean": cpu: `) {
+			t.Errorf("CPU %q: error = %v, want it at cpu", cpu, err)
+		}
+	}
+}
+
+// TestRenderExtraHosts: each host name of each entry is one PodmanArgs=--add-host=name:ip
+// line, in the given order, after the CPU list and before ShmSize; IPv6 is written bare
+// and host-gateway as the word; the lines are written under the host network too. A bad
+// address, a host name listed twice and a port name are refused, naming the field, and
+// nothing is written.
+func TestRenderExtraHosts(t *testing.T) {
+	u := fixtureLeanRootful()
+	u.Spec.CPUSet, u.Spec.ShmSize = "0-1", "64m"
+	u.Spec.ExtraHosts = []workload.ExtraHost{
+		{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq1"}},
+		{IP: "2001:db8::10", Hostnames: []string{"mq2.internal"}},
+		{IP: workload.HostGateway, Hostnames: []string{"host.containers.internal"}},
+	}
+	want := "\nPodmanArgs=--cpuset-cpus=0-1\nPodmanArgs=--add-host=mq1.internal:10.0.0.5\nPodmanArgs=--add-host=mq1:10.0.0.5\n" +
+		"PodmanArgs=--add-host=mq2.internal:2001:db8::10\nPodmanArgs=--add-host=host.containers.internal:host-gateway\n" +
+		"ShmSize=64m\n"
+	if out := text(t, u); !strings.Contains(out, want) {
+		t.Errorf("want %q in\n%s", want, out)
+	}
+	u.Spec.Network = "host"
+	if out := text(t, u); strings.Count(out, "\nPodmanArgs=--add-host=") != 4 {
+		t.Errorf("the host network dropped the extra hosts:\n%s", out)
+	}
+	for _, c := range []struct {
+		name   string
+		change func(*quadlet.Unit)
+		field  string
+	}{
+		{"bad address", func(u *quadlet.Unit) {
+			u.Spec.ExtraHosts = []workload.ExtraHost{{IP: "10.0.0.5:" + marker, Hostnames: []string{"mq1"}}}
+		}, "extraHosts[0].ip: "},
+		{"host name twice", func(u *quadlet.Unit) {
+			u.Spec.ExtraHosts = []workload.ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1"}}, {IP: "10.0.0.6", Hostnames: []string{"mq1"}}}
+		}, `extraHosts[1].hostnames[0] "mq1": `},
+		{"port name", func(u *quadlet.Unit) { u.Spec.Ports[0].Name = "management" }, "ports[0].name: has no quadlet form"},
+	} {
+		u := fixtureLeanRootful()
+		c.change(&u)
+		if err := refuse(t, c.name, u); !strings.Contains(err.Error(), c.field) {
+			t.Errorf("%s: error = %v, want it to hold %q", c.name, err, c.field)
+		}
+	}
 }
 
 // TestRenderUlimits: equal soft and hard writes one value, -1 is -1 in Ulimit= and

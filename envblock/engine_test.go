@@ -2,6 +2,7 @@ package envblock
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,21 @@ func engineRows() []struct {
 			`"70000": is outside 1 to 65535`, ""},
 		{"memory", func(e *eng) { e.Resources.Memory = "lots" }, "{p}.resources.memory",
 			"must be a number with an optional unit", "lots"},
+		{"cpu zero", func(e *eng) { e.CPU = ptr("0") }, "{p}.resources.cpu", "is zero", ""},
+		{"cpu grammar", func(e *eng) { e.CPU = ptr("lots") }, "{p}.resources.cpu", "must be a number of CPUs", "lots"},
+		{"cpu leading zero", func(e *eng) { e.CPU = ptr("010") }, "{p}.resources.cpu", "must be a number of CPUs", ""},
+		{"cpu kubernetes quantity", func(e *eng) { e.CPU = ptr("500m") }, "{p}.resources.cpu", "must be a number of CPUs", ""},
 		{"cpuset", func(e *eng) { e.Resources.CPUSet = "x" }, "{p}.resources.cpuset", "must be a list of CPU numbers", ""},
+		{"extra host ip", func(e *eng) { e.Hosts[0].IP = "nope" }, "extraHosts[0].ip", "is not an IPv4 or IPv6 address", "nope"},
+		{"extra host ip empty", func(e *eng) { e.Hosts[1].IP = "" }, "extraHosts[1].ip", "is empty", ""},
+		{"extra host ip zone", func(e *eng) { e.Hosts[0].IP = "fe80::1%eth0" }, "extraHosts[0].ip", "carries a zone", "fe80"},
+		{"extra host no names", func(e *eng) { e.Hosts[1].Hostnames = nil }, "extraHosts[1].hostnames", "is empty", ""},
+		{"extra host name", func(e *eng) { e.Hosts[0].Hostnames[1] = "Bad_Name" }, "extraHosts[0].hostnames[1]",
+			"must be a DNS-1123 host name", "Bad_Name"},
+		{"extra host name repeated in an entry", func(e *eng) { e.Hosts[0].Hostnames[1] = "mq1.internal" },
+			"extraHosts[0].hostnames[1]", `"mq1.internal": is already listed at extraHosts[0].hostnames[0]`, ""},
+		{"extra host name repeated in a later entry", func(e *eng) { e.Hosts[1].Hostnames[0] = "mq2.internal" },
+			"extraHosts[1].hostnames[0]", `"mq2.internal": is already listed at extraHosts[0].hostnames[1]`, ""},
 		{"health interval unparsed while disabled", func(e *eng) {
 			e.Health.Enabled, e.Health.Interval = false, "soon"
 		}, "{p}.healthCheck.interval", "is not a duration", "soon"},
@@ -204,7 +219,7 @@ func TestDockerSpec(t *testing.T) {
 	if spec.Name != "app" || spec.Image != (workload.Image{Registry: "ghcr.io", Repository: "team/app", Tag: "1.0.0"}) ||
 		spec.PullPolicy != "missing" || spec.RunAs.String() != "1000:1000" || spec.Restart != "always" ||
 		spec.Root != workload.RootReadOnly || spec.Timezone != "Europe/Paris" || spec.Network != "bridge" ||
-		spec.Memory != "512m" || spec.CPUSet != "0-1" {
+		spec.Memory != "512m" || spec.CPU != "1.5" || spec.CPUSet != "0-1" || !reflect.DeepEqual(spec.ExtraHosts, specHosts()) {
 		t.Errorf("Spec = %+v", spec)
 	}
 	if len(spec.Ports) != 2 || spec.Ports[0].String() != "8080:8080" || spec.Ports[1].String() != "127.0.0.1:9090:9090/tcp" {
@@ -232,6 +247,39 @@ func TestDockerSpec(t *testing.T) {
 	}
 }
 
+// TestCPUAndExtraHostsAreOptional: a nil or empty cpu states none, cpu and cpuset may both be
+// stated, no extra hosts gives no list, and the Spec's list is a copy of the tool's.
+func TestCPUAndExtraHostsAreOptional(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(*eng)
+		cpu    string
+		hosts  int
+	}{
+		{"nil cpu", func(e *eng) { e.CPU = nil }, "", 2},
+		{"empty cpu", func(e *eng) { e.CPU = ptr("") }, "", 2},
+		{"fraction", func(e *eng) { e.CPU = ptr("0.25") }, "0.25", 2},
+		{"no hosts", func(e *eng) { e.Hosts = nil }, "1.5", 0},
+		{"empty list", func(e *eng) { e.Hosts = []ExtraHost{} }, "1.5", 0},
+	} {
+		e := goodEng()
+		tc.mutate(&e)
+		for name, build := range map[string]func() (workload.Spec, error){"docker": e.docker().Spec, "podman": e.podman().Spec} {
+			spec, err := build()
+			if err != nil || spec.CPU != tc.cpu || len(spec.ExtraHosts) != tc.hosts || spec.CPUSet != "0-1" {
+				t.Errorf("%s %s: CPU = %q, %d hosts, CPUSet %q, %v", name, tc.name, spec.CPU, len(spec.ExtraHosts),
+					spec.CPUSet, err)
+			}
+		}
+	}
+	e := goodEng()
+	spec, err := e.docker().Spec()
+	e.Hosts[0].Hostnames[0] = "changed.internal"
+	if err != nil || spec.ExtraHosts[0].Hostnames[0] != "mq1.internal" {
+		t.Errorf("the Spec's host names follow the tool's list: %v, %v", spec.ExtraHosts, err)
+	}
+}
+
 // TestSpecOfABadSetIsTheFirstProblem: a set with problems has no Spec, and the error is the
 // first problem of Check as a Problem.
 func TestSpecOfABadSetIsTheFirstProblem(t *testing.T) {
@@ -254,17 +302,20 @@ func TestEngineCheckOrder(t *testing.T) {
 		e.Image = Image{ImageRef: ImageRef{Registry: "bad host"}, User: "u", UserEnv: "V", PassEnv: "$X"}
 		e.Timezone, e.Name, e.Restart, e.Pull, e.RunAs, e.Root = "Mars Base", "", "no way", "no way", "root", nil
 		e.Network = Network{Mode: "weird", Ports: []string{"xyz", "70000:1"}}
-		e.Resources = Resources{Memory: "lots", CPUSet: "x"}
+		e.Resources, e.CPU = Resources{Memory: "lots", CPUSet: "x"}, ptr("0")
 		e.Health = &HealthCheck{Enabled: true, StartPeriod: "soon"}
+		e.Hosts = []ExtraHost{{IP: "x"}, {IP: "10.0.0.5", Hostnames: []string{"mq.internal", "Bad", "mq.internal"}}}
 	}
 	e := goodEng()
 	bad(&e)
 	d := e.docker()
 	d.Docker.CLI, d.Docker.ProjectName = "podman", ""
 	want := []string{
-		"image.registry", "image.user", "image.passEnv", "timezone", "docker.cli", "docker.projectName", "docker.name",
+		"image.registry", "image.user", "image.passEnv", "timezone", "extraHosts[0].ip", "extraHosts[0].hostnames",
+		"extraHosts[1].hostnames[1]", "extraHosts[1].hostnames[2]", "docker.cli", "docker.projectName", "docker.name",
 		"docker.restart", "docker.imagePullPolicy", "docker.runAs", "docker.readOnlyRoot", "docker.network.mode",
-		"docker.network.ports[0]", "docker.network.ports[1]", "docker.resources.memory", "docker.resources.cpuset",
+		"docker.network.ports[0]", "docker.network.ports[1]", "docker.resources.memory", "docker.resources.cpu",
+		"docker.resources.cpuset",
 		"docker.healthCheck.cmd", "docker.healthCheck.interval", "docker.healthCheck.timeout",
 		"docker.healthCheck.startPeriod",
 	}
@@ -277,7 +328,7 @@ func TestEngineCheckOrder(t *testing.T) {
 	for i := range want {
 		want[i] = strings.Replace(want[i], "docker.", "podman.", 1)
 	}
-	want = append(want[:4], want[6:]...)
+	want = append(want[:8], want[10:]...)
 	if strings.Join(keysOf(got), " ") != strings.Join(want, " ") {
 		t.Errorf("podman keys =\n%v\nwant\n%v", keysOf(got), want)
 	}

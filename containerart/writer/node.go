@@ -14,8 +14,7 @@ const (
 	Kubernetes
 )
 
-// kind tells the node types apart. The scalar kinds come first, so a flow list can
-// ask whether an item is one.
+// kind tells the node types apart.
 type kind int
 
 const (
@@ -26,14 +25,13 @@ const (
 	kWord
 	kInterp
 	kEmptyMap
-	kFlow
 	kBlock
 	kMap
 	kSeq
 )
 
-// Node is a value in a tree: a scalar, a block of text, a flow list, a map or a
-// list. The interface is sealed: build nodes with the constructors of this package.
+// Node is a value in a tree: a scalar, a block of text, a map or a list. The
+// interface is sealed: build nodes with the constructors of this package.
 type Node interface{ isNode() }
 
 // node is the one concrete Node. Which fields are read depends on kind.
@@ -48,9 +46,6 @@ type node struct {
 }
 
 func (*node) isNode() {}
-
-// scalar reports whether the node is written on one line as a plain scalar.
-func (n *node) scalar() bool { return n.kind <= kInterp }
 
 // Entry is one key and its value in a Map. Build one with KV or DataKV.
 type Entry struct {
@@ -116,26 +111,21 @@ func Interp(name string) Node { return &node{kind: kInterp, s: name} }
 // a key and is not a list item.
 func Block(text string) Node { return &node{kind: kBlock, s: text} }
 
-// Flow is a one-line list of scalars, written [a, b]. It is the shape of compose
-// entrypoint, command and healthcheck.test. Every item is a scalar node: Str,
-// StrDollar, Int, Bool, Word or Interp. A flow list with no item is refused.
-func Flow(items ...Node) Node { return &node{kind: kFlow, items: items} }
-
 // Map is a block map of entries, written in the order given. A map with no entry
 // is refused when the tree is written: a tool leaves the key out, or uses EmptyMap
 // where the file must read {}.
 func Map(entries ...Entry) Node { return &node{kind: kMap, entries: entries} }
 
-// Seq is a block list, written one "- " item per element, indented two under its
-// key. A list with no item is refused, and so is a list inside a list.
+// Seq is a block list, written one "- " item per element, its dashes at the indent
+// of its key. A list with no item is refused, and so is a list inside a list.
 func Seq(items ...Node) Node { return &node{kind: kSeq, items: items} }
 
 // EmptyMap is the one empty node a tree may hold: it is written {}.
 func EmptyMap() Node { return &node{kind: kEmptyMap} }
 
 // Interpolates reports whether the tree under n holds an Interp node, at any depth:
-// as a map value, a list item or a flow item. A nil node, and a node that is not one
-// of this package's, hold none. It refuses nothing by itself: compose uses it to
+// as a map value or a list item. A nil node, and a node that is not one of this
+// package's, hold none. It refuses nothing by itself: compose uses it to
 // refuse an extra that would interpolate a variable M did not write (draft 6.12),
 // since a Node is sealed and the caller cannot look inside it.
 func Interpolates(n Node) bool {

@@ -12,10 +12,12 @@ import (
 )
 
 // The fake roots compose envblock's blocks the way a tool does. T is the type of timezone, R of
-// kubernetes.replicas and H of docker.healthCheck, so a test can spoil one key at a time.
-type fakeRoot[T, R, H any] struct {
+// kubernetes.replicas, H of docker.healthCheck and E of extraHosts, so a test can spoil one key
+// at a time.
+type fakeRoot[T, R, H, E any] struct {
 	Image      envblock.Image `yaml:"image"`
 	Timezone   T              `yaml:"timezone"`
+	ExtraHosts E              `yaml:"extraHosts"`
 	Docker     fakeDocker[H]  `yaml:"docker"`
 	Podman     fakePodman     `yaml:"podman"`
 	Kubernetes fakeKube[R]    `yaml:"kubernetes"`
@@ -28,16 +30,21 @@ type fakeRoot[T, R, H any] struct {
 
 type fakeDocker[H any] struct {
 	envblock.Docker `yaml:",inline"`
-	Network         envblock.Network   `yaml:"network"`
-	Resources       envblock.Resources `yaml:"resources"`
-	HealthCheck     H                  `yaml:"healthCheck"`
+	Network         envblock.Network    `yaml:"network"`
+	Resources       fakeEngineResources `yaml:"resources"`
+	HealthCheck     H                   `yaml:"healthCheck"`
 }
 
 type fakePodman struct {
 	envblock.Podman `yaml:",inline"`
 	Network         envblock.Network     `yaml:"network"`
-	Resources       envblock.Resources   `yaml:"resources"`
+	Resources       fakeEngineResources  `yaml:"resources"`
 	HealthCheck     envblock.HealthCheck `yaml:"healthCheck"`
+}
+
+type fakeEngineResources struct {
+	envblock.Resources `yaml:",inline"`
+	CPU                string `yaml:"cpu"`
 }
 
 type fakeKube[R any] struct {
@@ -62,7 +69,43 @@ type fakeContainerSecurity struct {
 }
 
 // root is the tool that has every key, optional ones included.
-type root = fakeRoot[string, int, envblock.HealthCheck]
+type root = fakeRoot[string, int, envblock.HealthCheck, []envblock.ExtraHost]
+
+// leanRoot is the tool that has the common keys only: no optional key of any kind.
+type leanRoot struct {
+	Image      envblock.Image `yaml:"image"`
+	Timezone   string         `yaml:"timezone"`
+	Docker     leanDocker     `yaml:"docker"`
+	Podman     leanPodman     `yaml:"podman"`
+	Kubernetes leanKube       `yaml:"kubernetes"`
+}
+
+type leanDocker struct {
+	envblock.Docker `yaml:",inline"`
+	Network         envblock.Network   `yaml:"network"`
+	Resources       envblock.Resources `yaml:"resources"`
+}
+
+type leanPodman struct {
+	envblock.Podman `yaml:",inline"`
+	Network         envblock.Network   `yaml:"network"`
+	Resources       envblock.Resources `yaml:"resources"`
+}
+
+type leanKube struct {
+	envblock.Kubernetes `yaml:",inline"`
+	Resources           envblock.KubeResources     `yaml:"resources"`
+	Secrets             envblock.Secrets           `yaml:"secrets"`
+	SecurityContext     envblock.SecurityContext   `yaml:"securityContext"`
+	ContainerSecurity   envblock.ContainerSecurity `yaml:"containerSecurity"`
+	Placement           envblock.Placement         `yaml:"placement"`
+	Service             envblock.Service           `yaml:"service"`
+}
+
+// halfHost holds one of the two keys of an extraHosts entry.
+type halfHost struct {
+	IP string `yaml:"ip"`
+}
 
 // halfHealth holds two keys of the healthCheck block.
 type halfHealth struct {
@@ -141,13 +184,14 @@ func mustHold(t *testing.T, got string, want ...string) {
 	}
 }
 
-// TestCheckPassesATool: a tool with every key, one with pointer optional keys, and one that
-// holds no healthCheck block at all all pass.
+// TestCheckPassesATool: a tool with every key, one with pointer optional keys, one that holds
+// no healthCheck block, and one with the common keys only all pass.
 func TestCheckPassesATool(t *testing.T) {
 	for name, tool := range map[string]Tool{
 		"every key":        toolOf[root](decodeAs(nil)),
-		"pointer optional": toolOf[fakeRoot[string, *int, envblock.HealthCheck]](decodeAs(nil)),
-		"no health check":  toolOf[fakeRoot[string, int, struct{}]](decodeAs(nil)),
+		"pointer optional": toolOf[fakeRoot[string, *int, envblock.HealthCheck, []*envblock.ExtraHost]](decodeAs(nil)),
+		"no health check":  toolOf[fakeRoot[string, int, struct{}, []envblock.ExtraHost]](decodeAs(nil)),
+		"common keys only": toolOf[leanRoot](decodeAs(nil)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := findings(t, tool); got != "" {
@@ -205,7 +249,7 @@ func TestCheckFindsMissingCommonKeys(t *testing.T) {
 // TestCheckFindsAWrongType: a common key of the wrong type and an optional key of the wrong type
 // are named with the type the tree wants; a pointer to an optional key's type is fine.
 func TestCheckFindsAWrongType(t *testing.T) {
-	got := findings(t, toolOf[fakeRoot[int, string, envblock.HealthCheck]](decodeAs(nil)))
+	got := findings(t, toolOf[fakeRoot[int, string, envblock.HealthCheck, []envblock.ExtraHost]](decodeAs(nil)))
 	mustHold(t, got,
 		"shape: timezone has Go type int, want string",
 		"shape: kubernetes.replicas has Go type string, want int or *int")
@@ -217,10 +261,21 @@ func TestCheckFindsAWrongType(t *testing.T) {
 // TestCheckFindsAHalfOptionalBlock: a healthCheck with some of its keys names what it has and
 // what it lacks, once.
 func TestCheckFindsAHalfOptionalBlock(t *testing.T) {
-	got := findings(t, toolOf[fakeRoot[string, int, halfHealth]](decodeAs(nil)))
+	got := findings(t, toolOf[fakeRoot[string, int, halfHealth, []envblock.ExtraHost]](decodeAs(nil)))
 	mustHold(t, got, "shape: the optional block docker.healthCheck is half there: it has "+
 		"docker.healthCheck.enabled, docker.healthCheck.cmd but lacks docker.healthCheck.interval, "+
 		"docker.healthCheck.timeout, docker.healthCheck.startPeriod, docker.healthCheck.retries")
+	if strings.Count(got, "shape:") != 1 {
+		t.Errorf("want one finding, got:\n%s", got)
+	}
+}
+
+// TestCheckFindsAHalfExtraHostEntry: an extraHosts entry with one of its two keys names what it
+// has and what it lacks, once.
+func TestCheckFindsAHalfExtraHostEntry(t *testing.T) {
+	got := findings(t, toolOf[fakeRoot[string, int, envblock.HealthCheck, []halfHost]](decodeAs(nil)))
+	mustHold(t, got, "shape: the optional block extraHosts[] is half there: it has extraHosts[].ip but lacks "+
+		"extraHosts[].hostnames; hold the whole of the block's envblock type (HealthCheck or ExtraHost), or none of it")
 	if strings.Count(got, "shape:") != 1 {
 		t.Errorf("want one finding, got:\n%s", got)
 	}
@@ -250,6 +305,8 @@ func TestCheckFindsAValueThatDoesNotLand(t *testing.T) {
 		r.Docker.ReadOnlyRoot = nil
 		r.Docker.Network.Ports = nil
 		r.Kubernetes.Service.Ports = nil
+		r.ExtraHosts = nil
+		r.Docker.Resources.CPU = ""
 	})))
 	mustHold(t, got,
 		`sample: image.registry: the document says "registry.example.com" but the decoded struct holds `+
@@ -257,7 +314,9 @@ func TestCheckFindsAValueThatDoesNotLand(t *testing.T) {
 		"sample: docker.readOnlyRoot: the document says true but the decoded struct holds <nil>",
 		`sample: docker.network.ports: the document says []string{"8080:8080"} but the decoded struct holds []string(nil)`,
 		"sample: kubernetes.service.ports[].name: the decoded struct holds no field there",
-		"sample: kubernetes.service.ports[].port: the decoded struct holds no field there")
+		"sample: kubernetes.service.ports[].port: the decoded struct holds no field there",
+		"sample: extraHosts[].ip: the decoded struct holds no field there",
+		`sample: docker.resources.cpu: the document says "1.5" but the decoded struct holds ""`)
 	if strings.Contains(got, "image.name") {
 		t.Errorf("a value that landed is reported:\n%s", got)
 	}
@@ -287,7 +346,7 @@ func TestCheckFindsALenientDecoder(t *testing.T) {
 		}
 	}
 	want := []string{
-		"the top level", "the node image", "the node docker", "the node docker.network", "the node docker.resources",
+		"the top level", "the node image", "the node extraHosts[]", "the node docker", "the node docker.network", "the node docker.resources",
 		"the node docker.healthCheck", "the node podman", "the node podman.network", "the node podman.resources",
 		"the node podman.healthCheck", "the node kubernetes", "the node kubernetes.resources",
 		"the node kubernetes.secrets", "the node kubernetes.secrets.credentials",
@@ -301,7 +360,7 @@ func TestCheckFindsALenientDecoder(t *testing.T) {
 	mustHold(t, got, "decode strictly, so that a misspelled key is an error")
 
 	// A tool with no docker healthCheck block has no node for it.
-	got = findings(t, toolOf[fakeRoot[string, int, struct{}]](lenient))
+	got = findings(t, toolOf[fakeRoot[string, int, struct{}, []envblock.ExtraHost]](lenient))
 	if strings.Contains(got, "node docker.healthCheck") || !strings.Contains(got, "node podman.healthCheck") {
 		t.Errorf("a node the tool lacks is reported:\n%s", got)
 	}
@@ -353,7 +412,7 @@ func TestAssertRecordsTheFindings(t *testing.T) {
 		t.Errorf("Assert on a good tool recorded %q", r.errs)
 	}
 	r = &recorder{TB: t}
-	Assert(r, toolOf[fakeRoot[int, int, envblock.HealthCheck]](decodeAs(nil)))
+	Assert(r, toolOf[fakeRoot[int, int, envblock.HealthCheck, []envblock.ExtraHost]](decodeAs(nil)))
 	if len(r.errs) != 1 || !strings.Contains(r.errs[0], "shape: timezone has Go type int, want string") {
 		t.Errorf("Assert recorded %q, want one report holding the finding", r.errs)
 	}

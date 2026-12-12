@@ -28,7 +28,8 @@ func TestSampleMatchesTheGolden(t *testing.T) {
 func TestSampleHoldsEveryCommonKey(t *testing.T) {
 	doc := string(Sample())
 	if strings.Contains(doc, "healthCheck") || strings.Contains(doc, "replicas") ||
-		strings.Contains(doc, "cpu:") || strings.Contains(doc, "readOnlyRootFilesystem") {
+		strings.Contains(doc, "cpu:") || strings.Contains(doc, "readOnlyRootFilesystem") ||
+		strings.Contains(doc, "extraHosts") {
 		t.Errorf("Sample holds an optional key:\n%s", doc)
 	}
 	for _, k := range envblock.Tree() {
@@ -98,13 +99,16 @@ func TestSampleValuesPassTheChecks(t *testing.T) {
 	var r root
 	fill(reflect.ValueOf(&r).Elem(), "", sampleValues())
 	k := r.Kubernetes
-	cpu := k.Resources.CPU
-	docker := envblock.DockerEnv{Image: r.Image, Timezone: r.Timezone, Docker: r.Docker.Docker,
-		Network: r.Docker.Network, Resources: r.Docker.Resources, Health: &r.Docker.HealthCheck}
-	podman := envblock.PodmanEnv{Image: r.Image, Timezone: r.Timezone, Podman: r.Podman.Podman,
-		Network: r.Podman.Network, Resources: r.Podman.Resources, Health: &r.Podman.HealthCheck}
-	kube := envblock.KubernetesEnv{Image: r.Image, Timezone: r.Timezone, Kubernetes: k.Kubernetes,
-		Resources: k.Resources.KubeResources, Secrets: k.Secrets, SecurityContext: k.SecurityContext,
+	cpu, dockerCPU, podmanCPU := k.Resources.CPU, r.Docker.Resources.CPU, r.Podman.Resources.CPU
+	docker := envblock.DockerEnv{Image: r.Image, Timezone: r.Timezone, ExtraHosts: r.ExtraHosts,
+		Docker: r.Docker.Docker, Network: r.Docker.Network, Resources: r.Docker.Resources.Resources,
+		Health: &r.Docker.HealthCheck, CPU: &dockerCPU}
+	podman := envblock.PodmanEnv{Image: r.Image, Timezone: r.Timezone, ExtraHosts: r.ExtraHosts,
+		Podman: r.Podman.Podman, Network: r.Podman.Network, Resources: r.Podman.Resources.Resources,
+		Health: &r.Podman.HealthCheck, CPU: &podmanCPU}
+	kube := envblock.KubernetesEnv{Image: r.Image, Timezone: r.Timezone, ExtraHosts: r.ExtraHosts,
+		Kubernetes: k.Kubernetes,
+		Resources:  k.Resources.KubeResources, Secrets: k.Secrets, SecurityContext: k.SecurityContext,
 		ContainerSecurity: k.ContainerSecurity.ContainerSecurity, Placement: k.Placement, Service: k.Service,
 		Replicas: &k.Replicas, CPU: &cpu, ReadOnlyRootFilesystem: k.ContainerSecurity.ReadOnlyRootFilesystem}
 	for name, ps := range map[string][]envblock.Problem{
@@ -126,15 +130,17 @@ func TestSampleValuesPassTheChecks(t *testing.T) {
 }
 
 // TestDocumentWithOptionalKeys: the optional keys come out in their nodes, in the tree's order,
-// in the same plain style.
+// in the same plain style, a list's dashes at the column of its key.
 func TestDocumentWithOptionalKeys(t *testing.T) {
 	doc := document(envblock.Tree(), func(envblock.Key) bool { return true })
 	for _, want := range []string{
-		"  healthCheck:\n    enabled: true\n    cmd:\n      - \"/usr/bin/check\"\n      - \"--quiet\"\n" +
+		"timezone: \"UTC\"\nextraHosts:\n- ip: \"10.0.0.5\"\n  hostnames:\n  - \"mq1.internal\"\ndocker:\n",
+		"  resources:\n    memory: \"512m\"\n    cpu: \"1.5\"\n    cpuset: \"0-1\"\n  healthCheck:\n",
+		"  healthCheck:\n    enabled: true\n    cmd:\n    - \"/usr/bin/check\"\n    - \"--quiet\"\n" +
 			"    interval: \"30s\"\n    timeout: \"5s\"\n    startPeriod: \"10s\"\n    retries: 3\n",
 		"  imagePullPolicy: \"IfNotPresent\"\n  replicas: 2\n  resources:\n    memory: \"512Mi\"\n    cpu: \"500m\"\n",
 		"    runAsGroup: \"1000\"\n    readOnlyRootFilesystem: true\n  placement:\n",
-		"    ports:\n      - name: \"http\"\n        port: 8080\n        targetPort: 8080\n        protocol: \"TCP\"\n",
+		"    ports:\n    - name: \"http\"\n      port: 8080\n      targetPort: 8080\n      protocol: \"TCP\"\n",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("document lacks %q:\n%s", want, doc)
@@ -146,14 +152,16 @@ func TestDocumentWithOptionalKeys(t *testing.T) {
 	}
 }
 
-// TestStrictDoc: the document of the top level is the bare key, a node nests it in flow style
-// and a list entry puts it in a one-entry list.
+// TestStrictDoc: the document of the top level is the bare key, a node nests it in block style
+// and a list entry puts it in a one-entry list whose dash sits at the column of its key.
 func TestStrictDoc(t *testing.T) {
 	for _, tc := range []struct{ node, want string }{
 		{"", "zzNotAKey: 1"},
-		{"image", "image: {zzNotAKey: 1}"},
-		{"docker.network", "docker: {network: {zzNotAKey: 1}}"},
-		{"kubernetes.service.ports[]", "kubernetes: {service: {ports: [{zzNotAKey: 1}]}}"},
+		{"image", "image:\n  zzNotAKey: 1"},
+		{"docker.network", "docker:\n  network:\n    zzNotAKey: 1"},
+		{"extraHosts[]", "extraHosts:\n- zzNotAKey: 1"},
+		{"kubernetes.service.ports[]", "kubernetes:\n  service:\n    ports:\n    - zzNotAKey: 1"},
+		{"a.l[].m", "a:\n  l:\n  - m:\n      zzNotAKey: 1"},
 	} {
 		if got := strictDoc(tc.node); got != tc.want {
 			t.Errorf("strictDoc(%q) = %q, want %q", tc.node, got, tc.want)

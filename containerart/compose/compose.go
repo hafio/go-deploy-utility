@@ -56,8 +56,8 @@ func Quote(s string) string { return strconv.Quote(Escape(s)) }
 // Quote, the way a healthcheck test: or an entrypoint: is written. No items give
 // an empty sequence.
 //
-// File.Render replaces it for the healthcheck; a tool writes entrypoint and
-// command as File.Extra with writer.Flow, which gives the same bytes.
+// File.Render replaces it for the healthcheck, which it writes as a block list; a
+// tool writes entrypoint and command as File.Extra with writer.Seq.
 func FlowList(items []string) string {
 	q := make([]string, len(items))
 	for i, it := range items {

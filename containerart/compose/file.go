@@ -25,7 +25,7 @@ type File struct {
 	// before the network (draft 5.3), in the given order. A key M writes itself, or
 	// one that reaches the host, is refused (internal/posture, S1 and S2). A tool
 	// passes entrypoint, command and tmpfs here (P4), for example
-	// writer.Flow(writer.Str(shell), writer.Str(path)) for entrypoint.
+	// writer.Seq(writer.Str(shell), writer.Str(path)) for entrypoint.
 	Extra []Setting
 }
 
@@ -65,12 +65,14 @@ func ValidProject(s string) bool {
 // Render replaces the helpers of this package that a tool called to write its own
 // file: Quote, Escape, FlowList, Secret, ServiceSecrets, TopSecrets and Posture. The
 // service keys come in the order of draft 5.3: image, pull_policy, container_name,
-// hostname, user, restart, the posture block, read_only, mem_limit, cpuset, shm_size,
-// ulimits, the extras, networks or network_mode, ports, environment, secrets, configs,
-// volumes, healthcheck and labels. The top level is name, services, networks (only
-// when Network is empty), configs and secrets, each left out when empty. Ports are
-// left out under the host and none networks, which publish nothing. A stated RunAs
-// writes user, a stated 0:0 included.
+// hostname, user, restart, the posture block, read_only, mem_limit, cpus, cpuset,
+// shm_size, ulimits, the extras, networks or network_mode, ports, extra_hosts,
+// environment, secrets, configs, volumes, healthcheck and labels. The top level is
+// name, services, networks (only when Network is empty), configs and secrets, each
+// left out when empty. Ports are left out under the host and none networks, which
+// publish nothing; extra_hosts is written under every network. A stated RunAs writes
+// user, a stated 0:0 included. cpus is a bare number, and each extra host is one
+// "name:ip" item per host name.
 func (f File) Render() ([]byte, error) {
 	s := f.Service
 	prefix := "compose: service: "
@@ -196,7 +198,8 @@ func topNodes(f File) []writer.Entry {
 	return top
 }
 
-// serviceNode builds the service in the 19 positions of draft 5.3.
+// serviceNode builds the service in the order of draft 5.3, with cpus after mem_limit
+// and extra_hosts after ports (plan AG).
 func serviceNode(s workload.Spec, extra []Setting) writer.Node {
 	var e []writer.Entry
 	add := func(key string, v writer.Node) { e = append(e, writer.KV(key, v)) }
@@ -225,9 +228,16 @@ func serviceNode(s workload.Spec, extra []Setting) writer.Node {
 	if s.Root == workload.RootReadOnly {
 		add("read_only", writer.Bool(true))
 	}
-	for _, v := range [...]struct{ key, value string }{
-		{"mem_limit", s.Memory}, {"cpuset", s.CPUSet}, {"shm_size", s.ShmSize},
-	} {
+	if s.Memory != "" {
+		add("mem_limit", writer.Str(s.Memory))
+	}
+	if s.CPU != "" {
+		// Spec.Check held the count to workload.ValidCPU, digits and one '.', which a
+		// reader takes as the number it is, so it is written bare, as compose's own
+		// spelling cpus: 1.5.
+		add("cpus", writer.Word([]string{s.CPU}, s.CPU))
+	}
+	for _, v := range [...]struct{ key, value string }{{"cpuset", s.CPUSet}, {"shm_size", s.ShmSize}} {
 		if v.value != "" {
 			add(v.key, writer.Str(v.value))
 		}
@@ -258,6 +268,16 @@ func serviceNode(s workload.Spec, extra []Setting) writer.Node {
 			ports[i] = writer.Str(p.String())
 		}
 		add("ports", writer.Seq(ports...))
+	}
+	if len(s.ExtraHosts) > 0 {
+		// One "name:ip" per host name; Spec.Check gave every entry one name at least.
+		var hosts []writer.Node
+		for _, h := range s.ExtraHosts {
+			for _, n := range h.Hostnames {
+				hosts = append(hosts, writer.Str(n+":"+h.IP))
+			}
+		}
+		add("extra_hosts", writer.Seq(hosts...))
 	}
 
 	var env []writer.Entry
@@ -299,7 +319,7 @@ func serviceNode(s workload.Spec, extra []Setting) writer.Node {
 			test = append(test, writer.Str(tok))
 		}
 		hc := []writer.Entry{
-			writer.KV("test", writer.Flow(test...)),
+			writer.KV("test", writer.Seq(test...)),
 			writer.KV("interval", writer.Str(strconv.Itoa(int(h.Interval.Seconds()))+"s")),
 			writer.KV("timeout", writer.Str(strconv.Itoa(int(h.Timeout.Seconds()))+"s")),
 			writer.KV("retries", writer.Int(int64(h.Retries))),

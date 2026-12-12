@@ -10,10 +10,10 @@ import (
 )
 
 // Marshal writes the tree under root as one YAML document in the dialect d. The
-// root is a Map. Layout is fixed (draft 5.1): two spaces per level, a list under a
-// key indented two further, a map inside a list item nested under its first key,
-// block sequences only (a flow list only through Flow), LF line ends, and every
-// line, so the document, ends in a newline. A block scalar that keeps its final
+// root is a Map. Layout is fixed (draft 5.1): two spaces per level, a list's dashes
+// at the indent of the key that holds it, a map inside a list item nested under its
+// first key, block sequences only (no flow list is ever written), LF line ends, and
+// every line, so the document, ends in a newline. A block scalar that keeps its final
 // newlines (|+) ends the document with those lines, which are part of its text.
 //
 // Every problem found is collected and returned joined with errors.Join, each an
@@ -131,7 +131,7 @@ func (e *emitter) mapping(entries []Entry, col int, path string, dash bool) {
 			e.mapping(v.entries, col+2, child, false)
 		case v.kind == kSeq:
 			e.b.WriteString(head + ":\n")
-			e.sequence(v.items, col+2, child)
+			e.sequence(v.items, col, child)
 		case v.kind == kBlock:
 			e.block(head, v.s, col+2, child)
 		default:
@@ -168,7 +168,7 @@ func (e *emitter) sequence(items []Node, col int, path string) {
 	}
 }
 
-// inline returns the one-line text of a scalar, an empty map or a flow list.
+// inline returns the one-line text of a scalar or an empty map.
 func (e *emitter) inline(n *node, path string) (string, bool) {
 	switch n.kind {
 	case kStr, kStrDollar:
@@ -200,29 +200,10 @@ func (e *emitter) inline(n *node, path string) (string, bool) {
 			return `"${` + n.s + `:-}"`, true
 		}
 		return "", false
-	case kEmptyMap:
+	default:
+		// kEmptyMap is the only kind left: the callers send blocks, maps and lists apart.
 		return "{}", true
 	}
-	// kFlow is the only kind left: the callers send blocks, maps and lists apart.
-	if len(n.items) == 0 {
-		e.fail(path, "an empty list is not written: leave the key out")
-		return "", false
-	}
-	parts := make([]string, 0, len(n.items))
-	good := true
-	for i, it := range n.items {
-		p := path + "[" + strconv.Itoa(i) + "]"
-		c, _ := it.(*node)
-		if c == nil || !c.scalar() {
-			e.fail(p, "a flow list holds scalar items only")
-			good = false
-			continue
-		}
-		s, ok := e.inline(c, p)
-		good = good && ok
-		parts = append(parts, s)
-	}
-	return "[" + strings.Join(parts, ", ") + "]", good
 }
 
 // block writes text as a block scalar under head, with its lines at column col.

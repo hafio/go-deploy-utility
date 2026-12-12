@@ -32,12 +32,14 @@ Checked against Docker Compose 2.40.
 | `security_opt` | is a key M writes itself |
 | `read_only` | is a key M writes itself |
 | `mem_limit` | is a key M writes itself |
+| `cpus` | is a key M writes itself |
 | `cpuset` | is a key M writes itself |
 | `shm_size` | is a key M writes itself |
 | `ulimits` | is a key M writes itself |
 | `networks` | is a key M writes itself |
 | `network_mode` | is a key M writes itself |
 | `ports` | is a key M writes itself |
+| `extra_hosts` | is a key M writes itself |
 | `environment` | is a key M writes itself |
 | `secrets` | is a key M writes itself |
 | `configs` | is a key M writes itself |
@@ -141,6 +143,7 @@ Checked against Podman 5.6.
 | `volume` | is a key M writes itself |
 | `timezone` | is a key M writes itself |
 | `memory` | is a key M writes itself |
+| `addhost` | is a key M writes itself |
 | `shmsize` | is a key M writes itself |
 | `ulimit` | is a key M writes itself |
 | `healthcmd` | is a key M writes itself |
@@ -169,6 +172,7 @@ Checked against Kubernetes 1.30.
 | `nodeSelector` | is a key M writes itself |
 | `affinity` | is a key M writes itself |
 | `tolerations` | is a key M writes itself |
+| `hostAliases` | is a key M writes itself |
 | `hostNetwork` | reaches the host or another container |
 | `hostPID` | reaches the host or another container |
 | `hostIPC` | reaches the host or another container |

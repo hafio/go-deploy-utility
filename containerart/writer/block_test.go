@@ -68,7 +68,7 @@ func TestBlockEmptyLinesCarryNoIndent(t *testing.T) {
 		writer.KV("source", writer.Str("c")),
 		writer.KV("content", writer.Block("x\n\ny\n")),
 	))))
-	want := "configs:\n  - source: \"c\"\n    content: |\n      x\n\n      y\n"
+	want := "configs:\n- source: \"c\"\n  content: |\n    x\n\n    y\n"
 	got := render(t, nested, writer.Compose)
 	if got != want {
 		t.Errorf("nested Block = %q, want %q", got, want)

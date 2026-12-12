@@ -27,7 +27,7 @@ const (
 // TestComposeLinesMatchRenderer: the posture text is the bytes both tools write
 // today, and compose.Posture is that one text.
 func TestComposeLinesMatchRenderer(t *testing.T) {
-	want := "    privileged: false\n    cap_drop:\n      - ALL\n    security_opt:\n      - no-new-privileges=true\n"
+	want := "    privileged: false\n    cap_drop:\n    - ALL\n    security_opt:\n    - no-new-privileges=true\n"
 	if posture.ComposeLines != want {
 		t.Errorf("ComposeLines = %q, want %q", posture.ComposeLines, want)
 	}
@@ -59,8 +59,8 @@ func composeGroups() []group {
 	return []group{
 		{own, []string{
 			"image", "pull_policy", "container_name", "hostname", "user", "restart", "privileged", "cap_drop",
-			"security_opt", "read_only", "mem_limit", "cpuset", "shm_size", "ulimits", "networks", "network_mode",
-			"ports", "environment", "secrets", "configs", "volumes", "healthcheck", "labels",
+			"security_opt", "read_only", "mem_limit", "cpus", "cpuset", "shm_size", "ulimits", "networks",
+			"network_mode", "ports", "extra_hosts", "environment", "secrets", "configs", "volumes", "healthcheck", "labels",
 		}},
 		{host, []string{
 			"cap_add", "devices", "device_cgroup_rules", "sysctls", "pid", "ipc", "uts", "userns_mode", "cgroup",
@@ -124,8 +124,8 @@ func quadletGroups() []group {
 		{files, []string{"environmentfile", "pod"}},
 		{own, []string{
 			"image", "pull", "containername", "hostname", "label", "user", "group", "nonewprivileges", "dropcapability",
-			"readonly", "network", "publishport", "environment", "secret", "volume", "timezone", "memory", "shmsize",
-			"ulimit", "healthcmd", "healthinterval", "healthtimeout", "healthretries", "healthstartperiod",
+			"readonly", "network", "publishport", "environment", "secret", "volume", "timezone", "memory", "addhost",
+			"shmsize", "ulimit", "healthcmd", "healthinterval", "healthtimeout", "healthretries", "healthstartperiod",
 		}},
 		{renames, []string{"servicename"}},
 		{auto, []string{"autoupdate"}},
@@ -160,7 +160,7 @@ func TestQuadletExtraDenied(t *testing.T) {
 
 // TestQuadletExtraCase: quadlet keys are matched without regard to case.
 func TestQuadletExtraCase(t *testing.T) {
-	for _, k := range []string{"PodmanArgs", "PODMANARGS", "podmanargs", "AddCapability", "autoupdate", "AutoUpdate", "HealthCmd", "Pull", "ShmSize", "ULIMIT", "ServiceName"} {
+	for _, k := range []string{"PodmanArgs", "PODMANARGS", "podmanargs", "AddCapability", "autoupdate", "AutoUpdate", "HealthCmd", "Pull", "ShmSize", "ULIMIT", "ServiceName", "AddHost", "ADDHOST"} {
 		if _, denied := posture.QuadletExtra(k); !denied {
 			t.Errorf("QuadletExtra(%q) passed, want it denied in any case", k)
 		}
@@ -228,7 +228,7 @@ func TestKubernetesLines(t *testing.T) {
 	if want := "automountServiceAccountToken: false\n"; posture.KubernetesAutomountLine != want {
 		t.Errorf("KubernetesAutomountLine = %q, want %q", posture.KubernetesAutomountLine, want)
 	}
-	want := "securityContext:\n  allowPrivilegeEscalation: false\n  privileged: false\n  capabilities:\n    drop:\n      - ALL\n"
+	want := "securityContext:\n  allowPrivilegeEscalation: false\n  privileged: false\n  capabilities:\n    drop:\n    - ALL\n"
 	if posture.KubernetesContainerLines != want {
 		t.Errorf("KubernetesContainerLines = %q, want %q", posture.KubernetesContainerLines, want)
 	}
@@ -242,7 +242,7 @@ func kubernetesPodGroups() []group {
 	return []group{
 		{own, []string{
 			"containers", "initContainers", "volumes", "securityContext", "automountServiceAccountToken", "restartPolicy",
-			"imagePullSecrets", "nodeSelector", "affinity", "tolerations",
+			"imagePullSecrets", "nodeSelector", "affinity", "tolerations", "hostAliases",
 		}},
 		{host, []string{
 			"hostNetwork", "hostPID", "hostIPC", "hostUsers", "shareProcessNamespace", "ephemeralContainers", "nodeName",

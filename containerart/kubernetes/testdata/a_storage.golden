@@ -59,7 +59,7 @@ spec:
   capacity:
     storage: "2Gi"
   accessModes:
-    - ReadWriteMany
+  - ReadWriteMany
   nfs:
     server: "nfs1.example.com"
     path: "/exports/libs"
@@ -83,7 +83,7 @@ spec:
   storageClassName: ""
   volumeName: "solmq-libs-ns"
   accessModes:
-    - ReadWriteMany
+  - ReadWriteMany
   resources:
     requests:
       storage: "2Gi"
@@ -107,5 +107,5 @@ spec:
   selector:
     "app": "solmq"
   ports:
-    - port: 8080
-      targetPort: 8080
+  - port: 8080
+    targetPort: 8080

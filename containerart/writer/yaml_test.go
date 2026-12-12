@@ -9,7 +9,7 @@ import (
 	"github.com/hafio/go-deploy-utility/containerart/writer"
 )
 
-// layoutTree is a compose service in the shapes the writer lays out: a flow list, a
+// layoutTree is a compose service in the shapes the writer lays out: a list of scalars, a
 // list of words, a list of maps, a map inside a list item whose first key holds a
 // list or a map, a data-key map and an empty map.
 func layoutTree() writer.Node {
@@ -19,7 +19,7 @@ func layoutTree() writer.Node {
 			writer.DataKV("app", writer.Map(
 				writer.KV("image", writer.Str("registry.example/app:1.0")),
 				writer.KV("cap_drop", writer.Seq(writer.Word([]string{"ALL"}, "ALL"))),
-				writer.KV("entrypoint", writer.Flow(writer.Str("CMD"), writer.Str("curl"), writer.Int(5))),
+				writer.KV("entrypoint", writer.Seq(writer.Str("CMD"), writer.Str("curl"), writer.Int(5))),
 				writer.KV("secrets", writer.Seq(
 					writer.Map(writer.KV("source", writer.Str("s1")), writer.KV("target", writer.Str("/mnt/s1"))),
 					writer.Map(writer.KV("source", writer.Str("s2")), writer.KV("target", writer.Str("/mnt/s2"))),
@@ -31,7 +31,7 @@ func layoutTree() writer.Node {
 				writer.KV("ports", writer.Seq(writer.Str("8080:8080"), writer.Int(9090))),
 				writer.KV("read_only", writer.Bool(true)),
 				writer.KV("healthcheck", writer.Map(
-					writer.KV("test", writer.Flow(writer.Str("CMD"), writer.Str("sh"))),
+					writer.KV("test", writer.Seq(writer.Str("CMD"), writer.Str("sh"))),
 					writer.KV("retries", writer.Int(3)),
 				)),
 				writer.KV("labels", writer.Map(writer.DataKV("a.b/c", writer.Str("v")))),
@@ -41,35 +41,40 @@ func layoutTree() writer.Node {
 	)
 }
 
-// TestMarshalLayout: two spaces per level, a list under a key indented two further,
-// a map in a list item nested under its first key, a flow list on one line, LF only
-// and one final newline.
+// TestMarshalLayout: two spaces per level, a list's dashes at the indent of its key,
+// a map in a list item nested under its first key, no flow list, LF only and one
+// final newline.
 func TestMarshalLayout(t *testing.T) {
 	want := "name: \"app\"\n" +
 		"services:\n" +
 		"  \"app\":\n" +
 		"    image: \"registry.example/app:1.0\"\n" +
 		"    cap_drop:\n" +
-		"      - ALL\n" +
-		"    entrypoint: [\"CMD\", \"curl\", 5]\n" +
+		"    - ALL\n" +
+		"    entrypoint:\n" +
+		"    - \"CMD\"\n" +
+		"    - \"curl\"\n" +
+		"    - 5\n" +
 		"    secrets:\n" +
-		"      - source: \"s1\"\n" +
-		"        target: \"/mnt/s1\"\n" +
-		"      - source: \"s2\"\n" +
-		"        target: \"/mnt/s2\"\n" +
+		"    - source: \"s1\"\n" +
+		"      target: \"/mnt/s1\"\n" +
+		"    - source: \"s2\"\n" +
+		"      target: \"/mnt/s2\"\n" +
 		"    volumes:\n" +
-		"      - opts:\n" +
-		"          - \"ro\"\n" +
-		"        source: \"x\"\n" +
-		"      - a:\n" +
-		"          b: \"c\"\n" +
-		"        d: false\n" +
+		"    - opts:\n" +
+		"      - \"ro\"\n" +
+		"      source: \"x\"\n" +
+		"    - a:\n" +
+		"        b: \"c\"\n" +
+		"      d: false\n" +
 		"    ports:\n" +
-		"      - \"8080:8080\"\n" +
-		"      - 9090\n" +
+		"    - \"8080:8080\"\n" +
+		"    - 9090\n" +
 		"    read_only: true\n" +
 		"    healthcheck:\n" +
-		"      test: [\"CMD\", \"sh\"]\n" +
+		"      test:\n" +
+		"      - \"CMD\"\n" +
+		"      - \"sh\"\n" +
 		"      retries: 3\n" +
 		"    labels:\n" +
 		"      \"a.b/c\": \"v\"\n" +
@@ -95,13 +100,13 @@ func TestMarshalLayout(t *testing.T) {
 	wantK8s := "apiVersion: \"apps/v1\"\n" +
 		"spec:\n" +
 		"  containers:\n" +
-		"    - name: \"app\"\n" +
-		"      args:\n" +
-		"        - \"$$x\"\n" +
-		"        - \"$y\"\n" +
-		"      resources:\n" +
-		"        limits:\n" +
-		"          \"memory\": \"512Mi\"\n"
+		"  - name: \"app\"\n" +
+		"    args:\n" +
+		"    - \"$$x\"\n" +
+		"    - \"$y\"\n" +
+		"    resources:\n" +
+		"      limits:\n" +
+		"        \"memory\": \"512Mi\"\n"
 	if got := render(t, k8s, writer.Kubernetes); got != wantK8s {
 		t.Errorf("Kubernetes layout =\n%s\nwant\n%s", got, wantK8s)
 	}
@@ -192,7 +197,6 @@ func TestErrorPaths(t *testing.T) {
 		{"nested keys", deep, `services["app"].environment["JAVA_TOOL_OPTIONS"]`},
 		{"list position", writer.Map(writer.KV("ports", writer.Seq(writer.Str("a"), writer.Str("\xff")))), "ports[1]"},
 		{"item key", writer.Map(writer.KV("l", writer.Seq(writer.Map(writer.KV("k", writer.Str("\xff")))))), "l[0].k"},
-		{"flow item", writer.Map(writer.KV("t", writer.Flow(writer.Str("a"), writer.Str("\xff")))), "t[1]"},
 		{"refused data key", writer.Map(writer.KV("labels", writer.Map(writer.DataKV("a b", writer.Str("v"))))), "labels[?]"},
 		{"refused keyword key", writer.Map(writer.KV("labels", writer.Map(writer.KV("a b", writer.Str("v"))))), "labels.?"},
 		{"root", writer.Str("x"), "document"},

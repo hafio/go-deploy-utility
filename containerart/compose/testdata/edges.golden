@@ -6,11 +6,11 @@ services:
     restart: "no"
     privileged: false
     cap_drop:
-      - ALL
+    - ALL
     security_opt:
-      - no-new-privileges=true
+    - no-new-privileges=true
     networks:
-      - default
+    - default
     environment:
       "true": "$$HOME and $${PATH}"
       "NO": "50$$"
@@ -18,17 +18,17 @@ services:
       "y": "plain"
       "KEY": ""
     secrets:
-      - source: "edge-secret"
-        target: "/etc/edge/secret"
+    - source: "edge-secret"
+      target: "/etc/edge/secret"
     configs:
-      - source: "edge-strip"
-        target: "/etc/edge/strip.txt"
-      - source: "edge-clip"
-        target: "/etc/edge/clip.txt"
-      - source: "edge-keep"
-        target: "/etc/edge/keep.txt"
-      - source: "edge-indent"
-        target: "/etc/edge/indent.txt"
+    - source: "edge-strip"
+      target: "/etc/edge/strip.txt"
+    - source: "edge-clip"
+      target: "/etc/edge/clip.txt"
+    - source: "edge-keep"
+      target: "/etc/edge/keep.txt"
+    - source: "edge-indent"
+      target: "/etc/edge/indent.txt"
     labels:
       "app.kubernetes.io/managed-by": "edge-tool"
       "services.solace.com/product": "edge-tool"

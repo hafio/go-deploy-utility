@@ -34,10 +34,10 @@ func TestExtrasPosition(t *testing.T) {
 func TestExtrasTmpfsAndRepeats(t *testing.T) {
 	out := text(t, withExtras(
 		quadlet.Setting{Key: "Tmpfs", Value: "/tmp:rw,size=64m"},
-		quadlet.Setting{Key: "AddHost", Value: "db:10.0.0.5"},
+		quadlet.Setting{Key: "DNS", Value: "10.0.0.53"},
 		quadlet.Setting{Key: "Tmpfs", Value: "/run/app%x:size=1m"},
 	))
-	want := "\nTmpfs=/tmp:rw,size=64m\nAddHost=db:10.0.0.5\nTmpfs=/run/app%%x:size=1m\n"
+	want := "\nTmpfs=/tmp:rw,size=64m\nDNS=10.0.0.53\nTmpfs=/run/app%%x:size=1m\n"
 	if !strings.Contains(out, want) {
 		t.Errorf("want %q in\n%s", want, out)
 	}
@@ -48,11 +48,11 @@ func TestExtrasTmpfsAndRepeats(t *testing.T) {
 
 // TestExtrasDenied: every key of posture.QuadletExtraKeys is refused with the sentence of its
 // group and echoed, in lower case, in upper case and as PodmanArgs-style mixed case;
-// ShmSize, Ulimit and ServiceName are on the list; a Spec field and an extra of one name
-// give one clear error, not a duplicate line.
+// ShmSize, Ulimit, ServiceName and AddHost are on the list; a Spec field and an extra of
+// one name give one clear error, not a duplicate line.
 func TestExtrasDenied(t *testing.T) {
 	keys := posture.QuadletExtraKeys()
-	for _, k := range []string{"shmsize", "ulimit", "servicename", "podmanargs", "memory"} {
+	for _, k := range []string{"shmsize", "ulimit", "servicename", "podmanargs", "memory", "addhost"} {
 		if !slices.Contains(keys, k) {
 			t.Errorf("%s is not on the deny list", k)
 		}
@@ -66,8 +66,12 @@ func TestExtrasDenied(t *testing.T) {
 			}
 		}
 	}
-	for _, spelled := range []string{"PodmanArgs", "ShmSize", "Ulimit", "ServiceName"} {
+	for _, spelled := range []string{"PodmanArgs", "ShmSize", "Ulimit", "ServiceName", "AddHost"} {
 		refuse(t, spelled, withExtras(quadlet.Setting{Key: spelled, Value: "v"}))
+	}
+	hostErr := refuse(t, "an AddHost extra", withExtras(quadlet.Setting{Key: "AddHost", Value: "db:10.0.0.5"}))
+	if got := errLines(hostErr); len(got) != 1 || !strings.Contains(got[0], `extra key "AddHost" is a key M writes itself`) {
+		t.Errorf("message = %v, want one line naming the key", got)
 	}
 
 	u := withExtras(quadlet.Setting{Key: "Network", Value: "host"})

@@ -29,44 +29,44 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: "dbstore"
-          image: "solace/store:2.0"
-          securityContext:
-            allowPrivilegeEscalation: false
-            privileged: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-          ports:
-            - containerPort: 5000
-          volumeMounts:
-            - name: "data"
-              mountPath: "/var/lib/data"
-            - name: "scratch"
-              mountPath: "/var/scratch"
-          readinessProbe:
-            exec:
-              command:
-                - "/bin/check"
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 3
+      - name: "dbstore"
+        image: "solace/store:2.0"
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        ports:
+        - containerPort: 5000
+        volumeMounts:
+        - name: "data"
+          mountPath: "/var/lib/data"
+        - name: "scratch"
+          mountPath: "/var/scratch"
+        readinessProbe:
+          exec:
+            command:
+            - "/bin/check"
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
   volumeClaimTemplates:
-    - metadata:
-        name: "data"
-      spec:
-        accessModes:
-          - ReadWriteOnce
-        resources:
-          requests:
-            storage: "10Gi"
-        storageClassName: "fast"
-    - metadata:
-        name: "scratch"
-      spec:
-        accessModes:
-          - ReadWriteOnce
-        resources:
-          requests:
-            storage: "1Gi"
+  - metadata:
+      name: "data"
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: "10Gi"
+      storageClassName: "fast"
+  - metadata:
+      name: "scratch"
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: "1Gi"

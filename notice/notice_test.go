@@ -194,13 +194,9 @@ func TestPlainStripsMarkup(t *testing.T) {
 	}
 }
 
-// TestShortMatchesVersionForm pins the two lines solmq-conn-util's `version`
-// prints today, byte for byte.
+// TestShortMatchesVersionForm pins the one line a `version` prints under its blank line.
 func TestShortMatchesVersionForm(t *testing.T) {
-	want := []string{
-		"Not a supported Solace product. Created by Solace Professional Services and",
-		"supported only by Solace Professional Services -- not by Solace Support.",
-	}
+	want := []string{"Supported by Solace Professional Services only"}
 	if got := Short(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("Short() = %q, want %q", got, want)
 	}
@@ -237,18 +233,19 @@ func TestZeroNoticeRendersNothing(t *testing.T) {
 }
 
 // TestVersionBlockIsTheVersionLines: the first line is name, version, the Go version and
-// os/arch, the rest is Short(), and a caller that edits the result cannot change the next.
+// os/arch, then an empty line, then Short(), and a caller that edits the result cannot change
+// the next.
 func TestVersionBlockIsTheVersionLines(t *testing.T) {
 	got := VersionBlock("solace-util", "v1.2.3")
 	first := "solace-util v1.2.3 " + runtime.Version() + " " + runtime.GOOS + "/" + runtime.GOARCH
-	if len(got) < 2 || got[0] != first {
-		t.Fatalf("VersionBlock()[0] = %q, want %q", got, first)
+	if len(got) != 3 || got[0] != first || got[1] != "" {
+		t.Fatalf("VersionBlock() = %q, want %q, an empty line and Short()", got, first)
 	}
-	if strings.Join(got[1:], "\n") != strings.Join(Short(), "\n") {
-		t.Errorf("VersionBlock()[1:] = %q, want Short() %q", got[1:], Short())
+	if strings.Join(got[2:], "\n") != strings.Join(Short(), "\n") {
+		t.Errorf("VersionBlock()[2:] = %q, want Short() %q", got[2:], Short())
 	}
-	got[0], got[1] = "hijacked", "hijacked"
-	if again := VersionBlock("solace-util", "v1.2.3"); again[0] != first || again[1] != Short()[0] {
+	got[0], got[2] = "hijacked", "hijacked"
+	if again := VersionBlock("solace-util", "v1.2.3"); again[0] != first || again[2] != Short()[0] {
 		t.Errorf("VersionBlock shares its slice between calls: %q", again)
 	}
 }

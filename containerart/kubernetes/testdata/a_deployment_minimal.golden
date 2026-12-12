@@ -27,12 +27,12 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: "solmq"
-          image: "solace/connector:1.2.3"
-          securityContext:
-            allowPrivilegeEscalation: false
-            privileged: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
+      - name: "solmq"
+        image: "solace/connector:1.2.3"
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true

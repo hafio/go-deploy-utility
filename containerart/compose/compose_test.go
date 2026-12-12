@@ -105,7 +105,7 @@ func TestFlowList(t *testing.T) {
 // TestPostureBytes pins the block to the bytes both tools write today, so a
 // change to it is a deliberate change to both tools' artifacts.
 func TestPostureBytes(t *testing.T) {
-	want := "    privileged: false\n    cap_drop:\n      - ALL\n    security_opt:\n      - no-new-privileges=true\n"
+	want := "    privileged: false\n    cap_drop:\n    - ALL\n    security_opt:\n    - no-new-privileges=true\n"
 	if Posture != want {
 		t.Errorf("Posture = %q, want %q", Posture, want)
 	}

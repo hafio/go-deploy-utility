@@ -189,6 +189,34 @@ func ValidKubeCPU(s string) *FieldError {
 	return nil
 }
 
+// ValidCPU checks a CPU count for a sink. Compose and quadlet take a plain number of
+// CPUs: 1 to 6 digits, then an optional '.' and 1 to 6 digits, so 1, 1.5 and 0.25 pass.
+// Zero, in any spelling, is refused, and so is a whole part of two or more digits that
+// starts with 0, since compose writes the count bare and a YAML reader takes 010 for
+// the octal 8. Kubernetes takes ValidKubeCPU's quantity, such as 500m. The value is not
+// echoed.
+func ValidCPU(sink Sink, s string) *FieldError {
+	const field = "cpu"
+	if f := checkSink(field, sink); f != nil {
+		return f
+	}
+	if sink == SinkKubernetes {
+		return ValidKubeCPU(s)
+	}
+	whole, frac, dot := strings.Cut(s, ".")
+	okWhole := isDigits(whole) && len(whole) <= 6 && (len(whole) == 1 || whole[0] != '0')
+	okFrac := !dot || isDigits(frac) && len(frac) <= 6
+	if !okWhole || !okFrac {
+		return fail(field, "must be a number of CPUs: 1 to 6 digits with no leading zero, then an optional '.' and 1 to "+
+			"6 digits, for example 1.5 or 0.25; a Kubernetes quantity such as 500m is not taken here (the value is "+
+			"not shown)")
+	}
+	if strings.Trim(s, "0.") == "" {
+		return fail(field, "is zero: a CPU count of nothing is a mistake; write 0.5 or 1, or leave the field empty")
+	}
+	return nil
+}
+
 // ValidShmSize checks a shared-memory size by the same grammar as ValidMemory on
 // compose and quadlet. Kubernetes has no such field and is refused. The value is
 // not echoed.

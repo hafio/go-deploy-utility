@@ -7,14 +7,14 @@ services:
     restart: "always"
     privileged: false
     cap_drop:
-      - ALL
+    - ALL
     security_opt:
-      - no-new-privileges=true
+    - no-new-privileges=true
     network_mode: bridge
     ports:
-      - "8080:8080"
+    - "8080:8080"
     volumes:
-      - "/opt/solace/data:/usr/sw/data:z"
+    - "/opt/solace/data:/usr/sw/data:z"
     labels:
       "app.kubernetes.io/managed-by": "solace-util"
       "services.solace.com/product": "solace-util"

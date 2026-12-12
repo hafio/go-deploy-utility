@@ -28,9 +28,9 @@ import "strings"
 // deprecation warning for ':' on every container create.
 const ComposeLines = "    privileged: false\n" +
 	"    cap_drop:\n" +
-	"      - ALL\n" +
+	"    - ALL\n" +
 	"    security_opt:\n" +
-	"      - no-new-privileges=true\n"
+	"    - no-new-privileges=true\n"
 
 // QuadletLines is the quadlet container's privilege posture: no-new-privileges on
 // and every capability dropped, as two lines that belong in [Container].
@@ -63,7 +63,7 @@ const KubernetesContainerLines = "securityContext:\n" +
 	"  privileged: false\n" +
 	"  capabilities:\n" +
 	"    drop:\n" +
-	"      - ALL\n"
+	"    - ALL\n"
 
 // KubernetesSeccompLines ends the pod's securityContext, relative to the line of the
 // seccompProfile key: the runtime's default profile is stated.
@@ -93,14 +93,15 @@ type entry struct{ key, reason string }
 
 // composeEntries is the S1 deny list for compose service extras. Group one is the
 // keys M writes, cpuset, shm_size and ulimits among them (S1, S2: R3b made the last
-// two typed Spec fields); entrypoint, command and tmpfs are not in it since P4
-// (2026-11-27): M no longer writes them, and a tool passes them as extras.
+// two typed Spec fields), and cpus and extra_hosts since plan AG; entrypoint, command
+// and tmpfs are not in it since P4 (2026-11-27): M no longer writes them, and a tool
+// passes them as extras.
 func composeEntries() []entry {
 	var list []entry
 	for _, k := range []string{
 		"image", "pull_policy", "container_name", "hostname", "user", "restart", "privileged", "cap_drop",
-		"security_opt", "read_only", "mem_limit", "cpuset", "shm_size", "ulimits", "networks", "network_mode", "ports",
-		"environment", "secrets", "configs", "volumes", "healthcheck", "labels",
+		"security_opt", "read_only", "mem_limit", "cpus", "cpuset", "shm_size", "ulimits", "networks", "network_mode",
+		"ports", "extra_hosts", "environment", "secrets", "configs", "volumes", "healthcheck", "labels",
 	} {
 		list = append(list, entry{k, reasonOwn})
 	}
@@ -126,7 +127,8 @@ func composeEntries() []entry {
 // shmsize and ulimit among them (S2, D1: R4 made both typed Spec fields). servicename
 // is denied for its own reason: it renames the service quadlet generates, which a tool
 // reads from quadlet.File.Service. memory is on the list although M writes PodmanArgs
-// instead, so that an extra cannot add it beside that line.
+// instead, so that an extra cannot add it beside that line; addhost is there since plan
+// AG for the same reason, although M writes PodmanArgs=--add-host.
 func quadletEntries() []entry {
 	var list []entry
 	for _, k := range []string{"podmanargs", "globalargs", "containersconfmodule"} {
@@ -145,8 +147,8 @@ func quadletEntries() []entry {
 	}
 	for _, k := range []string{
 		"image", "pull", "containername", "hostname", "label", "user", "group", "nonewprivileges", "dropcapability",
-		"readonly", "network", "publishport", "environment", "secret", "volume", "timezone", "memory", "shmsize",
-		"ulimit", "healthcmd", "healthinterval", "healthtimeout", "healthretries", "healthstartperiod",
+		"readonly", "network", "publishport", "environment", "secret", "volume", "timezone", "memory", "addhost",
+		"shmsize", "ulimit", "healthcmd", "healthinterval", "healthtimeout", "healthretries", "healthstartperiod",
 	} {
 		list = append(list, entry{k, reasonOwn})
 	}
@@ -155,13 +157,14 @@ func quadletEntries() []entry {
 }
 
 // kubernetesPodEntries is the deny list for pod spec extras (draft 6.9, with nodeSelector
-// and affinity added): the keys M writes, then the keys that reach the host, another
-// workload or the cluster. Matched exactly, since Kubernetes keys are case sensitive.
+// and affinity added, and hostAliases since plan AG): the keys M writes, then the keys
+// that reach the host, another workload or the cluster. Matched exactly, since
+// Kubernetes keys are case sensitive.
 func kubernetesPodEntries() []entry {
 	var list []entry
 	for _, k := range []string{
 		"containers", "initContainers", "volumes", "securityContext", "automountServiceAccountToken", "restartPolicy",
-		"imagePullSecrets", "nodeSelector", "affinity", "tolerations",
+		"imagePullSecrets", "nodeSelector", "affinity", "tolerations", "hostAliases",
 	} {
 		list = append(list, entry{k, reasonOwn})
 	}

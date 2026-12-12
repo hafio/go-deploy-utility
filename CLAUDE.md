@@ -22,7 +22,7 @@ no image, no binaries; consumers fetch the tag.
 - Every build and adoption step is planned and approved on its own
   (docs/developer.md).
 - An adoption step lands here first, then one commit per tool on the branch
-  `adopt-go-deploy-utility`. Tools link to this checkout through an untracked
+  `adopt/go-deploy-utility`. Tools link to this checkout through an untracked
   `go.work` until a tag is pinned (docs/consuming.md).
 - The parity body is canonical here, in `paritydoc/body.md`. Both tools'
   `docs/parity.md` carry it unchanged below their own notice, checked by

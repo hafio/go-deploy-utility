@@ -14,10 +14,10 @@ Label="services.solace.com/developed-by=professional-services"
 Label="deploy.solace.com/instance=primary"
 Label="solace-connector/le-mode=standalone"
 Label="solace-connector/role=active"
-Label="solace-connector/deploy-sha256=f67ecf068fa0cd4dd27b20b9504279a77c91ae70dc0f6f7a44a66a6106ea06ce"
+Label="solace-connector/deploy-sha256=d3a60f5157ee5f3ee9a5f997554581be03647e4f229c4dae043293ef9570f41e"
 NoNewPrivileges=true
 DropCapability=all
-Network=bridge
+Network=private
 Secret=solmq-connector-application.yml,type=mount,target=/app/external/spring/config/application.yml
 
 [Service]

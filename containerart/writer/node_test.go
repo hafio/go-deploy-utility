@@ -163,7 +163,6 @@ func TestEmptyNodes(t *testing.T) {
 	}{
 		{"Map", writer.Map()},
 		{"Seq", writer.Seq()},
-		{"Flow", writer.Flow()},
 		{"nil", nil},
 		{"nil in Seq", writer.Seq(nil)},
 	} {
@@ -178,13 +177,13 @@ func TestEmptyNodes(t *testing.T) {
 	if got, want := render(t, writer.Map(writer.DataKV("KEY", writer.Str(""))), writer.Compose), "\"KEY\": \"\"\n"; got != want {
 		t.Errorf("an empty environment value = %q, want %q", got, want)
 	}
-	if got, want := render(t, writer.Map(writer.KV("l", writer.Seq(writer.EmptyMap()))), writer.Compose), "l:\n  - {}\n"; got != want {
+	if got, want := render(t, writer.Map(writer.KV("l", writer.Seq(writer.EmptyMap()))), writer.Compose), "l:\n- {}\n"; got != want {
 		t.Errorf("EmptyMap in a list = %q, want %q", got, want)
 	}
 }
 
-// TestMisplacedNodesRefused: a list in a list, a block as a list item, a flow list
-// holding a non-scalar, and a key written twice are refused with a path.
+// TestMisplacedNodesRefused: a list in a list, a block as a list item, a bad word
+// as a list item, and a key written twice are refused with a path.
 func TestMisplacedNodesRefused(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -192,10 +191,7 @@ func TestMisplacedNodesRefused(t *testing.T) {
 	}{
 		{"list in list", field(writer.Seq(writer.Seq(writer.Str("a"))))},
 		{"block in list", field(writer.Seq(writer.Block("a\n")))},
-		{"map in flow", field(writer.Flow(writer.Map(writer.KV("a", writer.Int(1)))))},
-		{"nil in flow", field(writer.Flow(nil))},
-		{"flow in flow", field(writer.Flow(writer.Flow(writer.Int(1))))},
-		{"bad item in flow", field(writer.Flow(writer.Str("a"), writer.Word(nil, marker)))},
+		{"bad word in list", field(writer.Seq(writer.Str("a"), writer.Word(nil, marker)))},
 		{"duplicate key", writer.Map(writer.KV("k", writer.Int(1)), writer.KV("k", writer.Int(2)))},
 		{"duplicate in item", field(writer.Seq(writer.Map(writer.DataKV("A", writer.Int(1)), writer.DataKV("A", writer.Int(2)))))},
 	} {
@@ -218,7 +214,7 @@ func TestInvalidUTF8Refused(t *testing.T) {
 	}{
 		{"Str", writer.Str(bad)},
 		{"StrDollar", writer.StrDollar(bad)},
-		{"Flow", writer.Flow(writer.Str("ok"), writer.Str(bad))},
+		{"Seq", writer.Seq(writer.Str("ok"), writer.Str(bad))},
 		{"Block", writer.Block(bad)},
 	} {
 		for _, d := range []writer.Dialect{writer.Compose, writer.Kubernetes} {
@@ -228,8 +224,8 @@ func TestInvalidUTF8Refused(t *testing.T) {
 	}
 }
 
-// TestInterpolates: a bare Interp, and one nested in a Map, a Seq, a Flow and a
-// Map inside a Seq, are found; scalars, a Block, an EmptyMap, a tree with no Interp
+// TestInterpolates: a bare Interp, and one nested in a Map, a Seq and a Map inside
+// a Seq, are found; scalars, a Block, an EmptyMap, a tree with no Interp
 // and a nil node are not.
 func TestInterpolates(t *testing.T) {
 	in := writer.Interp("VAR")
@@ -241,10 +237,9 @@ func TestInterpolates(t *testing.T) {
 		{"bare Interp", in, true},
 		{"in Map", writer.Map(writer.KV("a", writer.Int(1)), writer.DataKV("b", in)), true},
 		{"in Seq", writer.Seq(writer.Str("a"), in), true},
-		{"in Flow", writer.Flow(writer.Str("a"), in), true},
 		{"in Map in Seq", writer.Seq(writer.Map(writer.KV("a", writer.Map(writer.KV("b", in))))), true},
 		{"Str with a dollar", writer.Str("${VAR:-}"), false},
-		{"scalars", writer.Flow(writer.Int(1), writer.Bool(true), writer.Word([]string{"ALL"}, "ALL")), false},
+		{"scalars", writer.Seq(writer.Int(1), writer.Bool(true), writer.Word([]string{"ALL"}, "ALL")), false},
 		{"Block and EmptyMap", writer.Map(writer.KV("a", writer.Block("x\n")), writer.KV("b", writer.EmptyMap())), false},
 		{"no Interp", writer.Map(writer.KV("a", writer.Seq(writer.Str("x"), writer.Map(writer.KV("b", writer.Int(1)))))), false},
 		{"nil node", nil, false},

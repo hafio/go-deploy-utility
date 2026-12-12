@@ -17,7 +17,8 @@ type golden struct {
 	file compose.File
 }
 
-// goldens lists the six fixtures in the order of the golden table of the R3 plan.
+// goldens lists the six fixtures in the order of the golden table of the R3 plan, then
+// the fixture of plan AG.
 func goldens() []golden {
 	return []golden{
 		{"a_full", fixtureAFull()},
@@ -26,6 +27,7 @@ func goldens() []golden {
 		{"b_host", fixtureBHost()},
 		{"edges", fixtureEdges()},
 		{"bridge_lean", fixtureBridgeLean()},
+		{"hosts_cpu", fixtureHostsCPU()},
 	}
 }
 
@@ -151,8 +153,8 @@ func fixtureAFull() compose.File {
 			Digest: connectorDigest(),
 		},
 		Extra: []compose.Setting{
-			{Key: "entrypoint", Value: writer.Flow(writer.Str("/bin/sh"), writer.Str("/app/external/stores-init.sh"))},
-			{Key: "command", Value: writer.Flow(writer.Str("java"), writer.Str("-jar"), writer.Str("/app/app.jar"))},
+			{Key: "entrypoint", Value: writer.Seq(writer.Str("/bin/sh"), writer.Str("/app/external/stores-init.sh"))},
+			{Key: "command", Value: writer.Seq(writer.Str("java"), writer.Str("-jar"), writer.Str("/app/app.jar"))},
 			{Key: "tmpfs", Value: writer.Seq(writer.Str("/app/external/stores:mode=0700,uid=1000,gid=0,size=1m"))},
 		},
 	}
@@ -340,6 +342,34 @@ func fixtureBridgeLean() compose.File {
 			Network:    "bridge",
 			Mounts: []workload.Mount{
 				{Source: "/opt/solace/data", Target: "/usr/sw/data", Writable: true, Relabel: workload.RelabelShared},
+			},
+		},
+	}
+}
+
+// fixtureHostsCPU is the plan AG case: a CPU count beside a CPU list and a memory cap,
+// extra hosts with two names to one IPv4 address, an IPv6 address and host-gateway, and
+// two environment names with '-' and '.'.
+func fixtureHostsCPU() compose.File {
+	return compose.File{
+		Project: "hosts-cpu",
+		Service: workload.Spec{
+			Identity: workload.Identity{Tool: "solace-util", Instance: "hosts"},
+			Name:     "solace-hosts",
+			Image:    brokerImage(),
+			Root:     workload.RootWritable,
+			Env: []workload.EnvVar{
+				{Name: "redundancy_group_node_solace-primary_connectvia", Value: "solace-primary"},
+				{Name: "logging.level", Value: "debug"},
+			},
+			Ports:  []workload.Port{{Host: "8080", Container: "8080"}},
+			Memory: "2g",
+			CPU:    "1.5",
+			CPUSet: "0-3",
+			ExtraHosts: []workload.ExtraHost{
+				{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq1"}},
+				{IP: "2001:db8::10", Hostnames: []string{"mq2.internal"}},
+				{IP: workload.HostGateway, Hostnames: []string{"host.docker.internal"}},
 			},
 		},
 	}

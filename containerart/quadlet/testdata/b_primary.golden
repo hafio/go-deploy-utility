@@ -14,12 +14,12 @@ Label="services.solace.com/solution=event-broker"
 Label="services.solace.com/developed-by=professional-services"
 Label="deploy.solace.com/instance=primary"
 Label="solace-util.role=primary"
-Label="solace-util.deploy-sha256=dace4306e63cb599e896012c4e91b418f06e0989526c9e33fb25e24ca3ba8124"
+Label="solace-util.deploy-sha256=cb0053a57e87ece7a1d739e38aae3fa85e69e6ae95aa6a5ef412ce03ae19302a"
 User=1000
 Group=0
 NoNewPrivileges=true
 DropCapability=all
-Network=bridge
+Network=private
 PublishPort=8080:8080
 PublishPort=1943:1943
 PublishPort=55555:55555

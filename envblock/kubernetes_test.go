@@ -2,6 +2,7 @@ package envblock
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -58,6 +59,16 @@ func TestKubernetesCheck(t *testing.T) {
 			"is a milli, micro or nano quantity", ""},
 		{"cpu", func(e *KubernetesEnv) { e.CPU = ptr("0") }, "kubernetes.resources.cpu", "is zero", ""},
 		{"cpu grammar", func(e *KubernetesEnv) { e.CPU = ptr("lots") }, "kubernetes.resources.cpu", "must be a number", "lots"},
+		{"extra host ip", func(e *KubernetesEnv) { e.ExtraHosts[0].IP = "nope" }, "extraHosts[0].ip",
+			"is not an IPv4 or IPv6 address", "nope"},
+		{"extra host ip empty", func(e *KubernetesEnv) { e.ExtraHosts[0].IP = "" }, "extraHosts[0].ip", "is empty", ""},
+		{"extra host no names", func(e *KubernetesEnv) { e.ExtraHosts[0].Hostnames = nil }, "extraHosts[0].hostnames",
+			"is empty", ""},
+		{"extra host name", func(e *KubernetesEnv) { e.ExtraHosts[0].Hostnames[0] = "Bad_Name" },
+			"extraHosts[0].hostnames[0]", "must be a DNS-1123 host name", "Bad_Name"},
+		{"extra host name repeated", func(e *KubernetesEnv) {
+			e.ExtraHosts = append(e.ExtraHosts, ExtraHost{IP: "10.0.0.6", Hostnames: []string{"mq1.internal"}})
+		}, "extraHosts[1].hostnames[0]", `"mq1.internal": is already listed at extraHosts[0].hostnames[0]`, ""},
 		{"credentials secret", func(e *KubernetesEnv) { e.Secrets.Credentials.Existing = "Bad_Secret" },
 			"kubernetes.secrets.credentials.existing", "must be at most 253 letters", "Bad_Secret"},
 		{"pull secret", func(e *KubernetesEnv) { e.Secrets.ImagePull.Existing = "-x" }, "kubernetes.secrets.imagePull.existing",
@@ -140,6 +151,8 @@ func TestKubernetesStatesNothing(t *testing.T) {
 		{"no type", func(e *KubernetesEnv) { e.Service.Type = "" }},
 		{"empty cpu", func(e *KubernetesEnv) { e.CPU = ptr("") }},
 		{"optional nil", func(e *KubernetesEnv) { e.Replicas, e.CPU, e.ReadOnlyRootFilesystem = nil, nil, nil }},
+		{"no extra hosts", func(e *KubernetesEnv) { e.ExtraHosts = nil }},
+		{"a host gateway entry", func(e *KubernetesEnv) { e.ExtraHosts = goodHosts() }},
 		{"one replica", func(e *KubernetesEnv) { e.Replicas = ptr(1) }},
 		{"no spread", func(e *KubernetesEnv) { e.Placement.Spread = "" }},
 		{"oc and no files", func(e *KubernetesEnv) {
@@ -189,8 +202,16 @@ func TestKubernetesSpec(t *testing.T) {
 	}
 	if spec.Name != "app" || spec.Image != (workload.Image{Registry: "ghcr.io", Repository: "team/app", Tag: "1.0.0"}) ||
 		spec.PullPolicy != "IfNotPresent" || spec.RunAs.String() != "1000:3000" || spec.Timezone != "UTC" ||
-		spec.Memory != "512Mi" || spec.Root != workload.RootReadOnly {
+		spec.Memory != "512Mi" || spec.CPU != "500m" || spec.Root != workload.RootReadOnly ||
+		!reflect.DeepEqual(spec.ExtraHosts, specHosts()[:1]) {
 		t.Errorf("Spec = %+v", spec)
+	}
+	for _, cpu := range []*string{nil, ptr("")} {
+		e := goodKube()
+		e.CPU = cpu
+		if spec, err := e.Spec(); err != nil || spec.CPU != "" {
+			t.Errorf("CPU for %v = %q, %v; want none", cpu, spec.CPU, err)
+		}
 	}
 	for _, tc := range []struct {
 		root *bool
@@ -210,6 +231,45 @@ func TestKubernetesSpec(t *testing.T) {
 	e.Kubernetes.Name = ""
 	if spec, err := e.Spec(); err == nil || spec.Name != "" {
 		t.Errorf("a bad set has a Spec: %+v, %v", spec, err)
+	}
+}
+
+// TestKubernetesHostGatewayEntries: an entry at host-gateway has no form on Kubernetes, so Check
+// does not report it and Spec leaves it out, whatever its place in the list; its names are still
+// checked and still count for the once-only rule; an entry that has no address is not a gateway
+// entry.
+func TestKubernetesHostGatewayEntries(t *testing.T) {
+	e := goodKube()
+	e.ExtraHosts = []ExtraHost{
+		{IP: workload.HostGateway, Hostnames: []string{"host.internal"}},
+		{IP: "10.0.0.5", Hostnames: []string{"mq1.internal"}},
+		{IP: workload.HostGateway, Hostnames: []string{"other.internal"}},
+		{IP: "2001:db8::5", Hostnames: []string{"mq2.internal"}},
+	}
+	spec, err := e.Spec()
+	want := []workload.ExtraHost{
+		{IP: "10.0.0.5", Hostnames: []string{"mq1.internal"}}, {IP: "2001:db8::5", Hostnames: []string{"mq2.internal"}},
+	}
+	if ps := e.Check(); len(ps) != 0 || err != nil || !reflect.DeepEqual(spec.ExtraHosts, want) {
+		t.Errorf("Check = %v, Spec = %+v, %v; want no problem and %+v", ps, spec.ExtraHosts, err, want)
+	}
+
+	e.ExtraHosts = e.ExtraHosts[:1]
+	if spec, err := e.Spec(); err != nil || spec.ExtraHosts != nil {
+		t.Errorf("only a gateway entry: ExtraHosts = %v, %v; want none", spec.ExtraHosts, err)
+	}
+
+	e.ExtraHosts = []ExtraHost{{IP: workload.HostGateway, Hostnames: []string{"a.internal", "Bad_Name"}},
+		{IP: workload.HostGateway}, {IP: "10.0.0.5", Hostnames: []string{"a.internal"}}}
+	ps := e.Check()
+	if got := keysOf(ps); strings.Join(got, " ") != "extraHosts[0].hostnames[1] extraHosts[1].hostnames extraHosts[2].hostnames[0]" {
+		t.Fatalf("keys = %v", got)
+	}
+	if !strings.Contains(ps[2].Error(), `"a.internal": is already listed at extraHosts[0].hostnames[0]`) {
+		t.Errorf("the name of a gateway entry does not count: %v", ps[2])
+	}
+	if spec, err := e.Spec(); err == nil || len(spec.ExtraHosts) != 0 {
+		t.Errorf("a bad list has a Spec: %+v, %v", spec.ExtraHosts, err)
 	}
 }
 
@@ -284,6 +344,7 @@ func TestKubernetesCheckOrder(t *testing.T) {
 	e.Image = Image{ImageRef: ImageRef{Name: "Bad", Tag: "t"}, PassEnv: "$X"}
 	e.Timezone = "Mars Base"
 	e.Kubernetes = Kubernetes{CLI: "x", ContextFile: "~/c", Context: "-y", Name: "", Namespace: "Bad", ImagePullPolicy: "no"}
+	e.ExtraHosts = []ExtraHost{{IP: "x"}}
 	e.Replicas, e.CPU = ptr(0), ptr("0")
 	e.Resources.Memory = "512m"
 	e.Secrets = Secrets{Credentials: Existing{"Bad_1"}, ImagePull: Existing{"Bad_2"}}
@@ -292,7 +353,7 @@ func TestKubernetesCheckOrder(t *testing.T) {
 	e.Placement.Spread = "no"
 	e.Service = Service{Type: "no", Ports: []ServicePort{{Port: 0, TargetPort: -1, Protocol: "no"}, {Name: "Bad"}}}
 	want := []string{
-		"image.name", "image.passEnv", "timezone", "kubernetes.cli", "kubernetes.name", "kubernetes.namespace",
+		"image.name", "image.passEnv", "timezone", "extraHosts[0].ip", "extraHosts[0].hostnames", "kubernetes.cli", "kubernetes.name", "kubernetes.namespace",
 		"kubernetes.imagePullPolicy", "kubernetes.replicas", "kubernetes.resources.memory", "kubernetes.resources.cpu",
 		"kubernetes.secrets.credentials.existing", "kubernetes.secrets.imagePull.existing",
 		"kubernetes.securityContext.runAsUser", "kubernetes.securityContext.fsGroup",

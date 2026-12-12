@@ -42,14 +42,16 @@ func refuse(t *testing.T, name string, f compose.File) error {
 	return err
 }
 
-// allFields is fixtureAFull with every optional field of the service set, so each of
-// the 19 positions of the key order is written.
+// allFields is fixtureAFull with every optional field of the service set, so each
+// position of the key order is written.
 func allFields() compose.File {
 	f := fixtureAFull()
 	f.Service.PullPolicy = "every_1d"
 	f.Service.HostName = "connector.example.net"
 	f.Service.Memory = "1g"
+	f.Service.CPU = "1.5"
 	f.Service.CPUSet = "0-1"
+	f.Service.ExtraHosts = []workload.ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq1"}}}
 	f.Service.ShmSize = "256m"
 	f.Service.Ulimits = []workload.Ulimit{{Name: "nofile", Soft: 1024, Hard: 4096}}
 	return f
@@ -88,7 +90,7 @@ func topKeys(out string) []string {
 // errLines returns the messages of a joined error, one per line.
 func errLines(err error) []string { return strings.Split(err.Error(), "\n") }
 
-// TestRenderGolden: each of the six fixtures renders to its file byte for byte, twice
+// TestRenderGolden: each of the seven fixtures renders to its file byte for byte, twice
 // to the same bytes, and the text ends in exactly one LF.
 func TestRenderGolden(t *testing.T) {
 	for _, g := range goldens() {
@@ -136,16 +138,17 @@ func TestRenderArtifactChecks(t *testing.T) {
 	}
 }
 
-// TestRenderKeyOrder: with every field set, the service keys come in the 19 positions of
-// the draft 5.3 table (the posture block is three keys, the extras three more), and the
-// document keys in the order name, services, networks, configs, secrets.
+// TestRenderKeyOrder: with every field set, the service keys come in the order of the
+// draft 5.3 table with cpus after mem_limit and extra_hosts after ports (the posture block
+// is three keys, the extras three more), and the document keys in the order name,
+// services, networks, configs, secrets.
 func TestRenderKeyOrder(t *testing.T) {
 	out := render(t, allFields())
 	want := []string{
 		"image", "pull_policy", "container_name", "hostname", "user", "restart",
-		"privileged", "cap_drop", "security_opt", "read_only", "mem_limit", "cpuset", "shm_size", "ulimits",
-		"entrypoint", "command", "tmpfs", "networks", "ports", "environment", "secrets", "configs", "volumes",
-		"healthcheck", "labels",
+		"privileged", "cap_drop", "security_opt", "read_only", "mem_limit", "cpus", "cpuset", "shm_size", "ulimits",
+		"entrypoint", "command", "tmpfs", "networks", "ports", "extra_hosts", "environment", "secrets", "configs",
+		"volumes", "healthcheck", "labels",
 	}
 	if got := serviceKeys(out); !slices.Equal(got, want) {
 		t.Errorf("service keys = %v, want %v", got, want)
@@ -169,7 +172,9 @@ func TestRenderZeroValuesWriteNothing(t *testing.T) {
 		{"RunAs", func(f *compose.File) { f.Service.RunAs = workload.RunAs{} }, []string{"user"}},
 		{"Root", func(f *compose.File) { f.Service.Root = workload.RootWritable }, []string{"read_only"}},
 		{"Memory", func(f *compose.File) { f.Service.Memory = "" }, []string{"mem_limit"}},
+		{"CPU", func(f *compose.File) { f.Service.CPU = "" }, []string{"cpus"}},
 		{"CPUSet", func(f *compose.File) { f.Service.CPUSet = "" }, []string{"cpuset"}},
+		{"ExtraHosts", func(f *compose.File) { f.Service.ExtraHosts = nil }, []string{"extra_hosts"}},
 		{"ShmSize", func(f *compose.File) { f.Service.ShmSize = "" }, []string{"shm_size"}},
 		{"Ulimits", func(f *compose.File) { f.Service.Ulimits = nil }, []string{"ulimits"}},
 		{"Extra", func(f *compose.File) { f.Extra = nil }, []string{"entrypoint", "command", "tmpfs"}},
@@ -221,7 +226,7 @@ func TestRenderPortsLeftOutUnderHostAndNone(t *testing.T) {
 		{"host", false, "    network_mode: host\n"},
 		{"none", false, "    network_mode: none\n"},
 		{"bridge", true, "    network_mode: bridge\n"},
-		{"", true, "    networks:\n      - default\n"},
+		{"", true, "    networks:\n    - default\n"},
 	} {
 		f := fixtureBridgeLean()
 		f.Service.Network = c.network
@@ -255,7 +260,7 @@ func TestRenderMountOptions(t *testing.T) {
 	} {
 		f := fixtureBridgeLean()
 		f.Service.Mounts = []workload.Mount{{Source: "/srv/data", Target: "/data", Writable: c.writable, Relabel: c.relabel}}
-		if out, want := render(t, f), "    volumes:\n      - \""+c.want+"\"\n"; !strings.Contains(out, want) {
+		if out, want := render(t, f), "    volumes:\n    - \""+c.want+"\"\n"; !strings.Contains(out, want) {
 			t.Errorf("Writable %v Relabel %d: want %q in\n%s", c.writable, c.relabel, want, out)
 		}
 	}
@@ -283,6 +288,59 @@ func TestRenderUlimits(t *testing.T) {
 	var fe *workload.FieldError
 	if !errors.As(err, &fe) || fe.Field != "ulimits[0]" || fe.Value != "nofile" {
 		t.Errorf("error = %v, want a *workload.FieldError at ulimits[0] naming nofile", err)
+	}
+}
+
+// TestRenderCPUAndExtraHosts: the CPU count is a bare number right after mem_limit, and
+// each host name of each extra host is one "name:ip" item, IPv6 bare and host-gateway as
+// the word, after the ports and kept under the host network, which drops the ports
+// (hosts_cpu). A CPU count that is a Kubernetes quantity or has a leading zero, a bad
+// address, a host name listed twice and a port name are refused, naming the field, and
+// nothing is written.
+func TestRenderCPUAndExtraHosts(t *testing.T) {
+	f := fixtureBridgeLean()
+	f.Service.Memory, f.Service.CPU, f.Service.CPUSet = "1g", "0.5", "0-1"
+	f.Service.ExtraHosts = []workload.ExtraHost{
+		{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq1"}},
+		{IP: "2001:db8::10", Hostnames: []string{"mq2.internal"}},
+		{IP: workload.HostGateway, Hostnames: []string{"host.docker.internal"}},
+	}
+	out := render(t, f)
+	for _, want := range []string{
+		"    mem_limit: \"1g\"\n    cpus: 0.5\n    cpuset: \"0-1\"\n",
+		"    ports:\n    - \"8080:8080\"\n    extra_hosts:\n    - \"mq1.internal:10.0.0.5\"\n    - \"mq1:10.0.0.5\"\n" +
+			"    - \"mq2.internal:2001:db8::10\"\n    - \"host.docker.internal:host-gateway\"\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want\n%s\nin\n%s", want, out)
+		}
+	}
+	f.Service.Network = "host"
+	if keys := serviceKeys(render(t, f)); !slices.Contains(keys, "extra_hosts") || slices.Contains(keys, "ports") {
+		t.Errorf("host network: service keys = %v, want extra_hosts kept and ports left out", keys)
+	}
+
+	for _, c := range []struct {
+		name   string
+		change func(*compose.File)
+		want   string
+	}{
+		{"cpu quantity", func(f *compose.File) { f.Service.CPU = "500m" }, "cpu: must be a number of CPUs"},
+		{"cpu leading zero", func(f *compose.File) { f.Service.CPU = "010" }, "cpu: must be a number of CPUs"},
+		{"cpu with text", func(f *compose.File) { f.Service.CPU = "1 " + marker }, "cpu: must be a number of CPUs"},
+		{"bad address", func(f *compose.File) {
+			f.Service.ExtraHosts = []workload.ExtraHost{{IP: marker, Hostnames: []string{"mq1"}}}
+		}, "extraHosts[0].ip: is not an IPv4 or IPv6 address"},
+		{"host name twice", func(f *compose.File) {
+			f.Service.ExtraHosts = []workload.ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1"}}, {IP: "10.0.0.6", Hostnames: []string{"mq1"}}}
+		}, `extraHosts[1].hostnames[0] "mq1": is already listed at extraHosts[0].hostnames[0]`},
+		{"port name", func(f *compose.File) { f.Service.Ports[0].Name = "management" }, "ports[0].name: has no compose form"},
+	} {
+		f := fixtureBridgeLean()
+		c.change(&f)
+		if err := refuse(t, c.name, f); !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error = %v, want it to hold %q", c.name, err, c.want)
+		}
 	}
 }
 

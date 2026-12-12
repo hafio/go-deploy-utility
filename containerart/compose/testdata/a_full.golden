@@ -7,19 +7,24 @@ services:
     restart: "unless-stopped"
     privileged: false
     cap_drop:
-      - ALL
+    - ALL
     security_opt:
-      - no-new-privileges=true
+    - no-new-privileges=true
     read_only: true
-    entrypoint: ["/bin/sh", "/app/external/stores-init.sh"]
-    command: ["java", "-jar", "/app/app.jar"]
+    entrypoint:
+    - "/bin/sh"
+    - "/app/external/stores-init.sh"
+    command:
+    - "java"
+    - "-jar"
+    - "/app/app.jar"
     tmpfs:
-      - "/app/external/stores:mode=0700,uid=1000,gid=0,size=1m"
+    - "/app/external/stores:mode=0700,uid=1000,gid=0,size=1m"
     networks:
-      - default
+    - default
     ports:
-      - "8080:8080"
-      - "127.0.0.1:9000:9000/tcp"
+    - "8080:8080"
+    - "127.0.0.1:9000:9000/tcp"
     environment:
       "TZ": "Europe/London"
       "JAVA_TOOL_OPTIONS": "-XX:MaxRAMPercentage=75.0"
@@ -28,25 +33,29 @@ services:
       "LOGGING_SYSLOG_HOST": "syslog.example.net"
       "LOGGING_SYSLOG_PORT": "514"
     secrets:
-      - source: "mq-password"
-        target: "/app/external/secrets/mq-password"
-      - source: "keystore-b64"
-        target: "/app/external/encoded-stores/keystore"
+    - source: "mq-password"
+      target: "/app/external/secrets/mq-password"
+    - source: "keystore-b64"
+      target: "/app/external/encoded-stores/keystore"
     configs:
-      - source: "solace-ibmmq-connector-app"
-        target: "/app/external/spring/config/application.yml"
-      - source: "solace-ibmmq-connector-status"
-        target: "/app/external/status.sh"
-      - source: "solace-ibmmq-connector-logback"
-        target: "/app/external/logback.xml"
-      - source: "solace-ibmmq-connector-stores-init"
-        target: "/app/external/stores-init.sh"
+    - source: "solace-ibmmq-connector-app"
+      target: "/app/external/spring/config/application.yml"
+    - source: "solace-ibmmq-connector-status"
+      target: "/app/external/status.sh"
+    - source: "solace-ibmmq-connector-logback"
+      target: "/app/external/logback.xml"
+    - source: "solace-ibmmq-connector-stores-init"
+      target: "/app/external/stores-init.sh"
     volumes:
-      - "/srv/ibmmq/trust.jks:/app/external/stores/trust.jks:ro"
-      - "/srv/ibmmq/client.p12:/app/external/stores/client.p12:ro"
-      - "/srv/ibmmq/libs:/app/external/libs:ro"
+    - "/srv/ibmmq/trust.jks:/app/external/stores/trust.jks:ro"
+    - "/srv/ibmmq/client.p12:/app/external/stores/client.p12:ro"
+    - "/srv/ibmmq/libs:/app/external/libs:ro"
     healthcheck:
-      test: ["CMD", "/bin/sh", "/app/external/status.sh", "--health"]
+      test:
+      - "CMD"
+      - "/bin/sh"
+      - "/app/external/status.sh"
+      - "--health"
       interval: "10s"
       timeout: "5s"
       retries: 3

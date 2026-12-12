@@ -56,6 +56,8 @@ time, both tools in the same step.
   because embedded text and notices are compared byte for byte.
 - An error names what failed and the offending value, with secrets masked, and
   says what to do next. A wrapped cause uses `%w`.
+- Rendered YAML is fully expanded: no flow list, a list's dashes at the column of its key,
+  and `{}` only for an empty map (`containerart/writer`).
 - Least privilege. A command runs with the lowest permission that does the job:
   no escalation, rootless where it can be, and a permission probe only for what
   an operation is about to write. A step that needs more permission only for
@@ -183,6 +185,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | AC | `output` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-output.md). Lifted from solace-util's `internal/output` and tidied; imports `charset` and the standard library, nothing imports it. `Sink` is built with `New(w)` over a writer or `NewFunc(f)` over a line function (called once per printed line with the format `%s` and the finished line); a nil writer, a nil function and a nil `*Sink` discard. A tool builds one sink over stderr for progress and one over stdout for reports. Methods: `Line` prints the text with no mark; `Step` prints `    :: <text>`; `OK`, `Warn`, `Fail`, `Info` and `Skip` print `[ ok ] `, `[warn] `, `[fail] `, `[info] ` and `[skip] ` before the text; `Result(what, err)` prints `[ ok ] <what>`, or `[fail] <what>: <err>` (`[fail] <err>` with an empty `what`), `what` and the error being data and never a format; `Section(title)` prints `=== <title> ===` padded with `=` to `SectionWidth` (60), a longer title whole; `KVBlock(rows)` prints `<key> : <value>` per row at the left edge with keys padded to the longest; `KVRow(width, key, value)` is one such row (a value that is empty or white space only prints `-`); `KVRowAt(level, width, key, value)` is the same row behind its tag; `Table(header, rows)` and `TaggedTable(header, rows)` print a header line and the rows, two spaces between columns, the last cell unpadded, `-` for a body cell that is empty or white space only and a short row filled, and no header line for an empty header (`TaggedTable` leads each row with its tag and indents the header by the width of one). `KV{Key, Value}` and `Row{Level, Cells}` are the row types. `Level` is `LevelInfo`, `LevelOK`, `LevelWarn`, `LevelSkip`, `LevelFail` in that order (skip ranks above warn and below fail, so the worst-of idiom `if row.Level > worst` keeps working; the zero value is info and an unknown value prints as info) and `LevelNone` (-1), a row with no tag indented by the width of one, for `KVRowAt` and `TaggedTable`. Every line obeys eight rules, set out in "Printing through `output`" above: one message one write; further lines of a marked row behind `     > `; further lines of an untagged value in the value column; `Line` keeps leading spaces; a line break in a key, a cell or a title shown as `\n`; control characters, invisible format characters and invalid bytes shown escaped; no line ends in a space; widths count characters. Not lifted: solace-util's `!!! WARNING` banner (its one caller prints a `[warn]` line with further lines) and the exported `TagWidth` variable (the module holds no variable). No tool changes until adoption |
 | AE | `output`, `exitcode/exitcodetest` | new; plan 2026-12-12 (docs/design/2026-12-12-plan-exit-contract.md). `output`: `Tally` counts the tagged rows a list or a report printed (four atomic counters; `Failed()` says whether a `[fail]` row was counted); `Sink.Counting(t)` returns a sink that prints as the first does and counts each tagged row into `t` (`OK`, `Warn`, `Skip`, `Fail`, `KVRowAt` and `TaggedTable` rows at a tagged level; `Info`, untagged rows, steps, lines, sections and `Result` are not counted); `Sink.Summary(what, t)` prints, in one write, `--- summary ` filled with `-` to `SectionWidth`, then `[ ok ] <what>: N ok, N warn, N skip, N fail`, tagged `[fail]` when a row failed, and returns a `*FailedError{What, Failed}` (a plain error, so exit 1 by `exitcode.Code`) or nil; `Printed(err)` is true for a `*FailedError` anywhere in the chain, so a tool's `main` does not print it twice. A sink that discards still counts; `Counting(nil)` and `Summary(what, nil)` are safe. A list of checks and a report end with the summary (owner ruling R1). `exitcode/exitcodetest`: `Situation` and its eight constants, `Row`, `Table()` in the order of the contract, `Cases`, `Check(run, cases)` and `Assert(t, run, cases)`: each tool hands in a `run(args) int` over its own fakes and at least one argument list per situation, a missing or unknown situation and every wrong code are returned in one error, and the empty argument list always runs for `NoCommand`. Imports `exitcode` and the standard library; nothing imports either change. No tool changes until adoption (road piece 11) |
 | AF | `envblock`, `envblock/envblocktest`, `containercli`, `kube`, `internal/clientcore`, `containerart/kubernetes`, `containerart/workload` | new; plan 2026-12-12 (docs/design/2026-12-12-plan-env-blocks.md), Part 2, the surface the shared env blocks (`envblock`, owner's ruling P6) need. Part 1, `envblock`: the env keys both tools share as typed blocks a tool embeds (`yaml:",inline"`), one check and one mapping per platform (`DockerEnv`, `PodmanEnv`, `KubernetesEnv`: `Check`, `Spec`, and the client or run-as or service-port mapping each has), `Problem` (the key path of the file and the error, text starting with the key) and the pinned `Tree()` of 51 common and 15 optional keys; it reads no file, imports no YAML library and fills no default. `envblock/envblocktest`: `Assert` and `Check` hold a tool's own structs and its own strict decoder to the tree (shape, the sample decodes, strictness, no panic), and `Sample()` is the document of the common keys. The page docs/env-keys.md lists the keys and its root gate `TestTheEnvKeysPageMatchesTheTree` holds its key, type and common-or-optional columns to `Tree()`. Part 2, the surface the blocks need: `containercli.Config.Check()` and `kube.Config.Check()` hold the Config rules without building a client, and `New` calls them; a refusal of one field is a `*clientcore.ConfigError{Field, Rule}` whose text is `Config.<Field> <Rule>` (the Podman one, which names three fields, and a `kube` `ContextFile` refused by `charset.CheckHostPath` stay plain errors). `ComposeOptions.Project` is held to `compose.ValidProject` (C9), the rule the renderer holds, so `containercli` now imports `containerart/compose`; `CheckName` no longer applies to it. `kubernetes.Service` takes `Ports []ServicePort{Name, Port, TargetPort, Protocol}`, at least one: a name is a DNS label, required when there are several ports and never repeated, and one unnamed port renders as before. `workload.Image.CheckPart` is `Check` that also names the part that failed (`registry`, `repository`, `tag` or `digest`), and `workload.ParseID` reads one id (0 to 2147483647). Nothing else changes before adoption |
+| AG | `containerart/writer`, `containerart/workload`, `containerart/compose`, `containerart/quadlet`, `containerart/kubernetes`, `internal/posture`, `containerart/artifacttest`, `envblock`, `envblock/envblocktest`, `notice`, root (test only) | new; plan 2026-12-12 (docs/design/2026-12-12-plan-module-gaps.md), Part 1. `writer.Marshal` writes a list's dashes at the column of its key and no flow list; `writer.Flow` is removed, the compose health `test` is a block list, and `{}` stays for an empty map. The root test `TestYAMLGoldensKeepTheLayout` in `yamllayout_test.go` holds the compose, Kubernetes and env sample goldens to it. `workload`: `Spec.CPU` with `ValidCPU(sink, s)` (replaces `kubernetes.Template.CPU`, same output); `Spec.ExtraHosts` of `ExtraHost{IP, Hostnames}` with `HostGateway` (refused on Kubernetes); `Port.Name` with `ValidPortName` (refused on compose and quadlet); `ValidEnvName` for a variable set inside the container (`envref.ValidName` stays for host variables and compose interpolation). Compose writes `cpus` and `extra_hosts`; quadlet writes `PodmanArgs=--cpus=`, one `PodmanArgs=--add-host=` per host name, and `Network=private` for an empty network (was `bridge`); Kubernetes writes `hostAliases`, the port `name`, and `initialDelaySeconds` from `Template.ReadinessInitialDelaySeconds`. `internal/posture`: `cpus`, `extra_hosts`, `addhost` and `hostAliases` join the deny lists as keys M writes itself. New goldens `hosts_cpu` (compose, quadlet) and `hosts_deployment`; every compose and Kubernetes golden is re-laid. `artifacttest` reads the new layout. Part 2, `envblock`: the optional keys `docker.resources.cpu` and `podman.resources.cpu` (`DockerEnv.CPU`, `PodmanEnv.CPU`, mapped to `Spec.CPU`; `KubernetesEnv.Spec` now carries `kubernetes.resources.cpu` there too) and the optional top-level list `extraHosts` (the block `ExtraHost` with `ip` and `hostnames`, a field `ExtraHosts` on each set, every problem named by its key path such as `extraHosts[1].hostnames[0]`). On Kubernetes an entry at `host-gateway` is not reported and is left out of the Spec; the tool finds such entries by `workload.HostGateway` and prints the warning. `Tree()` now holds 51 common and 20 optional keys, and the documents `envblocktest` writes, the strictness ones included, follow the layout. Part 3, `notice`: `VersionBlock` is the first line, an empty line and the line `Supported by Solace Professional Services only`, which is also the one line of `Short` (the owner's look of 2026-12-09) |
 
 The `output` package is built (AC; owner 2026-12-11, docs/design/2026-12-11-plan-output.md): it is
 lifted from solace-util, tidied, and both tools print through it from their adoption round.
@@ -279,10 +282,15 @@ denied key with its reason and the release its list was checked against, and the
 
 `containerart/writer` is the one writer of the renderers' text. A tool needs only
 `Quote` and `QuoteDollar`, for text it still writes itself. Renderers build a
-`Node` tree (`Str`, `StrDollar`, `Int`, `Bool`, `Word`, `Interp`, `Block`, `Flow`,
+`Node` tree (`Str`, `StrDollar`, `Int`, `Bool`, `Word`, `Interp`, `Block`,
 `Map`, `Seq`, `EmptyMap`, with `KV` for a keyword key and `DataKV` for a key that
 is data) and call `Marshal` for a compose or Kubernetes document, `Join` for a
-stream, and `NewUnit` for a quadlet unit. A writer value keeps its state in
+stream, and `NewUnit` for a quadlet unit. `Marshal` writes YAML fully expanded: a list's
+dashes sit at the column of the key that holds the list, a map in a list item starts after
+its dash, and no flow list is written (there is no `Flow`; a list of scalars is a `Seq`).
+The one flow form is `{}`, for an empty map (`EmptyMap`), which YAML writes no other way.
+The root test `TestYAMLGoldensKeepTheLayout` holds the compose, Kubernetes and env sample
+goldens to this layout. A writer value keeps its state in
 itself, and an `*Error` carries a path built from keys and a fixed rule, never a
 value. To add a node kind, add a constructor and one case in `emitter.inline`,
 `mapping` or `sequence`, and a row in `node_test.go`.
@@ -299,8 +307,19 @@ the value in the Spec (`identity.tool`, `pullPolicy`, `env["NAME"]`,
 `Config.Key`, `DigestLabel.EnvVar`) is ignored on the other sinks, so a tool
 fills one `Spec` for any sink; a feature a sink cannot express (host name, CPU
 list, shared memory, ulimits, mounts, network, `Label.Var` and the digest on
-Kubernetes, `Label.Var` on quadlet) is refused with the field named, never
-dropped. To add a field to `Spec`:
+Kubernetes, `Label.Var` on quadlet, `host-gateway` as an extra host address on
+Kubernetes, a port name on compose and quadlet) is refused with the field named, never
+dropped. A variable set inside the container (`EnvVar.Name`) is held to
+`workload.ValidEnvName`: letters, digits, `_`, `-` and `.`, not starting with a digit,
+and not `.` or a name starting `..`, which is what all three sinks take. `envref.ValidName`
+is the narrower rule for a variable of the host that a file points at, and for the names
+compose interpolates (`Secret.EnvVar`, `Label.Var`, `DigestLabel.EnvVar`). `Spec.CPU` is
+one field for all three sinks, held by `ValidCPU(sink, s)`: a plain count of CPUs on
+compose and quadlet, a Kubernetes quantity on Kubernetes; it may be set beside `CPUSet`.
+`Spec.ExtraHosts` is a list of `ExtraHost{IP, Hostnames}`; the address is an IPv4 or IPv6
+literal with no zone, or `workload.HostGateway` on compose and quadlet, and a host name is
+listed once. `Port.Name` is held to Kubernetes' container port name rule
+(`ValidPortName`). To add a field to `Spec`:
 
 1. Add the type, if it is not a plain word, with a doc comment per exported name.
 2. Add its check, returning a `*FieldError` that never echoes free text, in the
@@ -319,8 +338,9 @@ checks the project (`ValidProject`), `Spec.Check(SinkCompose)` and the extras,
 collects every problem into one `errors.Join` (each reads `compose: service "NAME":
 ...`, or `compose: service: ...` when the name is bad, or `compose: project: ...`, and
 wraps its cause with `%w`), and only then builds a `writer` tree and marshals it. It
-writes no file and runs nothing. The service keys come in the 19 positions of draft
-5.3 (docs/design/2026-11-17-container-description.md); the top level is `name`,
+writes no file and runs nothing. The service keys come in the order of draft 5.3
+(docs/design/2026-11-17-container-description.md), with `cpus` (a bare number) after
+`mem_limit` and `extra_hosts` (one quoted `"name:ip"` per host name) after `ports`; the top level is `name`,
 `services`, `networks`, `configs`, `secrets`. A key M does not model goes through
 `File.Extra` as a `Setting`, written after `ulimits` and before the network: A passes
 `entrypoint`, `command` and `tmpfs` that way (P4), B passes none. A key M writes itself
@@ -349,7 +369,10 @@ label, hashed into `File.Digest`, and once with it as the last label. It writes 
 file and runs nothing; `FileMode` (0600) is the mode the tool passes to `atomicfile.Install`.
 A key M does not model goes through `Unit.Extra` as a `Setting`, written after the
 `Health*` keys, and a key may repeat (`Tmpfs=`); a key M writes itself or that reaches
-the host is refused by name from `internal/posture`. To add a quadlet key M writes:
+the host is refused by name from `internal/posture`; `AddHost` is refused since plan AG because
+M writes `PodmanArgs=--add-host` from `Spec.ExtraHosts`. The `PodmanArgs` lines come in the
+order `--memory`, `--cpus`, `--cpuset-cpus`, then one `--add-host=name:ip` per host name, then
+`ShmSize`; an empty `Network` writes `Network=private`. To add a quadlet key M writes:
 
 1. Add the field to `workload.Spec` (the walkthrough above) with its check.
 2. Write it in `build` in `containerart/quadlet/unit.go`, at its position of the
@@ -386,6 +409,12 @@ with `writer.Join`. It writes no file and runs nothing. To add a Kubernetes docu
    the shape is new, a golden in `containerart/kubernetes/testdata`: the goldens are
    written by hand and reviewed in the diff, there is no update switch. Give it to
    `TestGoldenArtifactChecks`, which runs `artifacttest.CheckKubernetesOwnership`.
+
+The pod spec carries `hostAliases` (from `Spec.ExtraHosts`) between `imagePullSecrets` and
+`nodeSelector`; a container port with a `Name` writes `name` as its first line; and
+`Template.ReadinessInitialDelaySeconds`, when above 0, writes `initialDelaySeconds` after the
+readiness probe's `exec`. The CPU is `Spec.CPU`; `Template.CPU` is gone. `hostAliases` is on
+the pod deny list.
 
 To add a pod or container key (R5b) that M does not model, tools use
 `Template.Extra` and `Template.ContainerExtra`, checked against the deny lists in
@@ -924,7 +953,7 @@ These are rules the graph keeps today. The test checks neither them nor the row 
 ## Adoption order
 
 Each step lands in M first. Then each tool gets one commit on its
-`adopt-go-deploy-utility` branch. Tests that leave a tool must exist in M in the
+`adopt/go-deploy-utility` branch. Tests that leave a tool must exist in M in the
 same step. When a tool's coverage total falls because code moved out, the step
 states the old and new totals and why.
 
@@ -960,11 +989,13 @@ The keys of the env file both tools share are the module's own (`envblock`,
    (`TestBlocksHaveNoUnmarshaler`), and never, inside a common block, a key a tool might not
    implement; an optional key is declared by the tool or is a block of its own.
 3. Add the key to `Tree()` in `envblock/tree.go`, in file order, with its kind; an optional
-   key gets `Optional` (through `opt`), and a key of an optional block also `Block`.
+   key gets `Optional` (through `opt`), and a key of an optional block also `Block` (the
+   keys of a list entry name the list, as `extraHosts[]`).
 4. Check the key in the build step of each platform set that has it (`engine.go`,
    `kubernetes.go`) and map it; a problem is named by the full key path of the file.
 5. Add a value to `sampleValues` in `envblock/envblocktest/samples.go` that passes the check
-   (a list key has none), and update the golden `envblock/envblocktest/testdata/sample.yaml`.
+   (a list key has none), and update the golden `envblock/envblocktest/testdata/sample.yaml`,
+   which holds the common keys only and is laid out with a list's dashes at its key's column.
 6. Add the row to docs/env-keys.md; `TestTheEnvKeysPageMatchesTheTree` fails until it is there.
 7. Tests: a good and a refused row of the check table, the mapping, and the order test
    (`TestEngineCheckOrder`, `TestKubernetesCheckOrder`); `TestTreeCountsAndOrder` holds the

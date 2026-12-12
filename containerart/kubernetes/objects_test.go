@@ -83,7 +83,7 @@ func TestPersistentVolume(t *testing.T) {
 		return one(kubernetes.PersistentVolume{Meta: meta("pv", ""), Storage: storage, NFSServer: server, NFSPath: path})
 	}
 	out := text(t, pv("500Mi", "nfs1.example.com", "/exports/libs"))
-	want := "spec:\n  persistentVolumeReclaimPolicy: Retain\n  capacity:\n    storage: \"500Mi\"\n  accessModes:\n    - ReadWriteMany\n" +
+	want := "spec:\n  persistentVolumeReclaimPolicy: Retain\n  capacity:\n    storage: \"500Mi\"\n  accessModes:\n  - ReadWriteMany\n" +
 		"  nfs:\n    server: \"nfs1.example.com\"\n    path: \"/exports/libs\"\n    readOnly: true\n"
 	if !strings.HasSuffix(out, want) {
 		t.Errorf("the spec is not the constants and the fixture values:\n%s", out)
@@ -122,7 +122,7 @@ func TestPersistentVolumeClaim(t *testing.T) {
 		return one(kubernetes.PersistentVolumeClaim{Meta: meta("claim", "ns"), Storage: storage, VolumeName: volume})
 	}
 	out := text(t, pvc("2Gi", "pv-1"))
-	want := "spec:\n  storageClassName: \"\"\n  volumeName: \"pv-1\"\n  accessModes:\n    - ReadWriteMany\n" +
+	want := "spec:\n  storageClassName: \"\"\n  volumeName: \"pv-1\"\n  accessModes:\n  - ReadWriteMany\n" +
 		"  resources:\n    requests:\n      storage: \"2Gi\"\n"
 	if !strings.HasSuffix(out, want) {
 		t.Errorf("the spec is not the claim of the fixture:\n%s", out)
@@ -154,14 +154,14 @@ func TestService(t *testing.T) {
 	sel := map[string]string{"b": "2", "app": "x"}
 	out := text(t, svc("NodePort", sel, kubernetes.ServicePort{Port: 30080, TargetPort: 8080, Protocol: "UDP"}))
 	want := "spec:\n  type: NodePort\n  selector:\n    \"app\": \"x\"\n    \"b\": \"2\"\n  ports:\n" +
-		"    - port: 30080\n      targetPort: 8080\n      protocol: UDP\n"
+		"  - port: 30080\n    targetPort: 8080\n    protocol: UDP\n"
 	if !strings.HasSuffix(out, want) {
 		t.Errorf("the spec is not the fixture's:\n%s", out)
 	}
-	if strings.Contains(out, "      name:") {
+	if strings.Contains(out[strings.Index(out, "  ports:\n"):], "name:") {
 		t.Errorf("the port has a name line:\n%s", out)
 	}
-	if !strings.HasSuffix(text(t, svc("LoadBalancer", sel, kubernetes.ServicePort{Port: 80, TargetPort: 80})), "      targetPort: 80\n") {
+	if !strings.HasSuffix(text(t, svc("LoadBalancer", sel, kubernetes.ServicePort{Port: 80, TargetPort: 80})), "    targetPort: 80\n") {
 		t.Errorf("a port with no protocol still wrote one")
 	}
 	p := kubernetes.ServicePort{Port: 80, TargetPort: 80}

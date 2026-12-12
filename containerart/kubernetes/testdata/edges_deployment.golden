@@ -45,85 +45,85 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        - name: "edge-init"
-          image: "solace/libs:1.0"
-          command:
+      - name: "edge-init"
+        image: "solace/libs:1.0"
+        command:
+        - "sh"
+        - "-c"
+        - "cp $$SRC /dst"
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - name: "work"
+          mountPath: "/work"
+      containers:
+      - name: "edges"
+        image: "solace/edges:1.0"
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsUser: 0
+          runAsGroup: 0
+        ports:
+        - containerPort: 9090
+          protocol: UDP
+        env:
+        - name: "TZ"
+          value: "UTC"
+        - name: "NO"
+          value: "x$$(date)"
+        - name: "JAVA_OPTS"
+          value: "-Dhome=$$HOME"
+        volumeMounts:
+        - name: "edge-secrets"
+          mountPath: "/run/edges"
+          readOnly: true
+        - name: "edge-config-vol"
+          mountPath: "/etc/edge/hidden.conf"
+          subPath: ".hidden"
+          readOnly: true
+        readinessProbe:
+          exec:
+            command:
             - "sh"
             - "-c"
-            - "cp $$SRC /dst"
-          securityContext:
-            allowPrivilegeEscalation: false
-            privileged: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-          volumeMounts:
-            - name: "work"
-              mountPath: "/work"
-      containers:
-        - name: "edges"
-          image: "solace/edges:1.0"
-          imagePullPolicy: IfNotPresent
-          securityContext:
-            allowPrivilegeEscalation: false
-            privileged: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-            runAsUser: 0
-            runAsGroup: 0
-          ports:
-            - containerPort: 9090
-              protocol: UDP
-          env:
-            - name: "TZ"
-              value: "UTC"
-            - name: "NO"
-              value: "x$$(date)"
-            - name: "JAVA_OPTS"
-              value: "-Dhome=$$HOME"
-          volumeMounts:
-            - name: "edge-secrets"
-              mountPath: "/run/edges"
-              readOnly: true
-            - name: "edge-config-vol"
-              mountPath: "/etc/edge/hidden.conf"
-              subPath: ".hidden"
-              readOnly: true
-          readinessProbe:
-            exec:
-              command:
-                - "sh"
-                - "-c"
-                - "exit $${UNSET:-0}"
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 3
-          resources:
-            requests:
-              memory: "512Mi"
-            limits:
-              memory: "512Mi"
-          workingDir: "/opt/app"
+            - "exit $${UNSET:-0}"
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        resources:
+          requests:
+            memory: "512Mi"
+          limits:
+            memory: "512Mi"
+        workingDir: "/opt/app"
       volumes:
-        - name: "edge-config-vol"
-          configMap:
-            name: "edge-config"
-        - name: "edge-secrets"
-          projected:
-            defaultMode: 0400
-            sources:
-              - secret:
-                  name: "edge-creds"
-                  items:
-                    - key: "123"
-                      path: "a"
-                    - key: "true"
-                      path: "b"
-                    - key: ".token"
-                      path: "c"
-        - name: "work"
-          emptyDir: {}
+      - name: "edge-config-vol"
+        configMap:
+          name: "edge-config"
+      - name: "edge-secrets"
+        projected:
+          defaultMode: 0400
+          sources:
+          - secret:
+              name: "edge-creds"
+              items:
+              - key: "123"
+                path: "a"
+              - key: "true"
+                path: "b"
+              - key: ".token"
+                path: "c"
+      - name: "work"
+        emptyDir: {}
       terminationGracePeriodSeconds: 30

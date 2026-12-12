@@ -26,18 +26,18 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: "migrate"
-          image: "solace/migrate:1.0"
-          securityContext:
-            allowPrivilegeEscalation: false
-            privileged: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-          ports:
-            - containerPort: 8080
-          livenessProbe:
-            tcpSocket:
-              port: 8080
-            periodSeconds: 15
+      - name: "migrate"
+        image: "solace/migrate:1.0"
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        ports:
+        - containerPort: 8080
+        livenessProbe:
+          tcpSocket:
+            port: 8080
+          periodSeconds: 15

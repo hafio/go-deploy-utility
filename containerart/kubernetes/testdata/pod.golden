@@ -20,19 +20,19 @@ spec:
     seccompProfile:
       type: RuntimeDefault
   containers:
-    - name: "probe"
-      image: "solace/probe:1.0"
-      securityContext:
-        allowPrivilegeEscalation: false
-        privileged: false
-        capabilities:
-          drop:
-            - ALL
-        readOnlyRootFilesystem: true
-      readinessProbe:
-        exec:
-          command:
-            - "/bin/check"
-        periodSeconds: 10
-        timeoutSeconds: 5
-        failureThreshold: 3
+  - name: "probe"
+    image: "solace/probe:1.0"
+    securityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      capabilities:
+        drop:
+        - ALL
+      readOnlyRootFilesystem: true
+    readinessProbe:
+      exec:
+        command:
+        - "/bin/check"
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3

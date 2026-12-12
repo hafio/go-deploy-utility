@@ -1,0 +1,278 @@
+# Plan AH: the adoption round of each tool
+
+Road piece 11 of "Road to the breaking tag" ([plan T](2026-12-06-plan-t-clients.md)).
+Drafted 2026-12-12. NOT approved. The seven choices put with it were answered the same day
+(see "Open choices") and are built by [plan AG](2026-12-12-plan-module-gaps.md).
+
+It fixes the order in which each tool moves onto the module's final API, what each step
+holds, what the module still owes before and after, and which questions go to the owner at
+which step. It changes no code. Every step below is planned and approved on its own
+(CLAUDE.md), with a go-ahead note that reads the code again.
+
+A is solmq-conn-util, B is solace-util, M is this module.
+
+## Decided before this plan
+
+- One adoption round per tool, after M is complete (open point 22 of plan T, 2026-12-06).
+- Owner, 2026-12-12: "i want both A & B adoption to be done on a branch instead, no matter
+  the current state". A's branch exists (`adopt/go-deploy-utility`); B's is cut from its
+  `main`. Nothing lands on a tool's `main` before the tag sequence of road piece 17.
+- The env file: the layout approved 2026-12-06
+  ([../review/2026-11-17-env-layout.md](../review/2026-11-17-env-layout.md), E1 to E25) with
+  P1, P3 and K2, P5, P6 and F1, built as `envblock` ([plan AF](2026-12-12-plan-env-blocks.md)).
+  E2: strict decoding in both tools. E24: the `command` keys and `--allow-command` go.
+- Lookups are only ever by name (2026-12-09). The clients' rulings of plan T (T3 to T9).
+- Printing through `output` with the ruled look ([plan AC](2026-12-11-plan-output.md)); the
+  summary and the exit codes ([plan AE](2026-12-12-plan-exit-contract.md), E1 to E5, D1, D3,
+  PA1, PB1); one atomic write ([plan W](2026-12-10-plan-atomic-write.md));
+  `tilde.Expand` ([plan Z](2026-12-11-plan-tilde.md)); the additions of
+  [plan AB](2026-12-11-plan-additions.md).
+- Owner, 2026-12-12, during this check:
+  - `resources.cpu` on docker and podman lives in M and may be stated with `cpuset`. B's file
+    takes `cpuset` only; B works out its CPU number from the tier and checks the count.
+  - Extra hosts are built in M as one top-level list, `extraHosts`, with `ip` and
+    `hostnames` entries.
+  - YAML is written fully expanded: no `[]` or `{}`, a list's dashes at the indent of its
+    key. Whether generated artifacts follow is choice 3 below.
+
+## How it was checked
+
+Five read-only agents, 2026-12-12: A's env file and artifacts (Opus), B's env file and
+artifacts (Opus), A's execution and printing (Sonnet), B's execution and printing (Sonnet),
+and the state of every removal M parked "until adoption" (Sonnet). A was read through
+`git show` and `git grep` on `adopt/go-deploy-utility` and `main` only. Their reports are kept
+in `/opt/claude-workspace/projects/erika-fb-tmp/road11/findings/`.
+
+Checked again by the session: the trial merge of A's `main` into its branch (a scratch copy);
+B's `NoEnv` wrapper, its selector lookup, its `--allow-command` flag and its label-free podman
+secrets; the env variable names B builds; B's cpuset count check; A's `version` output on
+`main` against `notice.VersionBlock`; A's `app=<name>` lookup; the clients' general `Run` and
+`Output` calls.
+
+## Where the tools stand
+
+| | A | B |
+| --- | --- | --- |
+| Branch for the round | `adopt/go-deploy-utility` (ef112aa) | to be cut from `main` (12e68a7) |
+| Module in use | v0.1.3, steps S1 to S9, on the branch only | v0.1.3, steps S1 to S9, on `main` |
+| `main` | no use of M; 4 commits and 18 uncommitted files the branch lacks | one uncommitted line (`go.mod`, go1.27.5) |
+| Uses today | the old builders and line helpers | the old builders and line helpers |
+| Uses none of | clients, renderers, `envblock`, `output`, `atomicfile`, `tilde`, the test support | the same |
+| Size | `internal/runner/runner.go` 1214 lines, its test 2553 | about 30600 lines, tests 57800 |
+
+Neither tool calls a client, so "builders go private" is the whole client move, and neither
+calls a renderer, so every artifact byte changes once.
+
+A v0.12.0 (commit eb0f2a1, on `main` only) ships `docker.resources` and `podman.resources`
+with `cpu`, a top-level `extra-hosts` list and live podman checks. The branch gets them by
+the merge of step 0.
+
+## The shape
+
+1. **Before the tools move.** The owner's two git operations, and plan AG: what M cannot
+   write or wrongly refuses today.
+2. **The round.** Six steps, the same six for both tools. A step lands in M first when it
+   needs a change there, then one commit on A's branch, then one on B's. During the round M
+   only adds: no public name is removed or changed, so a branch never breaks from outside.
+3. **The last step.** M's parked removals and signature changes, with one small commit per
+   tool. Then smoke (road piece 16) and the tag sequence (17).
+
+## Part 1: before the tools move
+
+### The owner's git operations
+
+- A: commit the pending work on `main` (`git add -u`, not `-A`: `go.work` is not ignored
+  there), then merge `main` into `adopt/go-deploy-utility`. The trial merge stops on 15 files:
+  6 generated graph files, 3 docs, 6 code files (12 hunks, about 220 lines). Files that merge
+  cleanly still need A's old names replaced (`composeQuote`, `runner.Runner`,
+  `extraAllowed`). Check with `GOWORK=off ./scripts/dev.sh all scan`, against v0.1.3.
+  Steps and the per-file table: `erika-fb-tmp/road11/01-bring-A-up-to-date.md`.
+- B: cut `adopt/go-deploy-utility` from `main`.
+
+### Plan AG (road piece 10b): the module's gaps
+
+Drafted 2026-12-12 as [plan AG](2026-12-12-plan-module-gaps.md), with the answers. Its items:
+
+| Item | For | State |
+| --- | --- | --- |
+| `cpu` on docker and podman: one `Spec.CPU` for all three sinks with the sink's grammar (as `Memory`), compose `cpus`, quadlet `--cpus`; the optional keys `docker.resources.cpu` and `podman.resources.cpu` | A | ruled 2026-12-12 |
+| Extra hosts: `Spec.ExtraHosts`, compose `extra_hosts`, quadlet `--add-host`, pod `hostAliases` (a `host-gateway` entry is left out on Kubernetes); the optional top-level key `extraHosts` | A | ruled 2026-12-12 |
+| The writer's YAML layout | A, B | 3A: generated files follow the rule |
+| Env variable names with `-` and `.` | B | M accepts them; B guards its own names |
+| Host names with `_` | B | no change in M: Solace's docs allow no `_` in a host name, B narrows |
+| `Network=` on quadlet when the mode is absent | A, B | 6A: `Network=private` |
+| A name on a Kubernetes container port | A | built in M |
+| The readiness probe's first delay | A | an optional Kubernetes field of its own; nothing written when unset |
+| `notice.VersionBlock`'s text | A, B | 9A: the owner's look of 2026-12-09 |
+
+Quadlet refuses `PodmanArgs` as a tool-added line (`internal/posture`), so `--cpus` and
+`--add-host` cannot be passed in by a tool: both need the typed fields above.
+
+## Part 2: the round
+
+| Step | Holds | In M first |
+| --- | --- | --- |
+| 0 | The branch: merge or cut; `go.work` to this checkout; the `toolchain` line; the `libver` stamp in the `build` task | - |
+| 1 | The env file: strict decoding, the flattened keys, `envblock` inlined, `envblocktest.Assert`, `tilde.Expand` for path keys, examples, `convert` (B), the generator page, `docs/configuration.md` | plan AG |
+| 2 | The artifacts: `compose.File`, `quadlet.Unit`, `kubernetes.Manifest`; ownership labels, the lib annotation, the digest; `artifacttest`; golden files change here and only here | plan AG |
+| 3 | The clients: every wrapper moves to `containercli`, `podman`, `systemd`, `kube`, `rbac.Run`, `nsgate.Read` and `Decide`; pods by name; `execguard`, `--allow-command` and approvals go | the new gate form of `confirm` (added beside `Gate`) |
+| 4 | Printing and exit codes: `output` sinks, `Summary`, `Result`, `VersionBlock`, `Choose`, `Resolve`; `exitcodetest`; B deletes `internal/output` | - |
+| 5 | Files and test support: `atomicfile`; `runnertest`, `kubetest`, `watchtest`, `goldentest`, `cataloguetest` | - |
+| 6 | Docs: the parity body (list 1 of [plan AD](2026-12-11-plan-edit-lists.md)) through `paritydoc.Check`; README and docs | `paritydoc/body.md` |
+
+Order inside a step: M, then A, then B. A step is done in both tools before the next starts,
+so what the first tool teaches reaches the second.
+
+Step 1 leaves one seam for step 3: the old wrappers take a command line, and the `command`
+keys are gone after step 1. Until step 3 each tool builds that command line from `cli`,
+`context` and `contextFile` in one small function, which step 3 deletes.
+
+### What each step is in A
+
+| Step | Size (from the readers) |
+| --- | --- |
+| 1 | 30 keys move, 13 are new, about 22 refuse-by-name keys go (E2); `Port.UnmarshalYAML` and the `create` unmarshalers go; `spec.Expand` goes (plan Z); A's shared `Resources` type splits; A fills its defaults before M's check; about 18 test files, the example file, the generator page (4396 lines, keys by name) |
+| 2 | `dockergen.go` and `podmangen.go` (36 helper calls) and `deploy.go` (8 Kubernetes documents) become three renderer calls; the two Kubernetes golden tests and every compose and quadlet golden change |
+| 3 | `runner.go` shrinks from 1214 lines to about 225 (podman deploy and remove, probes, the status script); its test (2553 lines, 92 tests) mostly goes to M's own; approvals leave about 33 sites in 12 files; 25 `Combined` and `Split` sites; the namespace gate is rewritten |
+| 4 | 88 prints to stderr and 6 to stdout move to a sink; `statusreport.Table`, `KV` and the banners move to `Table`, `KVBlock` and `Section`; 64 asserting test lines and 158 capture sites; `progress.go` (297 lines) is choice at this step |
+| 5 | `emit`, `runner.WriteFile`, `examples.Write`, `libs.writeAtomic`; three `lineDiff` copies; the catalogue test; `vt_windows.go` and `ignoreInterruptWhileAttached` checked for removal |
+
+### What each step is in B
+
+| Step | Size (from the readers) |
+| --- | --- |
+| 1 | 45 key paths change (4 dropped, 1 changes type, 3 change shape), 15 are new, 16 refuse-by-name keys go; five fields would collide with the inlined blocks and go; `expandTilde` goes; `convert` and the generator page (1664 lines) write keys by name |
+| 2 | `render.go` and `hostpath.go` (22 helper calls) become renderer calls; the broker's custom resource is written as a `Custom` object; the operator bundle (8 documents), the sysctl drop-in and `kubectl set env` stay B's own |
+| 3 | 38 files import `runner`; `kube.Get` alone has 15 calls in 8 files; `internal/container/manager.go`, `transport.go`, `rootless.go` and `internal/k8s`; 29 `confirm` sites; 11 fake runners; `NoEnv` and `IsEcho` |
+| 4 | `internal/output` (296 lines, 381 of tests) is deleted, 20 importers move; 89 test lines in 14 files, the README and the help text pin the old marks; three of the eight exit-code situations fail today (no command, a mistyped command, `help` for an unknown command) |
+| 5 | `emitOrWrite` (7 callers), `writeArtifact`; two `firstDiff` copies, nine `-update` loops, `lockedWriter`; B gains a catalogue test |
+
+## Part 3: the last step
+
+After step 6 in both tools, M removes or changes what it parked, and each tool takes one small
+commit for the few call sites left. The readers found 36 parked items still open (the table
+is `findings/m-last-breaks.md`):
+
+- Builders go private in `containercli`, `inspect`, `podman`, `systemd`, `kube`, `rbac`,
+  `nsgate`; `runner.Combined`, `Split`, `Output` and `Quote` go private.
+- The compose and quadlet line helpers go private; `quadlet.Secret` stops being a function.
+- `execguard` is deleted: its character names are `charset`'s, the rest goes with E24.
+- `confirm`: the old `Gate`, `Options.NoPromptFlag`, `Line`, `Yes`, `YesNo`,
+  `StdinIsTerminal`, `IsNotTerminal` go; the two errors become plain values (N18, N19).
+- `watch.CheckInterval`, `Sleep`, `Options.Now` go private (N23, N24); `noticetest` and
+  `paritydoc` take N66 to N70; `artifacttest` takes N36.
+- Old forms: `kube.ValidLabel`, `NamespaceManifest`, `MissingNamespace`, `RolloutTimeout`;
+  `systemd.State`, `Active`, `Stopped`; the old `rootless` functions; `inspect.Printable` and
+  `Container.Secrets`; `nsgate.Occupants`, `List`, `DeleteProbe`.
+
+Already done or overtaken, and not planned again: `containercli.Remove` is gone; plan T's
+"adoption fixes the unknown reading" was overtaken by the ruling of 2026-12-07.
+
+## What a user of each tool will see
+
+- Env file: renamed keys, an unknown key is refused, messages in M's wording that name the
+  full key path and do not echo the value. Each tool ships a migration note; B's `convert`
+  writes the new keys.
+- No `command` keys and no `--allow-command`; `cli`, `context` and `contextFile` instead.
+- Artifacts: ownership labels and the lib annotation on every object, every string quoted,
+  `read_only` and the pull policy stated. Same meaning, new bytes, so the first deploy after
+  the upgrade redeploys.
+- A on Kubernetes: the credentials Secret holds `data`, and its volume mounts one item per
+  key; identity moves partly to the container.
+- Pods are found by name, never by label.
+- Output: the bracket tags, the step mark, the closing line and the summary; exit codes by
+  the contract (B: no command, a mistyped command and `help <unknown>` exit 2).
+- A `generate -o` file takes its mode from the umask; an installed unit is 0600.
+- The namespace gate asks for the typed name in both tools.
+
+## Settled here without a question
+
+- The round's steps are the same six in both tools and run step by step, M then A then B.
+- During the round M only adds; every removal and signature change waits for the last step.
+- Spread and affinity stay each tool's (plan AF). A converts its raw `affinity` block itself.
+- A takes M's form for pod identity, the credentials Secret and tolerations.
+- A keeps as its own rules, after M's check: a bare uid read as `uid:0`, the 6m memory floor,
+  the container name `connector` on Kubernetes.
+- A's live podman checks and B's `describe`, `set env` and column reads go through the
+  clients' general `Run` and `Output`. B's host commands (`mkdir`, `chown`, `sysctl`) stay
+  plain runner calls in B.
+- `podman.Client.CreateSecret` writes the identity labels on B's secrets too. They name the
+  tool and the instance, not the value, so B's reason for writing none does not apply.
+- A's `status --all` reads `top` one namespace at a time (T8, point C).
+- B passes M's Docker Hub key for its pull Secret.
+
+## Open choices
+
+Answered 2026-12-12 (samples in `erika-fb-tmp/road11/03-module-gaps.md`; the answers in the
+owner's words are in plan AG):
+
+| # | Choice | Answer |
+| --- | --- | --- |
+| 3 | Does the YAML rule cover generated artifacts | 3A: yes |
+| 4 | Env variable names with `-` and `.` | M accepts what is commonly accepted; B guards the names it builds |
+| 5 | Host names with `_` | checked in Solace's docs: not allowed, so M does not change and B narrows |
+| 6 | Quadlet network when the mode is absent | 6A: `Network=private` |
+| 7 | A name on the Kubernetes container port | M takes an optional name (B's names are in the operator's resource) |
+| 8 | The readiness probe's first delay | an optional field in M; nothing written when unset |
+| 9 | What `version` prints | 9A: the owner's look of 2026-12-09, in both tools |
+
+Asked at a step's go-ahead, with that step's note (each is listed in the readers' reports):
+
+- Step 1: which of A's keys outside the platform sections change case (E1 and P5); the port
+  rules B keeps; B's three old Secret-name keys against strict decoding, and what `convert`
+  writes for them; B's default compose project name, which renames running projects; B's
+  mate-site `command` key (recommended: `cli`, `context`, `contextFile`, as E24); how B
+  prints M's whole list of problems; the migration notes; whether B lower-cases the host
+  names of its `redundancy` section (asked by the owner 2026-12-12; a first read says it does
+  not, docs/todo.md item 20); and the rule for the names B puts into the broker's keys:
+  Solace's docs refuse `_` there and ask for lower-case letters and digits only, while B
+  allows `[A-Za-z0-9._-]` and its sample uses `solace-primary` (plan AG, "What was checked").
+- Step 2: which digest becomes the redeploy label; a digest label on B's quadlet unit;
+  `artifacttest` (N36, and whether N37's move still holds).
+- Step 3: deleting `execguard`, and B's `--allow-command` with it; what finds stale podman
+  secrets and Kubernetes leftovers now that lookups are by name (gdu 16 and 18), and
+  `podman.Client.SecretLabels`; B's `status --all` by image and its listing of custom
+  resources by kind; A's `--command` flag; B's `NoEnv` wrapper against the clients' own
+  environment; the new gate form's signature.
+- Step 4: A's spinner and `--verbose`; which status conditions are `[fail]` and which
+  `[warn]`; B's banner as `[warn]` lines.
+- Step 5: whether A asks before `-o` overwrites; B's unused `keepYAML` write.
+- Last step: N35 (drop it, or apply it to every `Check` twin); the names N19, N66 and N32
+  left open.
+
+The first of these notes is [steps 0 and 1](2026-12-12-plan-adoption-step-1.md), drafted
+2026-12-12 with the owner's answers to its choices 1 to 8.
+
+## Corrections to earlier records
+
+- Plan T says both tools merged S1 to S9 on `main`. True for B. A's `main` has no use of M;
+  its branch holds the adoption.
+- CLAUDE.md, docs/developer.md and docs/consuming.md name the branch
+  `adopt-go-deploy-utility`. A's is `adopt/go-deploy-utility`. Ruled 2026-12-12 ("use same
+  branch name"): both tools use `adopt/go-deploy-utility`; CLAUDE.md, docs/developer.md and
+  docs/smoke.md say so now (docs/consuming.md never named it).
+- P1 said B gains a cpuset count check. B has it (`internal/config/validate.go`); only its
+  key moves.
+- Plan AC counted 61 test lines in B that pin the old marks and about 33 in A. The readers
+  count 89 and 64.
+- CR-0001 says both tools take the flag name from `execguard.ApproveFlag`. Neither does.
+
+## Not in this plan
+
+- Any code. Plan AG and each step's go-ahead note come next, each approved on its own.
+- The six Kubernetes kinds neither tool writes (v1 scope, point 1): parked by the owner on
+  2026-12-12; they stay as built and docs/todo.md item 21 holds the point.
+- Road pieces 14 (the new-tool guide), 15a (dev scripts), 16 (smoke) and 17 (the tag).
+
+## Executor
+
+Agents build each step, at a level fitted to the work (owner, 2026-12-12); the session
+reviews the diff. In M the session runs the gates (the exception of 2026-12-10). In A and B
+the owner runs every gate and makes every commit, unless the owner says otherwise at step 0.
+
+## Verification
+
+Per step, in this order: M's `./scripts/dev.sh all scan` and `cov` when M changed; then in
+the tool `./scripts/dev.sh all scan` and `cov` against the checkout through `go.work`, with
+the coverage total stated against the last recorded one. A tool's golden files change in
+step 2 only; a second change means a step was cut wrong (plan T, "What ready means").

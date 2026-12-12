@@ -1,8 +1,10 @@
 package kubernetes_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hafio/go-deploy-utility/containerart/kubernetes"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
@@ -104,14 +106,15 @@ func TestTemplateMountRefusals(t *testing.T) {
 	})
 }
 
-// TestTemplateCPUAndLiveness: the CPU quantity and each bound of the liveness probe.
+// TestTemplateCPUAndLiveness: the CPU quantity of Spec.CPU and each bound of the liveness
+// probe.
 func TestTemplateCPUAndLiveness(t *testing.T) {
 	probe := func(p kubernetes.TCPProbe) func(*kubernetes.Template) {
 		return func(x *kubernetes.Template) { x.Liveness = &p }
 	}
 	refuseTemplates(t, []trow{
-		{"cpu zero", func(x *kubernetes.Template) { x.CPU = "0" }, "cpu"},
-		{"cpu text", func(x *kubernetes.Template) { x.CPU = "lots" }, "cpu"},
+		{"cpu zero", func(x *kubernetes.Template) { x.Spec.CPU = "0" }, "cpu"},
+		{"cpu text", func(x *kubernetes.Template) { x.Spec.CPU = "lots" }, "cpu"},
 		{"port 0", probe(kubernetes.TCPProbe{Port: 0, PeriodSeconds: 1}), "liveness.port"},
 		{"port 65536", probe(kubernetes.TCPProbe{Port: 65536, PeriodSeconds: 1}), "liveness.port"},
 		{"negative delay", probe(kubernetes.TCPProbe{Port: 80, InitialDelaySeconds: -1, PeriodSeconds: 1}), "liveness.initialDelaySeconds"},
@@ -119,11 +122,11 @@ func TestTemplateCPUAndLiveness(t *testing.T) {
 	})
 
 	d := okDeployment()
-	d.Template.CPU = "1.5"
+	d.Template.Spec.CPU = "1.5"
 	d.Template.Spec.Memory = "1Gi"
 	d.Template.Liveness = &kubernetes.TCPProbe{Port: 80, PeriodSeconds: 5}
 	out := text(t, deployManifest(d))
-	for _, want := range []string{`cpu: "1.5"`, "tcpSocket:\n              port: 80\n            periodSeconds: 5\n"} {
+	for _, want := range []string{`cpu: "1.5"`, "tcpSocket:\n            port: 80\n          periodSeconds: 5\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("want %q in:\n%s", want, out)
 		}
@@ -131,6 +134,93 @@ func TestTemplateCPUAndLiveness(t *testing.T) {
 	if strings.Contains(out, "initialDelaySeconds") {
 		t.Errorf("a zero initial delay wrote a line")
 	}
+}
+
+// trimmedAfter returns, trimmed of their indent, the n lines that follow the first line of
+// out that reads key once trimmed, or nil when there is none.
+func trimmedAfter(out, key string, n int) []string {
+	ls := lines(out)
+	for i, l := range ls {
+		if strings.TrimSpace(l) != key {
+			continue
+		}
+		var got []string
+		for _, x := range ls[i+1 : min(i+1+n, len(ls))] {
+			got = append(got, strings.TrimSpace(x))
+		}
+		return got
+	}
+	return nil
+}
+
+// TestTemplateReadinessDelay: a readiness delay above zero writes initialDelaySeconds right
+// after the probe's exec, zero writes no line, and a negative delay or a delay with no
+// health check is refused at readinessInitialDelaySeconds with the number shown.
+func TestTemplateReadinessDelay(t *testing.T) {
+	health := func() *workload.Health {
+		return &workload.Health{Test: []string{"/bin/check"}, Interval: 10 * time.Second, Timeout: 5 * time.Second, Retries: 3}
+	}
+	refuseTemplates(t, []trow{
+		{"negative delay", func(x *kubernetes.Template) {
+			x.Spec.Health, x.ReadinessInitialDelaySeconds = health(), -1
+		}, `readinessInitialDelaySeconds "-1": must be 0 or more`},
+		{"delay with no health check", func(x *kubernetes.Template) { x.ReadinessInitialDelaySeconds = 15 },
+			`readinessInitialDelaySeconds "15": is set with no health check`},
+	})
+
+	d := okDeployment()
+	d.Template.Spec.Health = health()
+	d.Template.ReadinessInitialDelaySeconds = 15
+	out := text(t, deployManifest(d))
+	want := []string{"exec:", "command:", `- "/bin/check"`, "initialDelaySeconds: 15", "periodSeconds: 10"}
+	if got := trimmedAfter(out, "readinessProbe:", len(want)); !slices.Equal(got, want) {
+		t.Errorf("readinessProbe lines = %q, want %q", got, want)
+	}
+	d.Template.ReadinessInitialDelaySeconds = 0
+	if out := text(t, deployManifest(d)); strings.Contains(out, "initialDelaySeconds") {
+		t.Errorf("a zero readiness delay wrote a line:\n%s", out)
+	}
+}
+
+// TestTemplateHostAliasesAndPortNames: the extra hosts are the pod's hostAliases, after
+// imagePullSecrets and before nodeSelector, an ip and its hostnames per entry; a port name
+// is the first line of its port and an unnamed port writes none (hosts_deployment).
+// host-gateway, a host name listed twice, a port name that breaks Kubernetes' rule and a
+// port name used twice are refused at their field, and nothing is written.
+func TestTemplateHostAliasesAndPortNames(t *testing.T) {
+	port := func(name string) workload.Port { return workload.Port{Host: "8080", Container: "8080", Name: name} }
+	refuseTemplates(t, []trow{
+		{"host-gateway", func(x *kubernetes.Template) {
+			x.Spec.ExtraHosts = []workload.ExtraHost{{IP: workload.HostGateway, Hostnames: []string{"gw"}}}
+		}, `extraHosts[0].ip "host-gateway": has no Kubernetes form`},
+		{"host name twice", func(x *kubernetes.Template) {
+			x.Spec.ExtraHosts = []workload.ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1"}}, {IP: "10.0.0.6", Hostnames: []string{"mq1"}}}
+		}, `extraHosts[1].hostnames[0] "mq1": is already listed at extraHosts[0].hostnames[0]`},
+		{"port name of 16", func(x *kubernetes.Template) { x.Spec.Ports = []workload.Port{port("abcdefghijklmnop")} },
+			"ports[0].name: must be a Kubernetes port name"},
+		{"port name in upper case", func(x *kubernetes.Template) { x.Spec.Ports = []workload.Port{port("Mgmt")} },
+			"ports[0].name: must be a Kubernetes port name"},
+		{"port name twice", func(x *kubernetes.Template) {
+			x.Spec.Ports = []workload.Port{port("web"), {Host: "8443", Container: "8443", Name: "web"}}
+		}, `ports[1].name "web": is the same port name as ports[0].name`},
+	})
+
+	out := readGolden(t, "hosts_deployment")
+	inOrder(t, "pod spec", out, []string{"automountServiceAccountToken:", "hostAliases:", "securityContext:", "containers:"})
+	want := []string{`- ip: "10.0.0.5"`, "hostnames:", `- "mq1.internal"`, `- "mq1"`, `- ip: "2001:db8::10"`, "hostnames:", `- "mq2.internal"`}
+	if got := trimmedAfter(out, "hostAliases:", len(want)); !slices.Equal(got, want) {
+		t.Errorf("hostAliases lines = %q, want %q", got, want)
+	}
+	want = []string{`- name: "management"`, "containerPort: 8080", "- containerPort: 55555"}
+	if got := trimmedAfter(out, "ports:", len(want)); !slices.Equal(got, want) {
+		t.Errorf("ports lines = %q, want %q", got, want)
+	}
+
+	d := okDeployment()
+	d.Template.Placement.ImagePullSecrets = []string{"pull"}
+	d.Template.Placement.NodeSelector = map[string]string{"zone": "a"}
+	d.Template.Spec.ExtraHosts = []workload.ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1"}}}
+	inOrder(t, "hostAliases", text(t, deployManifest(d)), []string{"imagePullSecrets:", "hostAliases:", "nodeSelector:"})
 }
 
 // TestPlacementRefusals: pull secrets, node selector, tolerations and affinity.
@@ -214,6 +304,10 @@ func TestInitRefusals(t *testing.T) {
 			i.Spec.Configs = []workload.Config{{Name: "c", Target: "/etc/c", Content: "x"}}
 		}), "init[0].configs"},
 		{"memory", mkInit(func(i *kubernetes.Init) { i.Spec.Memory = "1Gi" }), "init[0].memory"},
+		{"cpu", mkInit(func(i *kubernetes.Init) { i.Spec.CPU = "500m" }), "init[0].cpu: has no form on an init container"},
+		{"extra hosts", mkInit(func(i *kubernetes.Init) {
+			i.Spec.ExtraHosts = []workload.ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1"}}}
+		}), "init[0].extraHosts: has no form on an init container"},
 		{"command token", mkInit(func(i *kubernetes.Init) { i.Command = []string{"ok", "bad\x00"} }), "init[0].command[1]"},
 		{"same name as the container", mkInit(func(i *kubernetes.Init) { i.Spec.Name = "app" }), "init[0].name: is the same container name"},
 		{"unknown mount volume", mkInit(func(i *kubernetes.Init) {
@@ -274,7 +368,7 @@ func TestExtras(t *testing.T) {
 	d.Template.Extra = []kubernetes.Setting{{Key: "dnsPolicy", Value: writer.Str("Default")}, {Key: "enableServiceLinks", Value: writer.Bool(false)}}
 	d.Template.ContainerExtra = []kubernetes.Setting{{Key: "stdin", Value: writer.Bool(true)}}
 	out := text(t, deployManifest(d))
-	inOrder(t, "extras", out, []string{"          image:", "          stdin: true\n", "      dnsPolicy: \"Default\"\n", "      enableServiceLinks: false\n"})
+	inOrder(t, "extras", out, []string{"        image:", "        stdin: true\n", "      dnsPolicy: \"Default\"\n", "      enableServiceLinks: false\n"})
 }
 
 // TestSecretVolumesProjected: secrets of one volume are one projected volume mounted at
@@ -319,9 +413,9 @@ func TestInitEnv(t *testing.T) {
 	d.Template.Init = []kubernetes.Init{in}
 	out := text(t, deployManifest(d))
 	inOrder(t, "init env", out, []string{
-		"      initContainers:\n", "          env:\n",
-		"            - name: \"TZ\"\n", "              value: \"UTC\"\n",
-		"            - name: \"A\"\n", "              value: \"a$$b\"\n",
+		"      initContainers:\n", "        env:\n",
+		"        - name: \"TZ\"\n", "          value: \"UTC\"\n",
+		"        - name: \"A\"\n", "          value: \"a$$b\"\n",
 		"      containers:\n",
 	})
 }

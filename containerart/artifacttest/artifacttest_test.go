@@ -15,8 +15,9 @@ import (
 )
 
 // composeFile is a single-service compose file in the shape both tools render,
-// built from the shared pieces. Its inline content block carries a secrets:
-// list with a relative target, which no check may read.
+// built from the shared pieces; the secrets come from the parked
+// compose.ServiceSecrets, whose items sit at indent 6. Its inline content block
+// carries a secrets: list with a relative target, which no check may read.
 func composeFile() string {
 	secrets := []compose.Secret{
 		{Name: "app-admin-password", Target: "/mnt/secrets/admin_password", EnvVar: "APP_ADMIN_PASSWORD"},
@@ -30,12 +31,12 @@ func composeFile() string {
 		"    user: \"1000:0\"\n" +
 		compose.Posture +
 		"    ports:\n" +
-		"      - \"8080:8080\"\n" +
+		"    - \"8080:8080\"\n" +
 		compose.ServiceSecrets(secrets) +
 		"\n" +
 		"    configs:\n" +
-		"      - source: app-config\n" +
-		"        target: /app/config.yml\n" +
+		"    - source: app-config\n" +
+		"      target: /app/config.yml\n" +
 		"configs:\n" +
 		"  app-config:\n" +
 		"    content: |\n" +
@@ -251,8 +252,8 @@ func TestCheckComposePosture(t *testing.T) {
 		"missing":    {strings.Replace(good, compose.Posture, "", 1), "got 0"},
 		"doubled":    {strings.Replace(good, compose.Posture, compose.Posture+compose.Posture, 1), "got 2"},
 		"indented":   {strings.Replace(good, "\n"+compose.Posture, "\n  "+indented, 1), "got 0"},
-		"incomplete": {strings.Replace(good, "      - ALL\n", "", 1), "incomplete"},
-		"colon":      {good + "      - no-new-privileges:true\n", "deprecated ':'"},
+		"incomplete": {strings.Replace(good, "    - ALL\n", "", 1), "incomplete"},
+		"colon":      {good + "    - no-new-privileges:true\n", "deprecated ':'"},
 	} {
 		err := CheckComposePosture(c.artifact)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
@@ -333,9 +334,10 @@ func TestCheckQuadletKeysBadFloor(t *testing.T) {
 // TestCheckSecretTargetsCompose reads only the service-level secrets: block: a
 // relative target, a missing one and the short syntax fail, a quoted absolute
 // target passes, and a content block is never read. A service-level secrets: in a
-// shape it cannot read fails instead of passing unread: a flow list, items at the
-// key's own indent, and a block with no item, before the next key or at the end of
-// the file. CRLF line endings are read.
+// shape it cannot read fails instead of passing unread: a flow list, and a block with
+// no item, before the next key or at the end of the file. Items at the key's own
+// indent, as writer.Marshal lays them out, are read like items at indent 6. CRLF line
+// endings are read.
 func TestCheckSecretTargetsCompose(t *testing.T) {
 	good := composeFile()
 	if err := CheckSecretTargets(good); err != nil {
@@ -348,6 +350,14 @@ func TestCheckSecretTargetsCompose(t *testing.T) {
 	if err := CheckSecretTargets(strings.ReplaceAll(good, "\n", "\r\n")); err != nil {
 		t.Errorf("clean file with CRLF: %v", err)
 	}
+	keyIndent := "services:\n  app:\n    secrets:\n    - source: app-a\n      target: /mnt/a\n"
+	if err := CheckSecretTargets(keyIndent + "    ports:\n    - \"8080:8080\"\n"); err != nil {
+		t.Errorf("items at the key's own indent: %v", err)
+	}
+	withMode := strings.Replace(keyIndent, "      target: /mnt/a\n", "      mode: 0400\n      target: /mnt/a\n", 1)
+	if err := CheckSecretTargets(withMode); err != nil {
+		t.Errorf("a line between source: and target:: %v", err)
+	}
 	relative := strings.Replace(good, "target: /mnt/secrets/admin_password", "target: admin_password", 1)
 	for name, c := range map[string]struct{ artifact, want string }{
 		"relative": {relative, `"app-admin-password" mounts at "admin_password"`},
@@ -358,11 +368,13 @@ func TestCheckSecretTargetsCompose(t *testing.T) {
 		"relative with CRLF": {strings.ReplaceAll(relative, "\n", "\r\n"), `"app-admin-password" mounts at "admin_password"`},
 		"flow list": {strings.Replace(good, "    secrets:\n", "    secrets: [app-extra]\n", 1),
 			"secrets: [app-extra] is not a block this check can read"},
-		"items at the key's indent": {strings.Replace(good, "    secrets:\n      - source:", "    secrets:\n    - source:", 1),
-			"at the key's own indent"},
 		"no item before the next key": {"services:\n  app:\n    secrets:\n    ports:\n      - \"8080:8080\"\n",
-			"line 3: the service's secrets: has no item at indent 6"},
-		"no item at the end": {"services:\n  app:\n    secrets:\n", "line 3: the service's secrets: has no item at indent 6"},
+			"line 3: the service's secrets: has no item,"},
+		"no item at the end": {"services:\n  app:\n    secrets:\n", "line 3: the service's secrets: has no item,"},
+		"relative at the key's indent": {keyIndent + "    - source: app-b\n      target: relative\n",
+			`app-b mounts at "relative"`},
+		"short syntax at the key's indent": {strings.Replace(keyIndent, "    - source: app-a\n", "    - app-a\n", 1),
+			"app-a uses the short syntax"},
 	} {
 		err := CheckSecretTargets(c.artifact)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
@@ -575,7 +587,7 @@ type podParts struct {
 // securityContext block that begins with posture.KubernetesContainerLines and goes on with a
 // line that varies, for an init container and the main one.
 func cleanParts(n int) podParts {
-	block := append(indented(posture.KubernetesContainerLines, n+4), pad(n+4)+"readOnlyRootFilesystem: true")
+	block := append(indented(posture.KubernetesContainerLines, n+2), pad(n+2)+"readOnlyRootFilesystem: true")
 	return podParts{
 		auto:    []string{pad(n) + "automountServiceAccountToken: false"},
 		podSec:  append([]string{pad(n) + "securityContext:", pad(n+2) + "runAsUser: 1000"}, indented(posture.KubernetesSeccompLines, n+2)...),
@@ -594,11 +606,11 @@ func (p podParts) document(n int) string {
 	}
 	ls = append(ls, p.auto...)
 	ls = append(ls, p.podSec...)
-	ls = append(ls, pad(n)+"initContainers:", pad(n+2)+`- name: "init"`)
+	ls = append(ls, pad(n)+"initContainers:", pad(n)+`- name: "init"`)
 	ls = append(ls, p.initSec...)
-	ls = append(ls, pad(n)+"containers:", pad(n+2)+`- name: "app"`)
+	ls = append(ls, pad(n)+"containers:", pad(n)+`- name: "app"`)
 	ls = append(ls, p.mainSec...)
-	ls = append(ls, pad(n)+"volumes:", pad(n+2)+`- name: "v"`, pad(n+4)+"emptyDir: {}")
+	ls = append(ls, pad(n)+"volumes:", pad(n)+`- name: "v"`, pad(n+2)+"emptyDir: {}")
 	return strings.Join(ls, "\n") + "\n"
 }
 
@@ -610,7 +622,7 @@ func (p podParts) document(n int) string {
 // containers: list is reported.
 func TestCheckKubernetesPosture(t *testing.T) {
 	const n = 6
-	want := indented(posture.KubernetesContainerLines, n+4)
+	want := indented(posture.KubernetesContainerLines, n+2)
 	for _, c := range []struct {
 		name   string
 		edit   func(*podParts)
@@ -628,7 +640,7 @@ func TestCheckKubernetesPosture(t *testing.T) {
 		{"main container without a securityContext", func(p *podParts) { p.mainSec = nil }, "containers list must carry"},
 		{"init container without a securityContext", func(p *podParts) { p.initSec = nil }, "initContainers list must carry"},
 		{"container block doubled", func(p *podParts) { p.mainSec = append(slices.Clone(want), want...) }, "got 2"},
-		{"container block deeper", func(p *podParts) { p.mainSec = indented(posture.KubernetesContainerLines, n+6) },
+		{"container block deeper", func(p *podParts) { p.mainSec = indented(posture.KubernetesContainerLines, n+4) },
 			"containers list must carry"},
 		{"container block incomplete", func(p *podParts) { p.mainSec = slices.Delete(slices.Clone(want), 3, 4) }, "incomplete or out of order"},
 		{"container block out of order", func(p *podParts) {
@@ -637,10 +649,10 @@ func TestCheckKubernetesPosture(t *testing.T) {
 		}, "incomplete or out of order"},
 		{"container block cut short at the end", func(p *podParts) { p.mainSec = want[:2] }, "incomplete or out of order"},
 		{"two hardened containers", func(p *podParts) {
-			p.mainSec = append(slices.Clone(p.mainSec), append([]string{pad(n+2) + `- name: "side"`}, p.mainSec...)...)
+			p.mainSec = append(slices.Clone(p.mainSec), append([]string{pad(n) + `- name: "side"`}, p.mainSec...)...)
 		}, ""},
 		{"first of two containers without a securityContext", func(p *podParts) {
-			p.mainSec = append([]string{pad(n+2) + `- name: "side"`}, p.mainSec...)
+			p.mainSec = append([]string{pad(n) + `- name: "side"`}, p.mainSec...)
 		}, "containers list must carry"},
 	} {
 		p := cleanParts(n)
@@ -672,7 +684,7 @@ func TestCheckKubernetesPostureDepths(t *testing.T) {
 			t.Errorf("depth %d: refused: %v", n, err)
 		}
 		shifted := cleanParts(n)
-		shifted.mainSec = indented(posture.KubernetesContainerLines, n+6)
+		shifted.mainSec = indented(posture.KubernetesContainerLines, n+4)
 		if err := CheckKubernetesPosture(shifted.document(n)); err == nil {
 			t.Errorf("depth %d: a container block shifted by two passed", n)
 		}

@@ -18,11 +18,13 @@ const (
 )
 
 // KubernetesEnv is the shared blocks of the kubernetes platform, handed in by a tool. The three
-// optional keys are nil where the tool has no such key; a key the tool has is passed as a
-// pointer to its value, and an empty CPU counts as not stated.
+// optional single keys are nil where the tool has no such key; a key the tool has is passed as a
+// pointer to its value, and an empty CPU counts as not stated. ExtraHosts is empty where the tool
+// has no such key.
 type KubernetesEnv struct {
 	Image             Image
 	Timezone          string
+	ExtraHosts        []ExtraHost
 	Kubernetes        Kubernetes
 	Resources         KubeResources
 	Secrets           Secrets
@@ -59,9 +61,11 @@ type kubeBuilt struct {
 func (e KubernetesEnv) Check() []Problem { return e.build().problems }
 
 // Spec returns the workload.Spec of the kubernetes keys: Name, Image, PullPolicy, RunAs (the
-// container pair), Timezone, Memory and, when ReadOnlyRootFilesystem is not nil, Root.
-// Everything else is the tool's. A set with any problem has no Spec: the error is the first
-// problem of Check.
+// container pair), Timezone, ExtraHosts, Memory, CPU (when stated) and, when
+// ReadOnlyRootFilesystem is not nil, Root. An ExtraHosts entry whose ip is workload.HostGateway
+// has no Kubernetes form: Check does not report it and Spec leaves it out, so a tool that
+// warns finds those entries by comparing ip with workload.HostGateway. Everything else is the
+// tool's. A set with any problem has no Spec: the error is the first problem of Check.
 func (e KubernetesEnv) Spec() (workload.Spec, error) {
 	b := e.build()
 	return specOrError(b.spec, b.problems)
@@ -103,6 +107,7 @@ func (e KubernetesEnv) build() kubeBuilt {
 	image, ips := e.Image.build("image")
 	ps.list = append(ps.list, ips...)
 	ps.when("timezone", e.Timezone, workload.ValidTimezone)
+	hosts := ps.extraHosts(workload.SinkKubernetes, e.ExtraHosts)
 
 	ps.kubeClient(k)
 	ps.label("kubernetes.name", k.Name)
@@ -115,8 +120,10 @@ func (e KubernetesEnv) build() kubeBuilt {
 	ps.when("kubernetes.resources.memory", e.Resources.Memory, func(s string) *workload.FieldError {
 		return workload.ValidMemory(workload.SinkKubernetes, s)
 	})
+	cpu := ""
 	if e.CPU != nil {
-		ps.when("kubernetes.resources.cpu", *e.CPU, workload.ValidKubeCPU)
+		cpu = *e.CPU
+		ps.when("kubernetes.resources.cpu", cpu, workload.ValidKubeCPU)
 	}
 	secretName := func(s string) *workload.FieldError { return workload.CheckSecretName(workload.SinkKubernetes, s) }
 	ps.when("kubernetes.secrets.credentials.existing", e.Secrets.Credentials.Existing, secretName)
@@ -139,7 +146,7 @@ func (e KubernetesEnv) build() kubeBuilt {
 
 	spec := workload.Spec{
 		Name: k.Name, Image: image, PullPolicy: k.ImagePullPolicy, RunAs: container, Timezone: e.Timezone,
-		Memory: e.Resources.Memory,
+		Memory: e.Resources.Memory, CPU: cpu, ExtraHosts: hosts,
 	}
 	if e.ReadOnlyRootFilesystem != nil {
 		spec.Root = rootFS(*e.ReadOnlyRootFilesystem)

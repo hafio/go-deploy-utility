@@ -12,13 +12,14 @@ These are the keys of the env file that both tools share. The package `envblock`
 typed blocks a tool embeds in its own structs, with one check and one mapping per platform, and
 `envblock.Tree()` lists them in file order. A tool adds keys of its own, fills its own defaults
 before the check and runs its own rules after it; the module fills no default. The plan is
-[plan AF](design/2026-12-12-plan-env-blocks.md). The root test `TestTheEnvKeysPageMatchesTheTree`
+[plan AF](design/2026-12-12-plan-env-blocks.md); `resources.cpu` and `extraHosts` came with
+[plan AG](design/2026-12-12-plan-module-gaps.md). The root test `TestTheEnvKeysPageMatchesTheTree`
 holds the key, type and common-or-optional columns of every table below to `envblock.Tree()`.
 
 A common key is in every tool. An optional key is one a tool may leave out; the keys of a
-`healthCheck` block are all in a tool or none of them is. A list entry's keys are written with
-`[]` after the list. A problem names the key with the index of the entry, such as
-`kubernetes.service.ports[1].name`.
+`healthCheck` block are all in a tool or none of them is, and so are the two keys of an
+`extraHosts` entry. A list entry's keys are written with `[]` after the list. A problem names the
+key with the index of the entry, such as `kubernetes.service.ports[1].name`.
 
 ## Image and timezone
 
@@ -32,6 +33,21 @@ A common key is in every tool. An optional key is one a tool may leave out; the 
 | `image.pass` | string | common | the registry password; not together with `image.passEnv` |
 | `image.passEnv` | string | common | the name of the variable that holds the password; a bare variable name |
 | `timezone` | string | common | an IANA name such as Europe/Paris; empty writes none |
+
+## Extra hosts
+
+A top-level list of host entries, written to the container's /etc/hosts. Every problem of every
+entry is reported, each on the key of the entry in the file.
+
+| Key | Type | Common or optional | Rule |
+| --- | --- | --- | --- |
+| `extraHosts` | list | optional | the host entries, one each with the two keys below; may be empty |
+| `extraHosts[].ip` | string | optional | an IPv4 or IPv6 address with no zone and no brackets; on docker and podman also `host-gateway` |
+| `extraHosts[].hostnames` | list of strings | optional | one or more DNS host names such as `mq1.internal`; a name is listed once in the whole list |
+
+On Kubernetes an entry whose `ip` is `host-gateway` has no form (a pod's `hostAliases` takes an
+address only): `KubernetesEnv.Check` does not report it and `KubernetesEnv.Spec` leaves it out,
+and the tool warns. Its names are still checked and still count for the once-only rule.
 
 ## Docker
 
@@ -49,6 +65,7 @@ A common key is in every tool. An optional key is one a tool may leave out; the 
 | `docker.network.mode` | string | common | `bridge`, `host` or `none`; empty is the default |
 | `docker.network.ports` | list of strings | common | `[ip:]host:container` with an optional `/tcp` or `/udp`, one string each |
 | `docker.resources.memory` | string | common | a number with an optional b, k, m or g, such as 512m; empty writes none |
+| `docker.resources.cpu` | string | optional | a number of CPUs such as 1.5 (1 to 6 digits, no leading zero, an optional fraction), not zero; empty writes none; may be stated beside `cpuset` |
 | `docker.resources.cpuset` | string | common | a CPU list such as 0-3,5; empty writes none |
 | `docker.healthCheck.enabled` | bool | optional | switches the probe on; the keys below are required only when true |
 | `docker.healthCheck.cmd` | list of strings | optional | the probe as an argument list, run with no shell; required when enabled |
@@ -70,6 +87,7 @@ A common key is in every tool. An optional key is one a tool may leave out; the 
 | `podman.network.mode` | string | common | `private`, `bridge`, `pasta`, `slirp4netns`, `host` or `none`; empty is the default |
 | `podman.network.ports` | list of strings | common | `[ip:]host:container` with an optional `/tcp` or `/udp`, one string each |
 | `podman.resources.memory` | string | common | a number with an optional b, k, m or g, such as 512m; empty writes none |
+| `podman.resources.cpu` | string | optional | a number of CPUs such as 1.5 (1 to 6 digits, no leading zero, an optional fraction), not zero; empty writes none; may be stated beside `cpuset` |
 | `podman.resources.cpuset` | string | common | a CPU list such as 0-3,5; empty writes none |
 | `podman.healthCheck.enabled` | bool | optional | switches the probe on; the keys below are required only when true |
 | `podman.healthCheck.cmd` | list of strings | optional | the probe as an argument list, run with no shell; required when enabled; no token holds whitespace or a shell character |

@@ -6,20 +6,24 @@ services:
     restart: "unless-stopped"
     privileged: false
     cap_drop:
-      - ALL
+    - ALL
     security_opt:
-      - no-new-privileges=true
+    - no-new-privileges=true
     mem_limit: "2g"
     network_mode: host
     environment:
       "nodetype": "message_routing"
     secrets:
-      - source: "username_admin_password"
-        target: "/run/secrets/username_admin_password"
+    - source: "username_admin_password"
+      target: "/run/secrets/username_admin_password"
     volumes:
-      - "/opt/solace/jail:/usr/sw/jail:Z"
+    - "/opt/solace/jail:/usr/sw/jail:Z"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:5550/health-check/guaranteed-active"]
+      test:
+      - "CMD"
+      - "curl"
+      - "-fsS"
+      - "http://localhost:5550/health-check/guaranteed-active"
       interval: "15s"
       timeout: "5s"
       retries: 5

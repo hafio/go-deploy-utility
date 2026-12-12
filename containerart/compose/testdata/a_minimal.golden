@@ -6,19 +6,23 @@ services:
     restart: "always"
     privileged: false
     cap_drop:
-      - ALL
+    - ALL
     security_opt:
-      - no-new-privileges=true
+    - no-new-privileges=true
     read_only: true
     networks:
-      - default
+    - default
     configs:
-      - source: "solace-ibmmq-connector-app"
-        target: "/app/external/spring/config/application.yml"
-      - source: "solace-ibmmq-connector-status"
-        target: "/app/external/status.sh"
+    - source: "solace-ibmmq-connector-app"
+      target: "/app/external/spring/config/application.yml"
+    - source: "solace-ibmmq-connector-status"
+      target: "/app/external/status.sh"
     healthcheck:
-      test: ["CMD", "/bin/sh", "/app/external/status.sh", "--health"]
+      test:
+      - "CMD"
+      - "/bin/sh"
+      - "/app/external/status.sh"
+      - "--health"
       interval: "10s"
       timeout: "5s"
       retries: 3

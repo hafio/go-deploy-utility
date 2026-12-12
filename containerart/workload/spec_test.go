@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hafio/go-deploy-utility/envref"
 )
 
 // TestSpecCheckValid: the fixture passes on each sink, and the result is a true nil.
@@ -93,11 +95,25 @@ func TestSpecCheckField(t *testing.T) {
 		{"env name", cmp, func(s *Spec) { s.Env = append(s.Env, EnvVar{Name: "BAD NAME " + marker, Value: "x"}) }, "env[1]"},
 		{"env value", cmp, func(s *Spec) { s.Env = append(s.Env, EnvVar{Name: "GOOD", Value: "a\x00" + marker}) }, `env["GOOD"]`},
 		{"env good", kube, func(s *Spec) { s.Env = append(s.Env, EnvVar{Name: "GOOD", Value: ""}) }, ""},
+		{"env name with '-' on compose", cmp, func(s *Spec) {
+			s.Env = append(s.Env, EnvVar{Name: "redundancy_group_node_solace-primary_connectvia", Value: "solace-primary"})
+		}, ""},
+		{"env name with '.' on quadlet", qdl, func(s *Spec) { s.Env = append(s.Env, EnvVar{Name: "logging.level", Value: "debug"}) }, ""},
+		{"env name with '-' and '.' on kubernetes", kube, func(s *Spec) { s.Env = append(s.Env, EnvVar{Name: "-a.b-", Value: "x"}) }, ""},
+		{"env name starting with a digit", qdl, func(s *Spec) { s.Env = append(s.Env, EnvVar{Name: "1.level", Value: "x"}) }, "env[1]"},
+		{"env name starting with ..", kube, func(s *Spec) { s.Env = append(s.Env, EnvVar{Name: "..level", Value: "x"}) }, "env[1]"},
+		{"env name with '='", cmp, func(s *Spec) { s.Env = append(s.Env, EnvVar{Name: "A=" + marker, Value: "x"}) }, "env[1]"},
 		{"port", cmp, func(s *Spec) { s.Ports = append(s.Ports, Port{Host: "0", Container: "0"}) }, "ports[1]"},
 		{"port text", qdl, func(s *Spec) { s.Ports = append(s.Ports, Port{Host: marker, Container: "80"}) }, "ports[1]"},
 		{"port another host port on compose", cmp, func(s *Spec) { s.Ports = append(s.Ports, Port{Host: "80", Container: "8080"}) }, ""},
 		{"port another host port on kubernetes", kube, func(s *Spec) { s.Ports = append(s.Ports, Port{Host: "80", Container: "8080"}) }, "ports[1]"},
 		{"port same on kubernetes", kube, func(s *Spec) { s.Ports = append(s.Ports, Port{Host: "9000", Container: "9000", Protocol: "udp"}) }, ""},
+		{"port name on kubernetes", kube, func(s *Spec) { s.Ports[0].Name = "management" }, ""},
+		{"port name on compose", cmp, func(s *Spec) { s.Ports[0].Name = "management" }, "ports[0].name"},
+		{"port name on quadlet", qdl, func(s *Spec) { s.Ports[0].Name = "management" }, "ports[0].name"},
+		{"port name bad on kubernetes", kube, func(s *Spec) { s.Ports[0].Name = "Web_" + marker }, "ports[0].name"},
+		{"port name of 16 on kubernetes", kube, func(s *Spec) { s.Ports[0].Name = "abcdefghijklmnop" }, "ports[0].name"},
+		{"port name on a bad port", kube, func(s *Spec) { s.Ports[0].Host, s.Ports[0].Name = "0", "management" }, "ports[0]"},
 		{"network compose", cmp, func(s *Spec) { s.Network = "host" }, ""},
 		{"network quadlet", qdl, func(s *Spec) { s.Network = "pasta" }, ""},
 		{"network kubernetes", kube, func(s *Spec) { s.Network = "host" }, "network"},
@@ -107,6 +123,14 @@ func TestSpecCheckField(t *testing.T) {
 		{"memory bare m on kubernetes", kube, func(s *Spec) { s.Memory = "512m" }, "memory"},
 		{"memory Mi on compose", cmp, func(s *Spec) { s.Memory = "512Mi" }, "memory"},
 		{"memory empty", kube, func(s *Spec) { s.Memory = "" }, ""},
+		{"cpu compose", cmp, func(s *Spec) { s.CPU = "1.5" }, ""},
+		{"cpu quadlet", qdl, func(s *Spec) { s.CPU = "0.25" }, ""},
+		{"cpu kubernetes", kube, func(s *Spec) { s.CPU = "500m" }, ""},
+		{"cpu milli on compose", cmp, func(s *Spec) { s.CPU = "500m" }, "cpu"},
+		{"cpu zero on quadlet", qdl, func(s *Spec) { s.CPU = "0.0" }, "cpu"},
+		{"cpu leading zero on compose", cmp, func(s *Spec) { s.CPU = "010" }, "cpu"},
+		{"cpu bad on kubernetes", kube, func(s *Spec) { s.CPU = "lots " + marker }, "cpu"},
+		{"cpu beside a cpu set", qdl, func(s *Spec) { s.CPU, s.CPUSet = "2", "0-3" }, ""},
 		{"cpu set compose", cmp, func(s *Spec) { s.CPUSet = "0-3,5" }, ""},
 		{"cpu set quadlet", qdl, func(s *Spec) { s.CPUSet = "0-3,5" }, ""},
 		{"cpu set kubernetes", kube, func(s *Spec) { s.CPUSet = "0-3" }, "cpuSet"},
@@ -120,6 +144,22 @@ func TestSpecCheckField(t *testing.T) {
 		{"ulimit kubernetes", kube, func(s *Spec) { s.Ulimits = []Ulimit{nofile} }, "ulimits[0]"},
 		{"ulimit refused name", cmp, func(s *Spec) { s.Ulimits = []Ulimit{{Name: "rtprio", Soft: 1, Hard: 1}} }, "ulimits[0]"},
 		{"ulimit unknown name", cmp, func(s *Spec) { s.Ulimits = []Ulimit{{Name: marker, Soft: 1, Hard: 1}} }, "ulimits[0]"},
+		{"extra host compose", cmp, func(s *Spec) {
+			s.ExtraHosts = []ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq1"}}}
+		}, ""},
+		{"extra host gateway on compose", cmp, func(s *Spec) {
+			s.ExtraHosts = []ExtraHost{{IP: HostGateway, Hostnames: []string{"host.docker.internal"}}}
+		}, ""},
+		{"extra host gateway on quadlet", qdl, func(s *Spec) {
+			s.ExtraHosts = []ExtraHost{{IP: HostGateway, Hostnames: []string{"host.containers.internal"}}}
+		}, ""},
+		{"extra host gateway on kubernetes", kube, func(s *Spec) { s.ExtraHosts = []ExtraHost{{IP: HostGateway, Hostnames: []string{"gw"}}} }, "extraHosts[0].ip"},
+		{"extra host IPv6 on kubernetes", kube, func(s *Spec) { s.ExtraHosts = []ExtraHost{{IP: "2001:db8::5", Hostnames: []string{"mq2"}}} }, ""},
+		{"extra host bad address", qdl, func(s *Spec) { s.ExtraHosts = []ExtraHost{{IP: "10.0.0.300 " + marker, Hostnames: []string{"mq1"}}} }, "extraHosts[0].ip"},
+		{"extra host no hostname", kube, func(s *Spec) { s.ExtraHosts = []ExtraHost{{IP: "10.0.0.5"}} }, "extraHosts[0].hostnames"},
+		{"extra host bad hostname", cmp, func(s *Spec) {
+			s.ExtraHosts = []ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1"}}, {IP: "10.0.0.6", Hostnames: []string{"mq2", "MQ_" + marker}}}
+		}, "extraHosts[1].hostnames[1]"},
 		{"secret compose without a variable", cmp, func(s *Spec) { s.Secrets[0].EnvVar = "" }, "secrets[0].envVar"},
 		{"secret kubernetes without a key", kube, func(s *Spec) { s.Secrets[0].Key = "" }, "secrets[0].key"},
 		{"secret kubernetes volume", kube, func(s *Spec) { s.Secrets[0].Volume = "A" }, "secrets[0].volume"},
@@ -192,6 +232,25 @@ func TestSpecCheckDuplicates(t *testing.T) {
 		{"env TZ without timezone", SinkQuadlet, func(s *Spec) {
 			s.Timezone = ""
 			s.Env = append(s.Env, EnvVar{Name: "TZ", Value: "UTC"})
+		}, nil},
+		{"env name with '.' twice", SinkKubernetes, func(s *Spec) {
+			s.Env = append(s.Env, EnvVar{Name: "logging.level", Value: "debug"}, EnvVar{Name: "logging.level", Value: "info"})
+		}, []string{`env["logging.level"]`}},
+		{"port name twice on kubernetes", SinkKubernetes, func(s *Spec) {
+			s.Ports = []Port{{Host: "8080", Container: "8080", Name: "web"}, {Host: "9000", Container: "9000"},
+				{Host: "9443", Container: "9443", Name: "web"}}
+		}, []string{"ports[2].name"}},
+		{"port names differ on kubernetes", SinkKubernetes, func(s *Spec) {
+			s.Ports = []Port{{Host: "8080", Container: "8080", Name: "web"}, {Host: "9443", Container: "9443", Name: "web-tls"}}
+		}, nil},
+		{"extra host name twice across entries", SinkCompose, func(s *Spec) {
+			s.ExtraHosts = []ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1"}}, {IP: "10.0.0.6", Hostnames: []string{"mq2", "mq1"}}}
+		}, []string{"extraHosts[1].hostnames[1]"}},
+		{"extra host name twice in one entry", SinkKubernetes, func(s *Spec) {
+			s.ExtraHosts = []ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1", "mq1"}}}
+		}, []string{"extraHosts[0].hostnames[1]"}},
+		{"extra host addresses may repeat", SinkQuadlet, func(s *Spec) {
+			s.ExtraHosts = []ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1"}}, {IP: "10.0.0.5", Hostnames: []string{"mq2"}}}
 		}, nil},
 		{"ulimit name twice", SinkCompose, func(s *Spec) {
 			s.Ulimits = []Ulimit{{Name: "nofile", Soft: 1, Hard: 1}, {Name: "core", Soft: 0, Hard: 0}, {Name: "nofile", Soft: 2, Hard: 2}}
@@ -342,6 +401,10 @@ func TestSpecCheckNeverEchoesFreeText(t *testing.T) {
 		{"time zone", SinkCompose, func(s *Spec) { s.Timezone = "x y " + marker }},
 		{"memory", SinkCompose, func(s *Spec) { s.Memory = "1.5g " + marker }},
 		{"port", SinkQuadlet, func(s *Spec) { s.Ports[0].Host = marker }},
+		{"port name", SinkKubernetes, func(s *Spec) { s.Ports[0].Name = "A " + marker }},
+		{"cpu", SinkCompose, func(s *Spec) { s.CPU = "1 " + marker }},
+		{"extra host address", SinkCompose, func(s *Spec) { s.ExtraHosts = []ExtraHost{{IP: marker, Hostnames: []string{"a"}}} }},
+		{"extra host name", SinkKubernetes, func(s *Spec) { s.ExtraHosts = []ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"A_" + marker}}} }},
 	}
 	for _, tc := range tests {
 		s := validSpec()
@@ -379,6 +442,39 @@ func TestSpecCheckFieldPaths(t *testing.T) {
 	}
 	if f := (EnvVar{Name: "NAME", Value: "a\x00"}).Check(); f == nil || f.Field != "env" {
 		t.Errorf("EnvVar.Check Field = %v, want env", f)
+	}
+}
+
+// TestValidEnvName: the rule for a variable set inside the container takes letters,
+// digits, '_', '-' and '.', not starting with a digit, and refuses "." and a leading
+// ".." as Kubernetes does; a refused name gives the new rule's hint and is not shown.
+// envref.ValidName, the host-side rule, still refuses '-' and '.'.
+func TestValidEnvName(t *testing.T) {
+	for _, in := range []string{
+		"JAVA_TOOL_OPTIONS", "_x", "a", "logging.level", "redundancy_group_node_solace-primary_connectvia", "-a", ".a",
+		"a..b", "a.", "X1", "MY_ENV.NAME",
+	} {
+		if !ValidEnvName(in) {
+			t.Errorf("ValidEnvName(%q) = false, want true", in)
+		}
+		if f := (EnvVar{Name: in, Value: "v"}).Check(); f != nil {
+			t.Errorf("EnvVar{%q}.Check() = %v, want nil", in, f)
+		}
+	}
+	for _, in := range []string{
+		"", "1X", "9.a", ".", "..", "..a", "a b", "A=B", "a\x00", "a\nb", "a$b", "a/b", "a:b", "na\u00efve", marker + " x",
+	} {
+		if ValidEnvName(in) {
+			t.Errorf("ValidEnvName(%q) = true, want false", in)
+		}
+		f := (EnvVar{Name: in, Value: "v"}).Check()
+		expectRefusal(t, "EnvVar.Check", in, f, true)
+		if f != nil && (f.Field != "env" || !strings.Contains(f.Rule, "'_', '-' or '.'")) {
+			t.Errorf("EnvVar{%q}.Check() = %v, want the new rule's hint at env", in, f)
+		}
+	}
+	if envref.ValidName("logging.level") || envref.ValidName("a-b") {
+		t.Error("envref.ValidName took '.' or '-'; the host-side rule must stay narrow")
 	}
 }
 

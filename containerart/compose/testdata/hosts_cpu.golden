@@ -1,0 +1,33 @@
+name: "hosts-cpu"
+services:
+  "solace-hosts":
+    image: "solace/pubsubplus-standard:10.9.1.100"
+    container_name: "solace-hosts"
+    restart: "always"
+    privileged: false
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges=true
+    mem_limit: "2g"
+    cpus: 1.5
+    cpuset: "0-3"
+    networks:
+    - default
+    ports:
+    - "8080:8080"
+    extra_hosts:
+    - "mq1.internal:10.0.0.5"
+    - "mq1:10.0.0.5"
+    - "mq2.internal:2001:db8::10"
+    - "host.docker.internal:host-gateway"
+    environment:
+      "redundancy_group_node_solace-primary_connectvia": "solace-primary"
+      "logging.level": "debug"
+    labels:
+      "app.kubernetes.io/managed-by": "solace-util"
+      "services.solace.com/product": "solace-util"
+      "deploy.solace.com/instance": "hosts"
+networks:
+  default:
+    driver: bridge

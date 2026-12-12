@@ -169,3 +169,32 @@ func TestValidKubeCPU(t *testing.T) {
 			marker, "500m " + marker, "1" + strings.Repeat("0", 18),
 		})
 }
+
+// TestValidCPU: compose and quadlet take a plain count of 1 to 6 digits with an
+// optional fraction of 1 to 6 digits and refuse zero, a leading zero, a Kubernetes
+// quantity and anything else; Kubernetes takes ValidKubeCPU's quantity. The value is
+// not echoed, and a sink that is not set is refused.
+func TestValidCPU(t *testing.T) {
+	for _, sink := range []Sink{SinkCompose, SinkQuadlet} {
+		rows(t, "ValidCPU "+sink.String(), func(s string) *FieldError { return ValidCPU(sink, s) },
+			[]string{"1", "1.5", "0.25", "0.5", "2", "16", "123456", "123456.123456", "0.000001", "1.0"},
+			[]string{
+				"", "0", "0.0", "00", "000002", "010", "01.5", "1.", ".5", "1.2.3", "1234567", "1.1234567", "500m", "-1",
+				"+1", "1e3", " 1", "1 ", "1,5", "1\nprivileged: true", "${CPUS}", marker, "1.5 " + marker,
+			})
+	}
+	rows(t, "ValidCPU Kubernetes", func(s string) *FieldError { return ValidCPU(SinkKubernetes, s) },
+		[]string{"500m", "2", "0.5", "007"},
+		[]string{"0", "0m", "lots", "1Mi", "", marker})
+	for _, in := range []string{"0", "0.000"} {
+		if f := ValidCPU(SinkCompose, in); f == nil || !strings.Contains(f.Rule, "is zero") {
+			t.Errorf("ValidCPU(compose, %q) = %v, want the zero sentence", in, f)
+		}
+	}
+	if f := ValidCPU(SinkQuadlet, "500m"); f == nil || f.Field != "cpu" || !strings.Contains(f.Rule, "500m is not taken") {
+		t.Errorf("ValidCPU(quadlet, 500m) = %v, want the count rule naming the Kubernetes quantity", f)
+	}
+	if f := ValidCPU(0, "1"); f == nil || f.Field != "cpu" {
+		t.Errorf("ValidCPU(0, 1) = %v, want the sink refused", f)
+	}
+}

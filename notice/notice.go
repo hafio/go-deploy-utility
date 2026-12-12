@@ -158,19 +158,18 @@ func (n Notice) Plain() string {
 }
 
 // shortText is the version-command form; it names no tool, so it takes no input.
-const shortText = "Not a supported Solace product. Created by Solace Professional Services and " +
-	"supported only by Solace Professional Services -- not by Solace Support."
+const shortText = "Supported by Solace Professional Services only"
 
-// Short is the two-line form a `version` command prints under its first line,
-// wrapped at Width with no prefix. Each call returns a fresh slice.
+// Short is the one line a `version` command prints under its first line and a blank
+// one. Each call returns a fresh slice.
 func Short() []string {
-	return wrap(shortText, "")
+	return []string{shortText}
 }
 
 // VersionBlock is the lines a `version` command prints: name, version, the Go version
-// and "os/arch" on one line joined by single spaces, then the lines of Short. name and
-// version are written as given. Each call returns a fresh slice.
+// and "os/arch" on one line joined by single spaces, an empty line, then the one line
+// of Short. name and version are written as given. Each call returns a fresh slice.
 func VersionBlock(name, version string) []string {
 	first := strings.Join([]string{name, version, runtime.Version(), runtime.GOOS + "/" + runtime.GOARCH}, " ")
-	return append([]string{first}, Short()...)
+	return append([]string{first, ""}, Short()...)
 }

@@ -27,12 +27,12 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           containers:
-            - name: "nightly"
-              image: "solace/nightly:1.0"
-              securityContext:
-                allowPrivilegeEscalation: false
-                privileged: false
-                capabilities:
-                  drop:
-                    - ALL
-                readOnlyRootFilesystem: true
+          - name: "nightly"
+            image: "solace/nightly:1.0"
+            securityContext:
+              allowPrivilegeEscalation: false
+              privileged: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true

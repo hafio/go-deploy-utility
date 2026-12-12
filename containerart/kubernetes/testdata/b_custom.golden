@@ -19,7 +19,7 @@ spec:
     tag: "10.26.0.8755"
     pullPolicy: "IfNotPresent"
     pullSecrets:
-      - name: "solace-image-pull"
+    - name: "solace-image-pull"
   adminCredentialsSecret: "solace-admin-secret"
   redundancy: true
   updateStrategy: "automatedRolling"
@@ -41,7 +41,7 @@ spec:
     annotations:
       "metallb.universe.tf/loadBalancerIPs": "10.0.0.50"
     ports:
-      - containerPort: 55555
-        name: "tcp-smf"
-        protocol: "TCP"
-        servicePort: 55555
+    - containerPort: 55555
+      name: "tcp-smf"
+      protocol: "TCP"
+      servicePort: 55555

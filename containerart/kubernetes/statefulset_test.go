@@ -112,7 +112,7 @@ func TestStatefulSetClaimMountable(t *testing.T) {
 	s.ClaimTemplates = []kubernetes.ClaimTemplate{{Name: "data", Storage: "1Gi"}}
 	s.Template.Mounts = []kubernetes.VolumeMount{{Volume: "data", Path: "/data", Writable: true}}
 	out := text(t, kindManifest(s))
-	if !strings.Contains(out, `- name: "data"`+"\n              mountPath: \"/data\"\n") {
+	if !strings.Contains(out, `- name: "data"`+"\n          mountPath: \"/data\"\n") {
 		t.Errorf("the claim mount is not written:\n%s", out)
 	}
 }

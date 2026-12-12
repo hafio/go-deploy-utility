@@ -11,7 +11,7 @@ import (
 	"github.com/hafio/go-deploy-utility/containerart/writer"
 )
 
-// TestDeploymentGolden: the four Deployment fixtures are written byte for byte to their
+// TestDeploymentGolden: the five Deployment fixtures are written byte for byte to their
 // files (TestRenderGolden holds the bytes; this holds the shape): each has one Deployment
 // document, apps/v1, with the ownership labels of the owner.
 func TestDeploymentGolden(t *testing.T) {
@@ -34,8 +34,8 @@ func TestPostureBytes(t *testing.T) {
 	for _, want := range []string{
 		"      automountServiceAccountToken: false\n",
 		"      securityContext:\n        seccompProfile:\n          type: RuntimeDefault\n",
-		"          securityContext:\n            allowPrivilegeEscalation: false\n            privileged: false\n" +
-			"            capabilities:\n              drop:\n                - ALL\n            readOnlyRootFilesystem: true\n",
+		"        securityContext:\n          allowPrivilegeEscalation: false\n          privileged: false\n" +
+			"          capabilities:\n            drop:\n            - ALL\n          readOnlyRootFilesystem: true\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("posture lines missing:\n%s\nin:\n%s", want, out)
@@ -53,8 +53,8 @@ func TestDeploymentLineOrder(t *testing.T) {
 		"      affinity:", "      securityContext:", "      initContainers:", "      containers:", "      volumes:",
 	})
 	inOrder(t, "container", out[strings.Index(out, "      containers:"):], []string{
-		"          image:", "          securityContext:", "          ports:", "          env:", "          volumeMounts:",
-		"          livenessProbe:", "          readinessProbe:", "          resources:",
+		"        image:", "        securityContext:", "        ports:", "        env:", "        volumeMounts:",
+		"        livenessProbe:", "        readinessProbe:", "        resources:",
 	})
 	inOrder(t, "deployment spec", out, []string{"  replicas: 1\n", "  selector:\n", "  template:\n"})
 }
@@ -80,6 +80,7 @@ func TestDeploymentZeroValues(t *testing.T) {
 		"imagePullSecrets", "nodeSelector", "tolerations", "affinity", "initContainers", "volumes:", "env:", "ports:",
 		"resources:", "livenessProbe", "readinessProbe", "restartPolicy", "runAsUser", "runAsGroup", "runAsNonRoot",
 		"fsGroup", "imagePullPolicy", "volumeMounts", "serviceName", "metadata:\n      labels:\n        \"app\": \"app\"\n        \"",
+		"hostAliases", "initialDelaySeconds",
 	} {
 		if strings.Contains(out, absent) {
 			t.Errorf("minimal Deployment carries %q", absent)
@@ -166,7 +167,7 @@ func TestDeploymentCollectsEveryProblem(t *testing.T) {
 	d.Replicas = 0
 	d.Selector = nil
 	d.Template.Spec.Name = ""
-	d.Template.CPU = "x"
+	d.Template.Spec.CPU = "x"
 	err := refuse(t, "many", deployManifest(d))
 	for _, want := range []string{"replicas", "selector", "name", "cpu"} {
 		if !strings.Contains(err.Error(), want) {

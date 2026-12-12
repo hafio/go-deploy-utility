@@ -30,8 +30,8 @@ type golden struct {
 	refs    bool
 }
 
-// goldens lists the sixteen fixtures in the order of the golden tables of the R5 plan: the
-// six of R5a, the four Deployments and the six other kinds.
+// goldens lists the seventeen fixtures in the order of the golden tables of the R5 plan: the
+// six of R5a, the four Deployments and the one of plan AG, and the six other kinds.
 func goldens() []golden {
 	return slices.Concat(storageGoldens(), deploymentGoldens(), kindGoldens())
 }
@@ -58,7 +58,7 @@ func operatorUnowned() []string {
 }
 
 // workload reports whether the golden holds a workload document, which carries the pod
-// posture: it is one of the ten of R5b.
+// posture: it is one of the ten of R5b or the Deployment of plan AG.
 func (g golden) workload() bool {
 	return slices.ContainsFunc(slices.Concat(deploymentGoldens(), kindGoldens()), func(w golden) bool { return w.name == g.name })
 }
@@ -428,13 +428,15 @@ func idx(ls []string, prefix string) int {
 // errLines returns the messages of a joined error, one per line.
 func errLines(err error) []string { return strings.Split(err.Error(), "\n") }
 
-// deploymentGoldens lists the four Deployment fixtures in the order of the R5b golden table.
+// deploymentGoldens lists the four Deployment fixtures in the order of the R5b golden table,
+// then the Deployment of plan AG.
 func deploymentGoldens() []golden {
 	return []golden{
 		{name: "a_deployment_full", m: fixtureADeployment(), docs: 2},
 		{name: "a_deployment_minimal", m: fixtureAMinimal(), docs: 1},
 		{name: "a_deployment_image_user", m: fixtureAImageUser(), docs: 1},
 		{name: "edges_deployment", m: fixtureEdges(), docs: 2},
+		{name: "hosts_deployment", m: fixtureHostsDeployment(), docs: 1},
 	}
 }
 
@@ -504,6 +506,7 @@ func fixtureADeployment() kubernetes.Manifest {
 	s.Env = []workload.EnvVar{{Name: "JAVA_TOOL_OPTIONS", Value: "-Xms512m -Xmx1g"}, {Name: "SPRING_PROFILES_ACTIVE", Value: "prod"}}
 	s.Ports = []workload.Port{{Host: "8080", Container: "8080"}}
 	s.Memory = "2Gi"
+	s.CPU = "500m"
 	s.Secrets = []workload.Secret{
 		{Name: "solmq-credentials", Target: "/app/external/credentials/mq-user", Key: "MQ_USER", Volume: "credentials"},
 		{Name: "solmq-credentials", Target: "/app/external/credentials/mq-password", Key: "MQ_PASSWORD", Volume: "credentials"},
@@ -527,7 +530,7 @@ func fixtureADeployment() kubernetes.Manifest {
 		Spec: libs, Command: []string{"sh", "-c", "cp /dist/*.jar /app/libs/"},
 		Mounts: []kubernetes.VolumeMount{{Volume: "libs", Path: "/app/libs", Writable: true}},
 	}}
-	t.ConfigMap, t.ConfigVolume, t.CPU = "solmq-config", "config", "500m"
+	t.ConfigMap, t.ConfigVolume = "solmq-config", "config"
 	t.Placement.ImagePullSecrets = []string{"solmq-image-pull"}
 	t.Placement.NodeSelector = map[string]string{"zone": "a", "disktype": "ssd"}
 	t.Placement.Tolerations = []kubernetes.Toleration{
@@ -620,6 +623,28 @@ func fixtureEdges() kubernetes.Manifest {
 		kubernetes.ConfigMap{Meta: meta("edge-config", "ns"), Configs: s.Configs},
 		kubernetes.Deployment{Meta: meta("edges", "ns"), Replicas: 1, Selector: map[string]string{"app": "edges"}, Template: t},
 	)
+}
+
+// fixtureHostsDeployment is the plan AG case: two extra hosts written as hostAliases, a
+// named container port beside an unnamed one, a CPU quantity with no memory, a readiness
+// probe with a first delay, and two environment names with '-' and '.'.
+func fixtureHostsDeployment() kubernetes.Manifest {
+	s := podSpec(brokerIdentity(), "solace-hosts", "solace/pubsubplus-standard", "10.9.1")
+	s.Env = []workload.EnvVar{
+		{Name: "redundancy_group_node_solace-primary_connectvia", Value: "solace-primary"},
+		{Name: "logging.level", Value: "debug"},
+	}
+	s.Ports = []workload.Port{{Host: "8080", Container: "8080", Name: "management"}, {Host: "55555", Container: "55555"}}
+	s.CPU = "1.5"
+	s.ExtraHosts = []workload.ExtraHost{
+		{IP: "10.0.0.5", Hostnames: []string{"mq1.internal", "mq1"}},
+		{IP: "2001:db8::10", Hostnames: []string{"mq2.internal"}},
+	}
+	s.Health = &workload.Health{Test: []string{"/usr/sbin/healthcheck"}, Interval: 10 * time.Second, Timeout: 5 * time.Second, Retries: 3}
+	t := kubernetes.Template{Spec: s, ReadinessInitialDelaySeconds: 15}
+	return kindManifest(kubernetes.Deployment{
+		Meta: meta("solace-hosts", "ns"), Replicas: 1, Selector: map[string]string{"app": "solace-hosts"}, Template: t,
+	})
 }
 
 // fixtureStatefulSet is built for the kind: a governing Service name, a claim template with a

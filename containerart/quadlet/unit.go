@@ -21,7 +21,7 @@ const FileMode os.FileMode = 0o600
 
 // Unit is one podman quadlet .container unit. One Unit is one container. The zero
 // value of an optional field of Spec writes nothing, except where the unit states a
-// word: an empty Restart writes always and an empty Network writes bridge. The
+// word: an empty Restart writes always and an empty Network writes private. The
 // Description is required: it is the one line of [Unit] that tells an operator what
 // the unit is.
 type Unit struct {
@@ -43,7 +43,7 @@ type Unit struct {
 
 // Setting is one extra [Container] line of a unit: a text line, not a tree. A tool
 // passes a key M does not model, such as Tmpfs=, here. The key may repeat, since
-// many quadlet keys are lists (Tmpfs=, AddHost=, DNS=), and the given order is kept.
+// many quadlet keys are lists (Tmpfs=, DNS=, DNSSearch=), and the given order is kept.
 // A key M writes itself, or one that reaches the host (internal/posture, S1), is
 // refused, and the value is held to the writer's grammar for an extra: no
 // whitespace, quote, backslash or '$'; '%' is doubled.
@@ -81,13 +81,15 @@ type File struct {
 //
 // The [Container] keys come in the 18 positions of the R4 plan: Image, Pull,
 // ContainerName, HostName, the labels (five of identity, the tool's own, the digest),
-// User and Group, the posture, ReadOnly, Network, PublishPort, the two PodmanArgs
-// (memory, then cpuset), ShmSize, Ulimit, Environment, Secret (secrets, then
-// configs), Volume, Health* and the extras. [Service] holds Restart and one Limit*
-// per ulimit. Ports are left out under the host and none networks, which publish
-// nothing. A stated RunAs writes User and Group, a stated 0:0 included. Memory and
-// the CPU list ride PodmanArgs=, since quadlet has no key for a cpuset and Memory=
-// needs podman 5.5.
+// User and Group, the posture, ReadOnly, Network, PublishPort, the PodmanArgs (memory,
+// the CPU count, cpuset, then one --add-host per extra host name), ShmSize, Ulimit,
+// Environment, Secret (secrets, then configs), Volume, Health* and the extras.
+// [Service] holds Restart and one Limit* per ulimit. Ports are left out under the host
+// and none networks, which publish nothing; the extra hosts are written under every
+// network. A stated RunAs writes User and Group, a stated 0:0 included. Memory, the CPU
+// count, the CPU list and the extra hosts ride PodmanArgs=, since quadlet has no key
+// for a CPU count or a cpuset, Memory= needs podman 5.5 and AddHost= is younger than
+// the oldest podman a tool supports.
 //
 // The digest label, when Spec.Digest.Key is set, is the last label, holding File.Digest:
 // the unit is built once without it, hashed, and built again with it. The hashed bytes
@@ -235,7 +237,7 @@ func (u Unit) build(digestLabel string) ([]byte, error) {
 	}
 	network := s.Network
 	if network == "" {
-		network = "bridge"
+		network = "private"
 	}
 	w.Bare("Network", network)
 	if network != "host" && network != "none" {
@@ -246,8 +248,16 @@ func (u Unit) build(digestLabel string) ([]byte, error) {
 	if s.Memory != "" {
 		w.Bare("PodmanArgs", "--memory="+s.Memory)
 	}
+	if s.CPU != "" {
+		w.Bare("PodmanArgs", "--cpus="+s.CPU)
+	}
 	if s.CPUSet != "" {
 		w.Bare("PodmanArgs", "--cpuset-cpus="+s.CPUSet)
+	}
+	for _, h := range s.ExtraHosts {
+		for _, n := range h.Hostnames {
+			w.Bare("PodmanArgs", "--add-host="+n+":"+h.IP)
+		}
 	}
 	if s.ShmSize != "" {
 		w.Bare("ShmSize", s.ShmSize)

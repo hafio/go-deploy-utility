@@ -13,25 +13,37 @@ import (
 const KeyRootful = "podman.rootful"
 
 // DockerEnv is the shared blocks of the docker platform, handed in by a tool. Health is nil
-// when the tool has no healthCheck key.
+// when the tool has no healthCheck key. The optional keys CPU and ExtraHosts are empty where the
+// tool has no such key; CPU is passed as a pointer to the value of docker.resources.cpu, and an
+// empty one counts as not stated.
 type DockerEnv struct {
-	Image     Image
-	Timezone  string
-	Docker    Docker
-	Network   Network
-	Resources Resources
-	Health    *HealthCheck
+	Image      Image
+	Timezone   string
+	ExtraHosts []ExtraHost
+	Docker     Docker
+	Network    Network
+	Resources  Resources
+	Health     *HealthCheck
+
+	// CPU is docker.resources.cpu, a CPU count such as 1.5 when stated. It may be stated beside
+	// Resources.CPUSet.
+	CPU *string
 }
 
 // PodmanEnv is the shared blocks of the podman platform, handed in by a tool. Health is nil
-// when the tool has no healthCheck key.
+// when the tool has no healthCheck key. CPU and ExtraHosts are as DockerEnv has them.
 type PodmanEnv struct {
-	Image     Image
-	Timezone  string
-	Podman    Podman
-	Network   Network
-	Resources Resources
-	Health    *HealthCheck
+	Image      Image
+	Timezone   string
+	ExtraHosts []ExtraHost
+	Podman     Podman
+	Network    Network
+	Resources  Resources
+	Health     *HealthCheck
+
+	// CPU is podman.resources.cpu, a CPU count such as 1.5 when stated. It may be stated beside
+	// Resources.CPUSet.
+	CPU *string
 }
 
 // Check returns every problem of the docker keys, in the order of Tree. Each client key is
@@ -44,9 +56,9 @@ func (e DockerEnv) Check() []Problem {
 }
 
 // Spec returns the workload.Spec of the docker keys: Name, Image, PullPolicy, RunAs, Restart,
-// Root, Timezone, Ports, Network, Memory, CPUSet and, when the set has an enabled HealthCheck,
-// Health. Everything else is the tool's. A set with any problem has no Spec: the error is the
-// first problem of Check.
+// Root, Timezone, ExtraHosts, Ports, Network, Memory, CPU (when stated), CPUSet and, when the set
+// has an enabled HealthCheck, Health. Everything else is the tool's. A set with any problem has
+// no Spec: the error is the first problem of Check.
 func (e DockerEnv) Spec() (workload.Spec, error) {
 	spec, ps := e.build()
 	return specOrError(spec, ps)
@@ -73,7 +85,8 @@ func (e DockerEnv) build() (workload.Spec, []Problem) {
 	d := e.Docker
 	return engineBuild(workload.SinkCompose, e.Image, e.Timezone, pre.list, engineIn{
 		prefix: "docker", name: d.Name, restart: d.Restart, pull: d.ImagePullPolicy, runAs: d.RunAs,
-		root: d.ReadOnlyRoot, network: e.Network, resources: e.Resources, health: e.Health,
+		root: d.ReadOnlyRoot, network: e.Network, resources: e.Resources, cpu: e.CPU, health: e.Health,
+		extraHosts: e.ExtraHosts,
 	})
 }
 
@@ -107,7 +120,8 @@ func (e PodmanEnv) build() (workload.Spec, []Problem) {
 	p := e.Podman
 	return engineBuild(workload.SinkQuadlet, e.Image, e.Timezone, nil, engineIn{
 		prefix: "podman", name: p.Name, restart: p.Restart, pull: p.ImagePullPolicy, runAs: p.RunAs,
-		root: p.ReadOnlyRoot, network: e.Network, resources: e.Resources, health: e.Health,
+		root: p.ReadOnlyRoot, network: e.Network, resources: e.Resources, cpu: e.CPU, health: e.Health,
+		extraHosts: e.ExtraHosts,
 	})
 }
 
@@ -126,18 +140,21 @@ type engineIn struct {
 	root                       *bool
 	network                    Network
 	resources                  Resources
+	cpu                        *string
 	health                     *HealthCheck
+	extraHosts                 []ExtraHost
 }
 
 // engineBuild reads the keys docker and podman share, once, into a Spec and the problems found,
-// in the order of Tree: the image, the time zone, pre (the keys only one platform has, which
-// come first in its node), then the node's own keys, the network, the resources and the health
-// check.
+// in the order of Tree: the image, the time zone, the extra hosts, pre (the keys only one
+// platform has, which come first in its node), then the node's own keys, the network, the
+// resources and the health check.
 func engineBuild(sink workload.Sink, img Image, tz string, pre []Problem, in engineIn) (workload.Spec, []Problem) {
 	var ps probs
 	image, ips := img.build("image")
 	ps.list = append(ps.list, ips...)
 	ps.when("timezone", tz, workload.ValidTimezone)
+	hosts := ps.extraHosts(sink, in.extraHosts)
 	ps.list = append(ps.list, pre...)
 
 	p := in.prefix
@@ -166,6 +183,11 @@ func engineBuild(sink workload.Sink, img Image, tz string, pre []Problem, in eng
 	ps.when(p+".resources.memory", in.resources.Memory, func(s string) *workload.FieldError {
 		return workload.ValidMemory(sink, s)
 	})
+	cpu := ""
+	if in.cpu != nil {
+		cpu = *in.cpu
+		ps.when(p+".resources.cpu", cpu, func(s string) *workload.FieldError { return workload.ValidCPU(sink, s) })
+	}
 	ps.when(p+".resources.cpuset", in.resources.CPUSet, workload.ValidCPUSet)
 
 	var health *workload.Health
@@ -176,8 +198,8 @@ func engineBuild(sink workload.Sink, img Image, tz string, pre []Problem, in eng
 	}
 	return workload.Spec{
 		Name: in.name, Image: image, PullPolicy: in.pull, RunAs: runAs, Restart: in.restart, Root: root,
-		Timezone: tz, Ports: ports, Network: in.network.Mode, Memory: in.resources.Memory,
-		CPUSet: in.resources.CPUSet, Health: health,
+		Timezone: tz, ExtraHosts: hosts, Ports: ports, Network: in.network.Mode, Memory: in.resources.Memory,
+		CPU: cpu, CPUSet: in.resources.CPUSet, Health: health,
 	}, ps.list
 }
 

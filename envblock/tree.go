@@ -59,18 +59,21 @@ type Key struct {
 	Optional bool
 
 	// Block is, for a key of an optional block, the path of the block, such as
-	// docker.healthCheck. The keys of one block are all in a tool or none of them is.
+	// docker.healthCheck or extraHosts[]. The keys of one block are all in a tool or none of
+	// them is.
 	Block string
 }
 
 // Tree returns every key of the shared env file, in file order, as a fresh slice: image,
-// timezone, docker, podman, kubernetes. There are 51 common keys (47, and the four of a port
-// entry) and 15 optional ones.
+// timezone, extraHosts, docker, podman, kubernetes. There are 51 common keys (47, and the four of
+// a port entry) and 20 optional ones.
 func Tree() []Key {
 	t := []Key{
 		str("image.registry"), str("image.name"), str("image.tag"), str("image.user"),
 		str("image.userEnv"), str("image.pass"), str("image.passEnv"),
 		str("timezone"),
+		opt("extraHosts", KindList, ""), opt("extraHosts[].ip", KindString, "extraHosts[]"),
+		opt("extraHosts[].hostnames", KindStrings, "extraHosts[]"),
 
 		str("docker.cli"), str("docker.compose"), str("docker.context"), str("docker.projectName"),
 		str("docker.name"), str("docker.restart"), str("docker.imagePullPolicy"), str("docker.runAs"),
@@ -99,12 +102,12 @@ func Tree() []Key {
 }
 
 // engineKeys returns the keys docker and podman share below their own node: the network, the
-// resources and the optional healthCheck block.
+// resources (the optional cpu among them) and the optional healthCheck block.
 func engineKeys(p string) []Key {
 	hc := p + ".healthCheck"
 	return []Key{
 		str(p + ".network.mode"), kind(p+".network.ports", KindStrings),
-		str(p + ".resources.memory"), str(p + ".resources.cpuset"),
+		str(p + ".resources.memory"), opt(p+".resources.cpu", KindString, ""), str(p + ".resources.cpuset"),
 		opt(hc+".enabled", KindBool, hc), opt(hc+".cmd", KindStrings, hc), opt(hc+".interval", KindString, hc),
 		opt(hc+".timeout", KindString, hc), opt(hc+".startPeriod", KindString, hc),
 		opt(hc+".retries", KindInt, hc),
