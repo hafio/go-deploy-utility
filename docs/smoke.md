@@ -553,6 +553,16 @@ Run from a scratch program that calls `Choose` with three choices, until the fir
 - [ ] A `Choose` right after an `Ask` in the same run reads the next line, not a line the first
       read lost, at a real terminal and under the mintty-style shell.
 
+## AF: a Service with two named ports (not yet run)
+
+`kubernetes.Service` takes `Ports` (docs/design/2026-12-12-plan-env-blocks.md), so this check
+renders a Service with two named ports from a scratch program, until the first tool adopts it.
+
+- [ ] A Service with two named ports (for example `amqp` 5672 to 5672 and `metrics` 9100 to 9101),
+      applied to a scratch namespace of a real cluster with `kubectl apply -f`, is accepted;
+      `kubectl get service` lists both ports, and each one is reachable (`kubectl port-forward`
+      or a pod in the namespace) and reaches its own target port.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

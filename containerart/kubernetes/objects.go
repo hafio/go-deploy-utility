@@ -4,7 +4,6 @@ import (
 	"net/netip"
 	"path"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/hafio/go-deploy-utility/containerart/workload"
@@ -59,8 +58,8 @@ type PersistentVolumeClaim struct {
 	VolumeName string
 }
 
-// Service is a Service with one port. M writes no name for the port: Kubernetes needs
-// names only when there are several, and a second port waits for a tool that needs one.
+// Service is a Service with one or more ports. A port is named only when stated:
+// Kubernetes needs names when there are several.
 type Service struct {
 	Meta Meta
 
@@ -72,9 +71,19 @@ type Service struct {
 	// value, for Kubernetes.
 	Selector map[string]string
 
-	// Port is the one port: Host is `port`, Container is `targetPort`, each a single
-	// number, with no bind address and no range. A protocol is written only when stated.
-	Port workload.Port
+	// Ports is at least one port, each held to the rules of ServicePort.
+	Ports []ServicePort
+}
+
+// ServicePort is one port of a Service. Port is `port` and TargetPort is `targetPort`,
+// each from 1 to 65535. Protocol is empty, TCP or UDP, and is written only when stated.
+// Name is a DNS label, written only when stated, required when the Service has several
+// ports and never repeated.
+type ServicePort struct {
+	Name       string
+	Port       int
+	TargetPort int
+	Protocol   string
 }
 
 func (n Namespace) doc() docInfo {
@@ -244,15 +253,30 @@ func (s Service) doc() docInfo {
 			add(workload.CheckLabelKey(workload.SinkKubernetes, k).At("selector.key"))
 			add(workload.CheckLabelValue(workload.SinkKubernetes, s.Selector[k]).At("selector.value"))
 		}
-		if f := s.Port.Check(); f != nil {
-			add(f.At("port"))
-		} else {
-			if s.Port.IP != "" {
-				add(fail("port", "has a bind address, which a Service port cannot take: remove it"))
+		if len(s.Ports) == 0 {
+			add(fail("ports", "is empty: a Service with no port selects nothing to expose; add at least one port"))
+		}
+		seen := map[string]bool{}
+		for i, p := range s.Ports {
+			at := index("ports", i)
+			if p.Port < 1 || p.Port > 65535 {
+				add(failNum(at+".port", p.Port, "is outside 1 to 65535"))
 			}
-			if strings.Contains(s.Port.Host, "-") || strings.Contains(s.Port.Container, "-") {
-				add(fail("port", "is a range, and a Service port is one number: write one port on each side"))
+			if p.TargetPort < 1 || p.TargetPort > 65535 {
+				add(failNum(at+".targetPort", p.TargetPort, "is outside 1 to 65535"))
 			}
+			if p.Protocol != "" && p.Protocol != "TCP" && p.Protocol != "UDP" {
+				add(fail(at+".protocol", "must be TCP or UDP in upper case, or empty (the value is not shown)"))
+			}
+			switch {
+			case p.Name == "" && len(s.Ports) > 1:
+				add(fail(at+".name", "is empty: a Service with several ports names each of them; write a DNS label"))
+			case p.Name != "" && !workload.ValidDNSLabel(p.Name):
+				add(fail(at+".name", "must be a DNS label (the value is not shown)"))
+			case p.Name != "" && seen[p.Name]:
+				add(fail(at+".name", "repeats the name of an earlier port: each port needs its own name"))
+			}
+			seen[p.Name] = true
 		}
 		return out
 	}
@@ -261,19 +285,25 @@ func (s Service) doc() docInfo {
 		for _, k := range sortedKeys(s.Selector) {
 			sel = append(sel, writer.DataKV(k, writer.Str(s.Selector[k])))
 		}
-		host, _ := strconv.Atoi(s.Port.Host)
-		target, _ := strconv.Atoi(s.Port.Container)
-		port := []writer.Entry{
-			writer.KV("port", writer.Int(int64(host))),
-			writer.KV("targetPort", writer.Int(int64(target))),
-		}
-		if s.Port.Protocol != "" {
-			port = append(port, writer.KV("protocol", writer.Word([]string{"TCP", "UDP"}, strings.ToUpper(s.Port.Protocol))))
+		ports := make([]writer.Node, 0, len(s.Ports))
+		for _, p := range s.Ports {
+			var port []writer.Entry
+			if p.Name != "" {
+				port = append(port, writer.KV("name", writer.Str(p.Name)))
+			}
+			port = append(port,
+				writer.KV("port", writer.Int(int64(p.Port))),
+				writer.KV("targetPort", writer.Int(int64(p.TargetPort))),
+			)
+			if p.Protocol != "" {
+				port = append(port, writer.KV("protocol", writer.Word([]string{"TCP", "UDP"}, p.Protocol)))
+			}
+			ports = append(ports, writer.Map(port...))
 		}
 		return []writer.Entry{writer.KV("spec", writer.Map(
 			writer.KV("type", writer.Word([]string{"ClusterIP", "NodePort", "LoadBalancer"}, s.Type)),
 			writer.KV("selector", writer.Map(sel...)),
-			writer.KV("ports", writer.Seq(writer.Map(port...))),
+			writer.KV("ports", writer.Seq(ports...)),
 		))}, nil
 	}
 	return d

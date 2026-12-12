@@ -181,7 +181,7 @@ func TestRenderRefusesNeverEchoesFreeText(t *testing.T) {
 		{"volume", kubernetes.PersistentVolume{Meta: meta("v", ""), Storage: marker, NFSServer: marker + " x", NFSPath: marker}},
 		{"claim", kubernetes.PersistentVolumeClaim{Meta: good, Storage: marker, VolumeName: "Bad " + marker}},
 		{"service", kubernetes.Service{Meta: good, Type: marker, Selector: map[string]string{"bad key " + marker: marker},
-			Port: workload.Port{Host: marker}}},
+			Ports: []kubernetes.ServicePort{{Name: "Bad " + marker, Port: 80, TargetPort: 80, Protocol: marker}}}},
 		{"custom scalar", kubernetes.Custom{Meta: good, APIVersion: marker, Kind: "Widget",
 			Spec: writer.Map(writer.KV("bad key", writer.Str(marker)), writer.KV("empty", writer.Map()))}},
 		{"custom kind", kubernetes.Custom{Meta: good, APIVersion: "example.com/v1", Kind: marker}},

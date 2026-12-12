@@ -2,13 +2,13 @@
 // or as the name of an environment variable that holds it.
 //
 // Each secret field has a sibling reference key: semp.adminPass and
-// semp.adminPassEnv in one tool, image.pass and image.pass-env in the other. The
-// reference keeps the value out of a file that travels. The value of a reference
-// key is a NAME this process looks up, never a value and never anything that
-// reaches a shell, so the checks here are about actionable errors rather than
-// injection: they catch `passEnv: ${FOO}` and `passEnv: my secret`, the two ways
-// an operator mistakes the reference key for the value key, before the lookup
-// silently fails.
+// semp.adminPassEnv in one tool, and image.pass and image.passEnv, the module's own
+// keys (envblock.Image), in both. The reference keeps the value out of a file that
+// travels. The value of a reference key is a NAME this process looks up, never a
+// value and never anything that reaches a shell, so the checks here are about
+// actionable errors rather than injection: they catch `passEnv: ${FOO}` and
+// `passEnv: my secret`, the two ways an operator mistakes the reference key for the
+// value key, before the lookup silently fails.
 //
 // The rules, the same in both tools:
 //   - Both keys set is an error rather than a precedence rule. Guessing which one

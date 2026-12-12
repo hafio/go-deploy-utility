@@ -71,29 +71,40 @@ func (i Image) String() string {
 // message carries a part.
 func (i Image) Check() *FieldError { return i.check("image") }
 
+// CheckPart is Check that also names the part that failed: "registry", "repository",
+// "tag" or "digest". An image with neither a tag nor a digest fails as "tag". The part
+// is empty when the Image passes.
+func (i Image) CheckPart() (part string, f *FieldError) { return i.checkPart("image") }
+
 // check applies the grammar to each part. No message carries a part.
 func (i Image) check(field string) *FieldError {
+	_, f := i.checkPart(field)
+	return f
+}
+
+// checkPart is check that also returns the part that failed.
+func (i Image) checkPart(field string) (string, *FieldError) {
 	if i.Registry != "" && !validRegistry(i.Registry) {
-		return fail(field, "the registry must be a host name with an optional :port, such as ghcr.io or "+
+		return "registry", fail(field, "the registry must be a host name with an optional :port, such as ghcr.io or "+
 			"localhost:5000 (the value is not shown); put the path in the repository")
 	}
 	if !validRepository(i.Repository) {
-		return fail(field, "the repository must be a lower-case path of letters, digits and single '.', '_' or '-' "+
+		return "repository", fail(field, "the repository must be a lower-case path of letters, digits and single '.', '_' or '-' "+
 			"separators, and its first part must hold no '.' or ':' (the value is not shown); "+
 			"put a registry host in the registry, for example ghcr.io/team/app")
 	}
 	if i.Tag == "" && i.Digest == "" {
-		return fail(field, "needs a tag or a sha256 digest so the image is pinned: write :latest to ask for the "+
+		return "tag", fail(field, "needs a tag or a sha256 digest so the image is pinned: write :latest to ask for the "+
 			"newest explicitly, or :10.26.0 for a release")
 	}
 	if i.Tag != "" && !validTag(i.Tag) {
-		return fail(field, "the tag must be 1 to 128 letters, digits, '_', '.' or '-' and must not start with '.' "+
+		return "tag", fail(field, "the tag must be 1 to 128 letters, digits, '_', '.' or '-' and must not start with '.' "+
 			"or '-' (the value is not shown)")
 	}
 	if i.Digest != "" && !validDigest(i.Digest) {
-		return fail(field, "the digest must be sha256: followed by 64 lower-case hex digits (the value is not shown)")
+		return "digest", fail(field, "the digest must be sha256: followed by 64 lower-case hex digits (the value is not shown)")
 	}
-	return nil
+	return "", nil
 }
 
 func isAlnum(c byte) bool {

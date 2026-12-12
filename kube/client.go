@@ -51,34 +51,48 @@ type Client struct {
 	core        clientcore.Core
 }
 
-// New builds a Client. The error is plain: it names the Config field and the rule and
-// never shows a value (a path, a context), or it is the plain check's of the Setup.
+// Check holds the Config fields to the rules New holds, in the order CLI, ContextFile,
+// Context. A refusal of the CLI, of a ContextFile that starts with '-' and of the Context
+// is a *clientcore.ConfigError; a ContextFile refused by charset.CheckHostPath is that
+// check's plain error. No error shows a value (a path, a context). It builds nothing and
+// runs nothing.
+func (cfg Config) Check() error {
+	switch cfg.CLI {
+	case "", programKubectl, programOC:
+	default:
+		return &clientcore.ConfigError{Field: "CLI", Rule: "must be empty, kubectl or oc; no other program is accepted"}
+	}
+	if cfg.ContextFile != "" {
+		if err := charset.CheckHostPath("Config.ContextFile", cfg.ContextFile); err != nil {
+			return err
+		}
+		if strings.HasPrefix(cfg.ContextFile, "-") {
+			return &clientcore.ConfigError{Field: "ContextFile", Rule: "starts with '-', which kubectl would read as a flag " +
+				"(the value is not shown)"}
+		}
+	}
+	if cfg.Context != "" && !ValidContext(cfg.Context) {
+		return &clientcore.ConfigError{Field: "Context", Rule: "is not a context name: one word with no whitespace, control " +
+			"or shell character, not starting with '-' (the value is not shown)"}
+	}
+	return nil
+}
+
+// New builds a Client. The error is Config.Check's, or the plain check's of the Setup.
 // Each flag is one argv token, so no value can add a flag.
 func New(s runner.Setup, cfg Config) (*Client, error) {
+	if err := cfg.Check(); err != nil {
+		return nil, err
+	}
 	cl := &Client{program: programKubectl, contextFile: cfg.ContextFile, context: cfg.Context}
-	switch cfg.CLI {
-	case "", programKubectl:
-	case programOC:
+	if cfg.CLI == programOC {
 		cl.program = programOC
-	default:
-		return nil, errors.New("Config.CLI must be empty, kubectl or oc; no other program is accepted")
 	}
 	var flags []string
 	if cfg.ContextFile != "" {
-		if err := charset.CheckHostPath("Config.ContextFile", cfg.ContextFile); err != nil {
-			return nil, err
-		}
-		if strings.HasPrefix(cfg.ContextFile, "-") {
-			return nil, errors.New("Config.ContextFile starts with '-', which kubectl would read as a flag " +
-				"(the value is not shown)")
-		}
 		flags = append(flags, "--kubeconfig="+cfg.ContextFile)
 	}
 	if cfg.Context != "" {
-		if !ValidContext(cfg.Context) {
-			return nil, errors.New("Config.Context is not a context name: one word with no whitespace, control " +
-				"or shell character, not starting with '-' (the value is not shown)")
-		}
 		flags = append(flags, "--context="+cfg.Context)
 	}
 	core, err := clientcore.New(s, cl.program, flags, nil)

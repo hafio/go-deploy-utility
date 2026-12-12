@@ -147,6 +147,20 @@ func TestComposeUpEnvMaskedInResult(t *testing.T) {
 	}
 }
 
+// TestComposeProjectAcceptsUnderscore: a project with '_' is a compose project name, so
+// it runs as `-p <project>`; the DNS label rule refused it before.
+func TestComposeProjectAcceptsUnderscore(t *testing.T) {
+	r := newRig(t, containercli.Config{Engine: containercli.Docker}, always(runnertest.Reply{}))
+	o := composeOptions()
+	o.Project = "solace_primary-1"
+	res, err := r.client.ComposeUp(context.Background(), o)
+	if err != nil {
+		t.Fatalf("ComposeUp: %v", err)
+	}
+	want := append(dockerArgv("compose"), "-f", "-", "-p", "solace_primary-1", "--project-directory", "/opt/solace", "up", "-d")
+	assertArgvs(t, r, res, want)
+}
+
 // TestComposeRefusals: every refusal happens before anything runs, on both verbs and both
 // cores, as ErrNotStarted that names the rule and shows none of the refused values.
 func TestComposeRefusals(t *testing.T) {
@@ -158,9 +172,9 @@ func TestComposeRefusals(t *testing.T) {
 	}{
 		{"empty file", func(o *containercli.ComposeOptions) { o.File = nil }, "compose file is empty"},
 		{"zero-length file", func(o *containercli.ComposeOptions) { o.File = []byte{} }, "compose file is empty"},
-		{"empty project", func(o *containercli.ComposeOptions) { o.Project = "" }, "DNS label"},
-		{"project with capitals", func(o *containercli.ComposeOptions) { o.Project = "Solace" + marker }, "DNS label"},
-		{"project with a dot", func(o *containercli.ComposeOptions) { o.Project = marker + ".x" }, "DNS label"},
+		{"empty project", func(o *containercli.ComposeOptions) { o.Project = "" }, "compose project name"},
+		{"project with capitals", func(o *containercli.ComposeOptions) { o.Project = "Solace" + marker }, "compose project name"},
+		{"project with a dot", func(o *containercli.ComposeOptions) { o.Project = marker + ".x" }, "compose project name"},
 		{"empty directory", func(o *containercli.ComposeOptions) { o.Dir = "" }, "directory is empty"},
 		{"directory with a dash", func(o *containercli.ComposeOptions) { o.Dir = "-" + marker }, "starts with '-'"},
 		{"directory with a control character", func(o *containercli.ComposeOptions) { o.Dir = "/opt/\x07" + marker },

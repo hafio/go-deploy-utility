@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/hafio/go-deploy-utility/charset"
+	"github.com/hafio/go-deploy-utility/containerart/compose"
 	"github.com/hafio/go-deploy-utility/envref"
 	"github.com/hafio/go-deploy-utility/internal/clientcore"
 	"github.com/hafio/go-deploy-utility/runner"
@@ -18,7 +19,7 @@ type ComposeOptions struct {
 	File []byte
 
 	// Project is the project name, written `-p <project>`. It is the name the tool gave
-	// the renderer, so `-p` and the file's `name:` agree. It is held to CheckName.
+	// the renderer, so `-p` and the file's `name:` agree. It is held to compose.ValidProject.
 	Project string
 
 	// Dir anchors the file's relative paths (`--project-directory`). It is a host path
@@ -38,7 +39,7 @@ type ComposeOptions struct {
 // [--force-recreate]` with the file on stdin. The compose command is `docker compose`
 // or the standalone `docker-compose`, as Config.Compose says. Refused before anything
 // runs, as runner.ErrNotStarted that never shows the value: an empty file, a project
-// that fails CheckName, a directory that is empty, starts with '-' or fails
+// that fails compose.ValidProject, a directory that is empty, starts with '-' or fails
 // charset.CheckHostPath, and an environment entry that is not KEY=VALUE with a
 // variable name envref.ValidName takes. On Podman it is runner.ErrUnsupported before
 // any run, and before any argument check. A failed command is the plain failure with
@@ -73,8 +74,9 @@ func checkCompose(op string, o ComposeOptions) error {
 	if len(o.File) == 0 {
 		return notStarted(op, errors.New("the compose file is empty; pass the rendered file"))
 	}
-	if err := CheckName(o.Project); err != nil {
-		return notStarted(op, fmt.Errorf("the compose project: %w", err))
+	if !compose.ValidProject(o.Project) {
+		return notStarted(op, errors.New("the compose project is not a compose project name: lower-case letters, "+
+			"digits, '_' and '-', starting with a letter or digit (the value is not shown)"))
 	}
 	switch {
 	case o.Dir == "":

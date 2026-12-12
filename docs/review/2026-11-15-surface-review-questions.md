@@ -2540,6 +2540,9 @@ terms: `errors.Is` and `errors.As` are Go's two ways to test which error came ba
   A third tool declares nothing, but the spelling becomes a contract in M.
 - **Changes for:** nobody if no. If yes, the short forms are fixed for all tools.
 - **Answer:** ok (2026-11-18): the owner took every remaining N recommendation.
+- **Status 2026-12-12:** the shared env keys (the platform section keys among them) are the
+  module's own since P6 (plan AF, `envblock`); the platform words and short forms still stay
+  in each tool.
 
 ### N22. `abbrev`: error text, reference table, and `Set.Kind`
 

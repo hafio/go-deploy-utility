@@ -8,7 +8,8 @@
 // sees every one and no child process is started for them; OSHost is the real one.
 // The pure checks still take what was read and return an error that says what is
 // wrong and how to fix it. A tool may append its own remedy, such as a config key or
-// a drop-in file it writes, to an error from here.
+// a drop-in file it writes, to an error from here. A tool that embeds the shared
+// env blocks names the rootful setting by envblock.KeyRootful ("podman.rootful").
 package rootless
 
 import (
@@ -36,7 +37,8 @@ const (
 // rootless. Rootless is the default: rootful podman is deployed only when asked for.
 // rootful is the tool's setting that asks for it, false when unset, and key is how
 // the tool names that setting in its config, such as "podman.rootful", for the
-// refusals. euid is the effective uid, or -1 where there is none (Windows).
+// refusals; for a tool that embeds the shared blocks it is envblock.KeyRootful. euid is
+// the effective uid, or -1 where there is none (Windows).
 //
 // An ordinary user deploys rootless as itself, and asking for rootful as one is
 // refused, since rootful needs root. Root deploys rootful only when asked; root

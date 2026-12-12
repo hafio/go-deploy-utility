@@ -3,12 +3,14 @@ package deployutility
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/cataloguetest"
+	"github.com/hafio/go-deploy-utility/envblock"
 	"github.com/hafio/go-deploy-utility/internal/posture"
 	"github.com/hafio/go-deploy-utility/notice"
 	"github.com/hafio/go-deploy-utility/notice/noticetest"
@@ -229,6 +231,152 @@ func compareDenyListPage(doc string, lists []denyList) []finding {
 					l.title, i+1, order[i], wantOrder[i])
 				break
 			}
+		}
+	}
+	return out
+}
+
+// envKeysPageDoc is the page that holds the shared env keys.
+const envKeysPageDoc = "docs/env-keys.md"
+
+// envKeysHeader is the header row of every table on the page.
+var envKeysHeader = []string{"Key", "Type", "Common or optional", "Rule"}
+
+// envWord is the word the page's third column has for a key.
+func envWord(k envblock.Key) string {
+	if k.Optional {
+		return "optional"
+	}
+	return "common"
+}
+
+// TestTheEnvKeysPageMatchesTheTree: docs/env-keys.md has a row for every key of envblock.Tree,
+// once, whose Type cell is the key's kind and whose Common or optional cell is the word for it,
+// and a row for no key the tree lacks. The Rule column is prose and is not compared.
+func TestTheEnvKeysPageMatchesTheTree(t *testing.T) {
+	src, err := fs.ReadFile(os.DirFS("."), envKeysPageDoc)
+	if err != nil {
+		t.Fatalf("read %s: %v; the shared env keys are documented there", envKeysPageDoc, err)
+	}
+	found := compareEnvKeysPage(string(src), envblock.Tree())
+	if len(found) == 0 {
+		return
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "%s does not match envblock.Tree:", envKeysPageDoc)
+	for _, f := range found {
+		sb.WriteString("\n  " + f.text)
+	}
+	t.Errorf("%s", sb.String())
+}
+
+// TestTheEnvKeysComparisonFindsWhatIsWrong feeds compareEnvKeysPage a page built from a small
+// tree and then spoiled one way at a time, so every finding branch is exercised and the good
+// page is shown to pass.
+func TestTheEnvKeysComparisonFindsWhatIsWrong(t *testing.T) {
+	tree := []envblock.Key{
+		{Path: "a.b", Kind: envblock.KindString},
+		{Path: "a.c", Kind: envblock.KindInt, Optional: true},
+	}
+	good := "# Page\n\n## Section\n\n| Key | Type | Common or optional | Rule |\n| --- | --- | --- | --- |\n" +
+		"| `a.b` | string | common | text |\n| `a.c` | int | optional | text |\n\nmore text\n"
+	for _, tc := range []struct {
+		name string
+		page string
+		want string // a substring of one finding; empty means no finding
+	}{
+		{"good", good, ""},
+		{"no table", strings.Replace(good, "| Key | Type |", "| Name | Type |", 1), "no table headed"},
+		{"missing key", strings.Replace(good, "| `a.c` | int | optional | text |\n", "", 1), "`a.c` is missing"},
+		{"extra key", strings.Replace(good, "\nmore text", "| `a.z` | int | common | text |\n\nmore text", 1),
+			"`a.z` is not in envblock.Tree"},
+		{"repeated key", strings.Replace(good, "\nmore text", "| `a.b` | string | common | text |\n\nmore text", 1),
+			"`a.b` is repeated"},
+		{"wrong type", strings.Replace(good, "| `a.c` | int |", "| `a.c` | string |", 1), "`a.c` says type \"string\""},
+		{"wrong word", strings.Replace(good, "| optional |", "| common |", 1), "`a.c` says \"common\""},
+		{"short row", strings.Replace(good, "| `a.c` | int | optional | text |", "| `a.c` | int |", 1), "has 2 cells"},
+		{"key not in backticks", strings.Replace(good, "`a.c`", "a.c", 1), "not one key in backticks"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			found := compareEnvKeysPage(tc.page, tree)
+			if tc.want == "" {
+				if len(found) != 0 {
+					t.Fatalf("good page: want no finding, got %v", found)
+				}
+				return
+			}
+			for _, f := range found {
+				if strings.Contains(f.text, tc.want) {
+					return
+				}
+			}
+			t.Errorf("want a finding containing %q, got %v", tc.want, found)
+		})
+	}
+}
+
+// compareEnvKeysPage reads every table headed with envKeysHeader in the page and compares its
+// rows with the tree. It returns every difference: the findings of the rows in the order of the
+// page, then a missing or wrong key in the order of the tree, then the extra keys sorted.
+func compareEnvKeysPage(doc string, tree []envblock.Key) []finding {
+	lines := strings.Split(strings.ReplaceAll(doc, "\r\n", "\n"), "\n")
+	var out []finding
+	add := func(line int, format string, args ...any) {
+		out = append(out, finding{line, fmt.Sprintf("%s: ", envKeysPageDoc) + fmt.Sprintf(format, args...)})
+	}
+	type row struct {
+		line       int
+		kind, word string
+	}
+	rows := map[string]row{}
+	tables := 0
+	for i := 0; i+1 < len(lines); i++ {
+		if !strings.HasPrefix(lines[i], "|") || !slices.Equal(cellsOf(lines[i]), envKeysHeader) ||
+			!strings.HasPrefix(lines[i+1], "|") || !isSeparator(cellsOf(lines[i+1])) {
+			continue
+		}
+		tables++
+		for j := i + 2; j < len(lines) && strings.HasPrefix(lines[j], "|"); j++ {
+			cells := cellsOf(lines[j])
+			if len(cells) != len(envKeysHeader) {
+				add(j+1, "the row has %d cells, but a row has exactly four: write `| `key` | type | common or optional | rule |`",
+					len(cells))
+				continue
+			}
+			names, ok := parseList(cells[0])
+			if !ok || len(names) != 1 || cells[0] == "none" {
+				add(j+1, "the first cell is %q, not one key in backticks", cells[0])
+				continue
+			}
+			if _, dup := rows[names[0]]; dup {
+				add(j+1, "`%s` is repeated: keep one row per key", names[0])
+				continue
+			}
+			rows[names[0]] = row{j + 1, cells[1], cells[2]}
+		}
+	}
+	if tables == 0 {
+		add(0, "no table headed `| Key | Type | Common or optional | Rule |`: add one row per key of envblock.Tree")
+	}
+	inTree := map[string]bool{}
+	for _, k := range tree {
+		inTree[k.Path] = true
+		r, there := rows[k.Path]
+		if !there {
+			add(0, "`%s` is missing: add `| `%s` | %s | %s | rule |`", k.Path, k.Path, k.Kind, envWord(k))
+			continue
+		}
+		if r.kind != k.Kind.String() {
+			add(r.line, "`%s` says type %q, but the tree says %q: write %q", k.Path, r.kind, k.Kind.String(), k.Kind.String())
+		}
+		if r.word != envWord(k) {
+			add(r.line, "`%s` says %q in the Common or optional column, but the tree says %q: write %q", k.Path, r.word,
+				envWord(k), envWord(k))
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(rows)) {
+		if !inTree[key] {
+			add(rows[key].line, "`%s` is not in envblock.Tree: remove the row", key)
 		}
 	}
 	return out

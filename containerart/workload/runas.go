@@ -54,6 +54,22 @@ func ParseRunAs(s string) (RunAs, *FieldError) {
 	return RunAs{uid: uint32(uid), gid: uint32(gid), stated: true}, nil
 }
 
+// ParseID reads one id: a plain decimal number, 0 to 2147483647, with no sign and no
+// leading zero. An empty string is refused: a tool that offers `default` or leaves the
+// id unstated handles that before it calls. Only an out-of-range number is echoed.
+func ParseID(s string) (uint32, *FieldError) {
+	const field = "id"
+	id, ok := decimal(s)
+	if !ok {
+		return 0, fail(field, "must be a plain decimal number, for example 1000 (the value is not shown): "+
+			"a name, a sign or a leading zero is refused")
+	}
+	if id > maxID {
+		return 0, failValue(field, s, "is above 2147483647: an id runs from 0 to 2147483647")
+	}
+	return uint32(id), nil
+}
+
 // Stated reports whether a user was stated. It is false for the zero RunAs.
 func (r RunAs) Stated() bool { return r.stated }
 

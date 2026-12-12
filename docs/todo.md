@@ -193,6 +193,8 @@ error or literal.
 The lifted `~` code goes into a new package, `tilde`, which takes the home directory as an
 argument (decided 2026-11-14). Each tool keeps its own list of path keys and passes the
 values in; the module holds no tool's keys.
+(Status 2026-12-12: no longer true for the keys both tools share, which are the module's own
+since P6, plan AF; a key of one tool is still passed in by that tool.)
 
 solace-util's `convert` keeps resolving a `${VAR}` reference to an earlier assignment in the
 same file (decided 2026-11-15). It runs once and writes the literal value, so env.yaml still

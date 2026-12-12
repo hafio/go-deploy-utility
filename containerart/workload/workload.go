@@ -44,7 +44,7 @@ func (s Sink) valid() bool { return s >= SinkCompose && s <= SinkKubernetes }
 // the rule is and what to write instead.
 type FieldError struct {
 	// Field names what was checked, such as "image" or "health.interval". A tool
-	// renames it to its own key with At.
+	// renames it to its own key with At; envblock does so for the shared keys.
 	Field string
 
 	// Rule says what failed, the rule and what to write instead.

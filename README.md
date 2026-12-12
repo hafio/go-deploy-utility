@@ -27,6 +27,7 @@ may change the API.
 | Package | Purpose | Status |
 | --- | --- | --- |
 | `exitcode`, `exitcode/exitcodetest` | Exit codes 0, 1 and 2, usage and child-exit markers, and the check each tool's tests run on the rows of the contract that need no engine | available |
+| `envblock`, `envblock/envblocktest` | The env keys both tools share as typed blocks a tool embeds, with one check and one mapping per platform (docker, podman, Kubernetes), the problem that names a key by its path, the pinned tree of keys, and the check each tool's tests run on its own structs and strict decoder | available |
 | `notice`, `notice/noticetest` | Support notice text, the lines of a `version` command and the doc gate that checks the notice | available |
 | `paritydoc` | Canonical `docs/parity.md` body and the check both tools run against it | available |
 | `abbrev` | Short forms for commands, platforms and roles, and the error for a word that is none of them | available |
@@ -57,7 +58,8 @@ covers local development against a checkout and the release order.
 [docs/developer.md](docs/developer.md) describes the rules for shared code and
 how to add a package. [docs/test.md](docs/test.md) lists every test and where it
 came from. [docs/deny-lists.md](docs/deny-lists.md) lists the keys a renderer refuses as
-extras and why. Gates run through `./scripts/dev.sh` or `./scripts/dev.ps1`.
+extras and why. [docs/env-keys.md](docs/env-keys.md) lists the env keys both tools share.
+Gates run through `./scripts/dev.sh` or `./scripts/dev.ps1`.
 
 ## Licence
 

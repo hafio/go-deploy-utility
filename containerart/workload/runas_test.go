@@ -84,3 +84,39 @@ func TestRunAsRootIsStatedNotEmpty(t *testing.T) {
 		t.Error("the zero RunAs is stated, or equals a stated root")
 	}
 }
+
+// TestParseID: one plain decimal id, 0 to 2147483647.
+func TestParseID(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want uint32
+	}{
+		{"0", 0}, {"1000", 1000}, {"1000001", 1000001}, {"2147483647", 2147483647},
+	} {
+		got, f := ParseID(tc.in)
+		if f != nil || got != tc.want {
+			t.Errorf("ParseID(%q) = %d, %v; want %d", tc.in, got, f, tc.want)
+		}
+	}
+}
+
+// TestParseIDRefuses: empty, names, signs, leading zeros, spaces, a colon pair and a
+// number too long are refused under field id with the value kept out; a number above
+// 2147483647 is refused and is the one value echoed.
+func TestParseIDRefuses(t *testing.T) {
+	for _, in := range []string{
+		"", "solace", marker, "+1", "-1", "01", "00", " 1000", "1000 " + marker, "1000:0", "0x10", "1.5",
+		"99999999999",
+	} {
+		got, f := ParseID(in)
+		expectRefusal(t, "ParseID", in, f, true)
+		if f != nil && (f.Field != "id" || f.Value != "" || got != 0) {
+			t.Errorf("ParseID(%q) = %d, %+v; want 0 and field id with no value", in, got, f)
+		}
+	}
+	got, f := ParseID("2147483648")
+	expectRefusal(t, "ParseID", "2147483648", f, false)
+	if f != nil && (f.Field != "id" || f.Value != "2147483648" || got != 0) {
+		t.Errorf("ParseID(2147483648) = %d, %+v; want 0 and the number echoed", got, f)
+	}
+}

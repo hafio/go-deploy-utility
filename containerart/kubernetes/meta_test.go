@@ -126,7 +126,7 @@ func TestUnownedWritesNothing(t *testing.T) {
 func TestNameRules(t *testing.T) {
 	svc := func(name string) kubernetes.Doc {
 		return kubernetes.Service{Meta: meta(name, "ns"), Type: "ClusterIP", Selector: map[string]string{"app": "x"},
-			Port: workload.Port{Host: "80", Container: "80"}}
+			Ports: []kubernetes.ServicePort{{Port: 80, TargetPort: 80}}}
 	}
 	long := strings.Repeat("a", 64)
 	for _, c := range []struct {

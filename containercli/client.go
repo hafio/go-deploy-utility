@@ -67,41 +67,49 @@ type Client struct {
 	compose clientcore.Core
 }
 
-// New builds a Client. The error is plain: it names the Config field and the words it
-// allows and never shows a value (a context, an env entry), or it is the plain check's
-// of the Setup. Podman takes no CLI, Compose or Context, since they would be ignored
-// without a word.
-func New(s runner.Setup, c Config) (*Client, error) {
-	var flags []string
-	cl := &Client{engine: c.Engine, rootless: c.Rootless}
+// Check holds the Config fields to the rules New holds: the engine, and per engine the
+// CLI, Compose and Context words. A refusal of one field is a *clientcore.ConfigError;
+// the Podman one names three fields and is plain. No error shows a value (a context).
+// It builds nothing and runs nothing.
+func (c Config) Check() error {
 	switch c.Engine {
 	case Docker:
 		if c.CLI != "" && c.CLI != string(Docker) {
-			return nil, errors.New("Config.CLI must be empty or docker; no other engine program is accepted")
+			return &clientcore.ConfigError{Field: "CLI", Rule: "must be empty or docker; no other engine program is accepted"}
 		}
 		if c.Compose != "" && c.Compose != composePlugin && c.Compose != composeStandalone {
-			return nil, errors.New("Config.Compose must be empty, plugin or standalone")
+			return &clientcore.ConfigError{Field: "Compose", Rule: "must be empty, plugin or standalone"}
 		}
 		if c.Context != "" {
 			if c.Compose == composeStandalone {
-				return nil, errors.New("Config.Context cannot be used with standalone compose, which has no " +
-					"context flag; use the compose plugin or leave the context out")
+				return &clientcore.ConfigError{Field: "Context", Rule: "cannot be used with standalone compose, which has no " +
+					"context flag; use the compose plugin or leave the context out"}
 			}
-			if err := checkContext(c.Context); err != nil {
-				return nil, err
-			}
-			flags = []string{"--context=" + c.Context}
-			cl.dockerContext = c.Context
+			return checkContext(c.Context)
 		}
-		cl.program = string(Docker)
 	case Podman:
 		if c.CLI != "" || c.Compose != "" || c.Context != "" {
-			return nil, errors.New("Config.CLI, Config.Compose and Config.Context are Docker words and would be " +
+			return errors.New("Config.CLI, Config.Compose and Config.Context are Docker words and would be " +
 				"ignored for Podman; leave them empty")
 		}
-		cl.program = string(Podman)
 	default:
-		return nil, errors.New("Config.Engine must be docker or podman")
+		return &clientcore.ConfigError{Field: "Engine", Rule: "must be docker or podman"}
+	}
+	return nil
+}
+
+// New builds a Client. The error is Config.Check's, or the plain check's of the Setup or
+// the Env. Podman takes no CLI, Compose or Context, since they would be ignored without
+// a word.
+func New(s runner.Setup, c Config) (*Client, error) {
+	if err := c.Check(); err != nil {
+		return nil, err
+	}
+	var flags []string
+	cl := &Client{engine: c.Engine, rootless: c.Rootless, program: string(c.Engine)}
+	if c.Engine == Docker && c.Context != "" {
+		flags = []string{"--context=" + c.Context}
+		cl.dockerContext = c.Context
 	}
 	core, err := clientcore.New(s, cl.program, flags, c.Env)
 	if err != nil {
@@ -127,11 +135,12 @@ func New(s runner.Setup, c Config) (*Client, error) {
 // character, and no leading '-'. The error never shows the name.
 func checkContext(name string) error {
 	if i := strings.IndexFunc(name, charset.IsControl); i >= 0 {
-		return fmt.Errorf("Config.Context contains a control character at offset %d (the value is not shown)", i)
+		return &clientcore.ConfigError{Field: "Context",
+			Rule: fmt.Sprintf("contains a control character at offset %d (the value is not shown)", i)}
 	}
 	if strings.HasPrefix(name, "-") {
-		return errors.New("Config.Context starts with '-', which the engine would read as a flag " +
-			"(the value is not shown)")
+		return &clientcore.ConfigError{Field: "Context", Rule: "starts with '-', which the engine would read as a flag " +
+			"(the value is not shown)"}
 	}
 	return nil
 }

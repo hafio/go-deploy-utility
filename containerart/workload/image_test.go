@@ -98,3 +98,41 @@ func TestImageCheck(t *testing.T) {
 		}
 	}
 }
+
+// TestImageCheckPart: the part named for each refusal, the empty part for a good image,
+// and the same verdict and text as Check (and the unexported check at another field).
+func TestImageCheckPart(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("ab12", 16)
+	for _, tc := range []struct {
+		name string
+		img  Image
+		part string
+	}{
+		{"good tag", Image{"ghcr.io", "solace/app", "1", ""}, ""},
+		{"good digest", Image{"", "app", "", digest}, ""},
+		{"bad registry", Image{marker + " x", "app", "1", ""}, "registry"},
+		{"bad registry port", Image{"ghcr.io:0", "app", "1", ""}, "registry"},
+		{"empty repository", Image{"", "", "1", ""}, "repository"},
+		{"bad repository", Image{"ghcr.io", "Team/App", "1", ""}, "repository"},
+		{"neither tag nor digest", Image{"", "app", "", ""}, "tag"},
+		{"bad tag", Image{"", "app", "-" + marker, ""}, "tag"},
+		{"bad digest", Image{"", "app", "", "sha256:" + marker}, "digest"},
+		{"bad digest with a tag", Image{"", "app", "1", strings.Repeat("A", 64)}, "digest"},
+	} {
+		part, f := tc.img.CheckPart()
+		if part != tc.part || (f == nil) != (tc.part == "") {
+			t.Errorf("%s: CheckPart() = %q, %v; want part %q", tc.name, part, f, tc.part)
+			continue
+		}
+		want := tc.img.Check()
+		if f != nil && (want == nil || *f != *want) {
+			t.Errorf("%s: CheckPart() = %v, Check() = %v; want the same", tc.name, f, want)
+		}
+		if f != nil && strings.Contains(f.Error(), marker) {
+			t.Errorf("%s: the error shows the value: %v", tc.name, f)
+		}
+		if g := tc.img.check("tag"); (g == nil) != (f == nil) || g != nil && g.Field != "tag" {
+			t.Errorf("%s: check(\"tag\") = %v, want the same verdict at field tag", tc.name, g)
+		}
+	}
+}

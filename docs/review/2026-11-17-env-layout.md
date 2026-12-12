@@ -17,6 +17,29 @@ B: composeFile, runtime, rootless, shmSize, ulimits.nofile/memlock) are left out
 E2 drops all by-name refusals. Rule applied to the trees: a key in the Flattened tree without
 "open" is decided; "new" marks a key the tool does not have today.
 
+## Corrections after 2026-12-12
+
+The trees below are kept as approved on 2026-12-06. These points have changed since; each
+carries its ruling. The live list of the shared keys is [env-keys.md](../env-keys.md), and the
+plan is [plan AF](../design/2026-12-12-plan-env-blocks.md).
+
+- P1 (2026-12-10): on docker and podman `cpuset` sits under `resources` in both tools
+  (`resources.cpuset`), B's `monitorCpuset` becomes `resources.monitorCpuset`, and B gains a
+  cpuset count check.
+- P2 (2026-12-12): no change; Kubernetes identity stays the four keys of E22.
+- P3 and K2 (2026-12-12): `kubernetes.service.ports` is a list of
+  `{name, port, targetPort, protocol}` in both tools; A's `service.enabled` and `service.port`
+  go; B maps `port` to the operator's `servicePort` and `targetPort` to its `containerPort`.
+- P5 (2026-12-12): a block of connector properties in A keeps kebab-case for every key.
+- F1 (2026-12-12): Kubernetes keys take Kubernetes' own words, the approved docker and podman
+  keys stay, and every new key is decided on its own; A's `kubernetes.readOnlyRoot` becomes
+  `kubernetes.containerSecurity.readOnlyRootFilesystem`.
+- A record error: the B tree and the moves table show `kubernetes.resources.cpu`; B has no
+  Kubernetes CPU key (the owner's answer in section 4 drops `msgNode.cpu`).
+- `docker.cli` takes `docker` only: nerdctl waits until after v1.0.0 (plan T, T6 point A).
+- P6 (2026-12-12): the keys both tools share are typed blocks in the module (`envblock`,
+  plan AF); their live list is [env-keys.md](../env-keys.md).
+
 ## 1. Tool A: solmq-conn-util
 
 ### A: image

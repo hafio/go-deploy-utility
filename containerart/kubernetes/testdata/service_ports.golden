@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: "solmq"
+  namespace: "ns"
+  labels:
+    "app.kubernetes.io/managed-by": "solmq-conn-util"
+    "services.solace.com/product": "solmq-conn-util"
+    "services.solace.com/solution": "messaging"
+    "services.solace.com/developed-by": "professional-services"
+    "deploy.solace.com/instance": "primary"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+spec:
+  type: ClusterIP
+  selector:
+    "app": "solmq"
+  ports:
+    - name: "amqp"
+      port: 5672
+      targetPort: 5672
+    - name: "metrics"
+      port: 9100
+      targetPort: 9101
+      protocol: TCP

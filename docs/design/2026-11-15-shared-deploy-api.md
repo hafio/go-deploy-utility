@@ -145,7 +145,8 @@ What the two tools run today, plus what the decided items add:
   secrets; apply, then wait, then the leftovers.
 - Every question, and the policy on each outcome: a refused wait warns, a refused write
   stops, a surviving secret fails a remove.
-- Config, credential resolution, and the workload's own steps.
+- Config, credential resolution, and the workload's own steps. (Status 2026-12-12: the shared
+  env keys moved into the module on the owner's ruling P6, plan AF; the rest stands.)
 - What goes into its artifacts. The module renders them (section 8).
 
 ### 3.6 Example

@@ -21,10 +21,13 @@ time, both tools in the same step.
 ## Rules for shared code
 
 - No package imports a type or config from either tool. Each tool adapts to the
-  shared API.
+  shared API. The env keys both tools share are the module's own, held by `envblock`
+  (owner's ruling P6, 2026-12-12, plan AF); each tool keeps its own keys, its defaults and
+  its own rules, and a key that belongs to one tool is still passed in by that tool.
 - Common artifacts and operations live in the module; customisation and
   orchestration stay in the tools (decided 2026-11-15; it replaces the rule that a
-  package needs both tools as users).
+  package needs both tools as users). Since P6 (2026-12-12) the shared env keys are not
+  tool customisation: they are the module's, see above.
 - The standard library comes first. A new dependency is pinned exactly, and the
   change that adds it says why.
 - Packages are ordered leaf first, and the import graph has no cycles.
@@ -179,6 +182,7 @@ Packages are built in this order. Each step is planned and approved on its own.
 | AB | `confirm`, `abbrev`, `notice`, `watch`, `runner/runnertest`, `kube/kubetest`, `watch/watchtest`, `goldentest` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-additions.md). `confirm.Prompter.Choose(heading, choices)` writes the heading, one line `  N) <choice>` per choice counted from 1 and the prompt `Choose [1-N]: ` in one write, reads one line through the run's one buffered reader (so it can follow an `Ask`) and returns the zero-based index; off a terminal it returns a `*NotTerminalError` and writes and reads nothing, and it does not look at `--no-prompt`; end of input is unanswered with a nil error; a reply that is not a whole number from 1 to N is a `*ChoiceError{Reply, Count}` (`"<reply>" is not a choice: enter a number from 1 to <N>`); no choices is an error before anything is written. `abbrev.Set.Resolve(word)` gives the canonical spelling as `Expand` does, or the error `invalid <kind> "<word>": expected <list>` with `List()` as the list, and `Kind()` gains a reader. `notice.VersionBlock(name, version)` returns the lines a `version` command prints: `<name> <version> <go version> <os>/<arch>` (read from `runtime`), then the lines of `Short()`. `notice.Must(name, kind, covers)` is `New` with a panic that carries `New`'s error. The writer `watch.LoopFrames` hands a refresh takes writes from several goroutines (a mutex guards the frame); each pass gets its own writer, and a write that arrives after the refresh returned is dropped, so it cannot land in the next frame. `runnertest`: `type Script func(n int, c Call) Reply` names the type of `Fake.Script` and of the results of `Seq` and `FailOn`; `Fake.ContextScript` answers `Run` in place of `Script` and is handed the call's context (`Attach` always goes to `Script`); `Fake.NoAttach` records every `Attach` and fails it with an error naming the command; `Call.HasToken` and `Call.HasTokens` match whole tokens (`HasTokens` in the given order, not necessarily adjacent), while `Call.Has` still matches inside a token; `FailOn` now matches a whole token, so `FailOn("rm", err)` no longer fails a call with `--format`; `Rule{Tokens, Reply}` and `Match(rest, rules...)` answer a call with the first rule whose tokens it holds, else from `rest` (the zero `Reply` when `rest` is nil); `Recorder` (zero value ready, safe for several goroutines) has `Stdout()` and `Stderr()` writers and `Out()`, `Err()` and `All()` (both, in the order of the writes). `kubetest.CanI(rest, refuse ...Probe)` with `Probe{Verb, Resource}` is a script that answers every `auth can-i` call `yes` with exit 0 and a call matching a `refuse` entry `no` with exit 1, as kubectl does; an empty field matches any, a resource is compared up to a `/`, and every other call goes to `rest`. `watchtest.StopAfter(n, cancel)` returns a `Sleep` for `watch.Options` that records each pause and stops the loop at the nth, and a function that returns the pauses; it calls `cancel` when one is given and returns the context's error, and with a nil `cancel` returns `context.Canceled`, and a cancel of another context still ends the loop; both end `Loop` and `LoopFrames` with nil. `goldentest.File(path, got, update)` compares `got` with the committed file: with `update` false a missing file or a difference is an error naming the path (a difference carries the `Diff` report), with `update` true a file that already matches is left alone and otherwise `got` is written through `atomicfile.Install` with mode 0644; a CRLF in the committed file is read as LF, and `got` is compared and written as it is. `goldentest.CheckASCII(text)` passes text whose every byte is 0x20 to 0x7e or a newline and otherwise names the byte, its line and offset and the line shown with `%+q`. `goldentest` now imports `atomicfile`, still no `testing`. The module's four golden tests (`containerart/compose`, `containerart/quadlet`, and two in `containerart/kubernetes`) call `goldentest.File` with `update` false, and `paritydoc`'s body test calls `goldentest.CheckASCII`. No tool changes until adoption |
 | AC | `output` | new; plan 2026-12-11 (docs/design/2026-12-11-plan-output.md). Lifted from solace-util's `internal/output` and tidied; imports `charset` and the standard library, nothing imports it. `Sink` is built with `New(w)` over a writer or `NewFunc(f)` over a line function (called once per printed line with the format `%s` and the finished line); a nil writer, a nil function and a nil `*Sink` discard. A tool builds one sink over stderr for progress and one over stdout for reports. Methods: `Line` prints the text with no mark; `Step` prints `    :: <text>`; `OK`, `Warn`, `Fail`, `Info` and `Skip` print `[ ok ] `, `[warn] `, `[fail] `, `[info] ` and `[skip] ` before the text; `Result(what, err)` prints `[ ok ] <what>`, or `[fail] <what>: <err>` (`[fail] <err>` with an empty `what`), `what` and the error being data and never a format; `Section(title)` prints `=== <title> ===` padded with `=` to `SectionWidth` (60), a longer title whole; `KVBlock(rows)` prints `<key> : <value>` per row at the left edge with keys padded to the longest; `KVRow(width, key, value)` is one such row (a value that is empty or white space only prints `-`); `KVRowAt(level, width, key, value)` is the same row behind its tag; `Table(header, rows)` and `TaggedTable(header, rows)` print a header line and the rows, two spaces between columns, the last cell unpadded, `-` for a body cell that is empty or white space only and a short row filled, and no header line for an empty header (`TaggedTable` leads each row with its tag and indents the header by the width of one). `KV{Key, Value}` and `Row{Level, Cells}` are the row types. `Level` is `LevelInfo`, `LevelOK`, `LevelWarn`, `LevelSkip`, `LevelFail` in that order (skip ranks above warn and below fail, so the worst-of idiom `if row.Level > worst` keeps working; the zero value is info and an unknown value prints as info) and `LevelNone` (-1), a row with no tag indented by the width of one, for `KVRowAt` and `TaggedTable`. Every line obeys eight rules, set out in "Printing through `output`" above: one message one write; further lines of a marked row behind `     > `; further lines of an untagged value in the value column; `Line` keeps leading spaces; a line break in a key, a cell or a title shown as `\n`; control characters, invisible format characters and invalid bytes shown escaped; no line ends in a space; widths count characters. Not lifted: solace-util's `!!! WARNING` banner (its one caller prints a `[warn]` line with further lines) and the exported `TagWidth` variable (the module holds no variable). No tool changes until adoption |
 | AE | `output`, `exitcode/exitcodetest` | new; plan 2026-12-12 (docs/design/2026-12-12-plan-exit-contract.md). `output`: `Tally` counts the tagged rows a list or a report printed (four atomic counters; `Failed()` says whether a `[fail]` row was counted); `Sink.Counting(t)` returns a sink that prints as the first does and counts each tagged row into `t` (`OK`, `Warn`, `Skip`, `Fail`, `KVRowAt` and `TaggedTable` rows at a tagged level; `Info`, untagged rows, steps, lines, sections and `Result` are not counted); `Sink.Summary(what, t)` prints, in one write, `--- summary ` filled with `-` to `SectionWidth`, then `[ ok ] <what>: N ok, N warn, N skip, N fail`, tagged `[fail]` when a row failed, and returns a `*FailedError{What, Failed}` (a plain error, so exit 1 by `exitcode.Code`) or nil; `Printed(err)` is true for a `*FailedError` anywhere in the chain, so a tool's `main` does not print it twice. A sink that discards still counts; `Counting(nil)` and `Summary(what, nil)` are safe. A list of checks and a report end with the summary (owner ruling R1). `exitcode/exitcodetest`: `Situation` and its eight constants, `Row`, `Table()` in the order of the contract, `Cases`, `Check(run, cases)` and `Assert(t, run, cases)`: each tool hands in a `run(args) int` over its own fakes and at least one argument list per situation, a missing or unknown situation and every wrong code are returned in one error, and the empty argument list always runs for `NoCommand`. Imports `exitcode` and the standard library; nothing imports either change. No tool changes until adoption (road piece 11) |
+| AF | `envblock`, `envblock/envblocktest`, `containercli`, `kube`, `internal/clientcore`, `containerart/kubernetes`, `containerart/workload` | new; plan 2026-12-12 (docs/design/2026-12-12-plan-env-blocks.md), Part 2, the surface the shared env blocks (`envblock`, owner's ruling P6) need. Part 1, `envblock`: the env keys both tools share as typed blocks a tool embeds (`yaml:",inline"`), one check and one mapping per platform (`DockerEnv`, `PodmanEnv`, `KubernetesEnv`: `Check`, `Spec`, and the client or run-as or service-port mapping each has), `Problem` (the key path of the file and the error, text starting with the key) and the pinned `Tree()` of 51 common and 15 optional keys; it reads no file, imports no YAML library and fills no default. `envblock/envblocktest`: `Assert` and `Check` hold a tool's own structs and its own strict decoder to the tree (shape, the sample decodes, strictness, no panic), and `Sample()` is the document of the common keys. The page docs/env-keys.md lists the keys and its root gate `TestTheEnvKeysPageMatchesTheTree` holds its key, type and common-or-optional columns to `Tree()`. Part 2, the surface the blocks need: `containercli.Config.Check()` and `kube.Config.Check()` hold the Config rules without building a client, and `New` calls them; a refusal of one field is a `*clientcore.ConfigError{Field, Rule}` whose text is `Config.<Field> <Rule>` (the Podman one, which names three fields, and a `kube` `ContextFile` refused by `charset.CheckHostPath` stay plain errors). `ComposeOptions.Project` is held to `compose.ValidProject` (C9), the rule the renderer holds, so `containercli` now imports `containerart/compose`; `CheckName` no longer applies to it. `kubernetes.Service` takes `Ports []ServicePort{Name, Port, TargetPort, Protocol}`, at least one: a name is a DNS label, required when there are several ports and never repeated, and one unnamed port renders as before. `workload.Image.CheckPart` is `Check` that also names the part that failed (`registry`, `repository`, `tag` or `digest`), and `workload.ParseID` reads one id (0 to 2147483647). Nothing else changes before adoption |
 
 The `output` package is built (AC; owner 2026-12-11, docs/design/2026-12-11-plan-output.md): it is
 lifted from solace-util, tidied, and both tools print through it from their adoption round.
@@ -477,7 +481,8 @@ Notes on the available packages:
   `*UnsetError`, which a validator may downgrade to a warning. No message
   prints a value, or a name that fails the name rules, since that is most
   likely the secret pasted into the wrong key. Reserved-name rules, such as A's
-  `_GEN_` prefix, stay in the tool.
+  `_GEN_` prefix, stay in the tool. The shared image keys are `image.pass` and
+  `image.passEnv`, the module's own since P6 (`envblock.Image`).
 - `runner.Runner` has two methods, `Run` and `Attach`. Every capture mode is a
   helper over `Run`: `Combined` (A's `Run`), `Split` (A's `RunSplit`) and
   `Output` (B's `Output`). Each returns what was captured even when the run
@@ -675,8 +680,9 @@ Notes on the available packages:
   profile is not seen there; a relative one is refused.
 - `rootless.Decide` is the rootless rule: rootless is the default, and rootful
   podman is deployed only when asked for, by root. A tool passes its rootful
-  setting (false when unset) and the setting's key, which the refusals name; no
-  shared package hard-codes a tool's config key.
+  setting (false when unset) and the setting's key, which the refusals name; `rootless`
+  hard-codes no config key (a tool that embeds the shared blocks passes `envblock.KeyRootful`,
+  `podman.rootful`, the module's own key since P6).
 - `rootless.Host.UserSession` derives `XDG_RUNTIME_DIR` and the D-Bus address
   only when unset, after the runtime directory is proven to exist, and repairs
   nothing off Linux (`Host.Linux`) or without a euid; `Env` is the derived
@@ -859,7 +865,7 @@ disagree.
 
 | Package | Imports | Tests also import |
 | --- | --- | --- |
-| `root` | none | `cataloguetest`, `internal/posture`, `notice`, `notice/noticetest` |
+| `root` | none | `cataloguetest`, `envblock`, `internal/posture`, `notice`, `notice/noticetest` |
 | `abbrev` | none | none |
 | `atomicfile` | none | none |
 | `cataloguetest` | none | none |
@@ -890,7 +896,7 @@ disagree.
 | `internal/build` | `runner` | none |
 | `internal/clientcore` | `charset`, `internal/build`, `internal/terminal`, `runner` | `exitcode`, `runner/runnertest` |
 | `containercli/inspect` | `runner` | none |
-| `containercli` | `charset`, `containerart/workload`, `containercli/inspect`, `envref`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
+| `containercli` | `charset`, `containerart/compose`, `containerart/workload`, `containercli/inspect`, `envref`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
 | `podman` | `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
 | `rootless` | `podman`, `runner` | none |
 | `systemd` | `charset`, `internal/clientcore`, `runner` | `rootless`, `runner/runnertest` |
@@ -898,6 +904,8 @@ disagree.
 | `kube/rbac` | `charset`, `kube`, `runner` | `runner/runnertest` |
 | `kube/nsgate` | `confirm`, `kube`, `kube/rbac`, `runner` | `runner/runnertest` |
 | `kube/kubetest` | `runner/runnertest` | `kube`, `kube/rbac`, `runner` |
+| `envblock` | `charset`, `containerart/compose`, `containerart/kubernetes`, `containerart/workload`, `containercli`, `envref`, `internal/clientcore`, `kube` | none |
+| `envblock/envblocktest` | `envblock` | `goldentest` |
 | `output` | `charset` | `goldentest`, `kube`, `rootless` |
 
 These are rules the graph keeps today. The test checks neither them nor the row order.
@@ -907,9 +915,10 @@ These are rules the graph keeps today. The test checks neither them nor the row 
   clients). The links run the other way only: the clients import `containerart/workload`,
   and `kube` also imports `containerart/kubernetes`.
 - A test-support package (`artifacttest`, `noticetest`, `runnertest`, `cataloguetest`,
-  `goldentest`, `kubetest`, `watchtest`, `exitcodetest`) is imported by tests only, or by
-  another test-support package (`kubetest` imports `runnertest`), and `tilde` and `output` by
-  nothing in the module.
+  `goldentest`, `kubetest`, `watchtest`, `exitcodetest`, `envblocktest`) is imported by tests
+  only, or by another test-support package (`kubetest` imports `runnertest`, `envblocktest`
+  imports `envblock`), and `tilde` and `output` by nothing in the module. `envblock` is imported
+  by nothing in the module but its own test support and the root test.
 - An `internal/...` package is out of a tool's reach.
 
 ## Adoption order
@@ -938,6 +947,30 @@ interim file is written: docker compose v2 and `docker-compose` v1 document
 confirms on a host). A's Kubernetes path has never run on a real cluster. Root deploying
 on behalf of a rootless user is refused after S6 and is its own step: it needs a
 key naming the user and a way to run podman and `systemctl --user` as that user.
+
+## Adding a shared env key
+
+The keys of the env file both tools share are the module's own (`envblock`,
+[env-keys.md](env-keys.md)).
+
+1. The owner decides the key first (docs/review/2026-11-17-env-layout.md and its
+   corrections); every new key is decided on its own.
+2. Add the field, with its yaml tag, to the block in `envblock/blocks.go`, or a new block for
+   a new mapping node. Plain fields only: never an `UnmarshalYAML` method
+   (`TestBlocksHaveNoUnmarshaler`), and never, inside a common block, a key a tool might not
+   implement; an optional key is declared by the tool or is a block of its own.
+3. Add the key to `Tree()` in `envblock/tree.go`, in file order, with its kind; an optional
+   key gets `Optional` (through `opt`), and a key of an optional block also `Block`.
+4. Check the key in the build step of each platform set that has it (`engine.go`,
+   `kubernetes.go`) and map it; a problem is named by the full key path of the file.
+5. Add a value to `sampleValues` in `envblock/envblocktest/samples.go` that passes the check
+   (a list key has none), and update the golden `envblock/envblocktest/testdata/sample.yaml`.
+6. Add the row to docs/env-keys.md; `TestTheEnvKeysPageMatchesTheTree` fails until it is there.
+7. Tests: a good and a refused row of the check table, the mapping, and the order test
+   (`TestEngineCheckOrder`, `TestKubernetesCheckOrder`); `TestTreeCountsAndOrder` holds the
+   counts.
+8. Each tool adds the key to its own struct in its adoption or follow-up change; its
+   `envblocktest.Assert` test fails until it does.
 
 ## Adding a package
 

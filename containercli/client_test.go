@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/containercli"
+	"github.com/hafio/go-deploy-utility/internal/clientcore"
 	"github.com/hafio/go-deploy-utility/runner"
 	"github.com/hafio/go-deploy-utility/runner/runnertest"
 )
@@ -169,6 +170,69 @@ func TestNewRefusesWordsOutsideTheirList(t *testing.T) {
 			}
 			if calls := fake.Calls(); len(calls) != 0 {
 				t.Errorf("%d commands ran, want none", len(calls))
+			}
+		})
+	}
+}
+
+// TestConfigCheck: each row of Config.Check, per engine. A refusal of one field is a
+// *clientcore.ConfigError with the field and the whole text of what New returns for it;
+// the Podman words are one plain error; an accepted Config is nil; no value is shown.
+func TestConfigCheck(t *testing.T) {
+	const podman = "Config.CLI, Config.Compose and Config.Context are Docker words and would be " +
+		"ignored for Podman; leave them empty"
+	dk := containercli.Docker
+	for _, tt := range []struct {
+		name  string
+		cfg   containercli.Config
+		field string // the ConfigError's Field; empty for a plain error or none
+		want  string // the whole text; empty when the Config is accepted
+	}{
+		{"engine empty", containercli.Config{}, "Engine", "Config.Engine must be docker or podman"},
+		{"engine unknown", containercli.Config{Engine: "nerdctl"}, "Engine", "Config.Engine must be docker or podman"},
+		{"docker plain", containercli.Config{Engine: dk}, "", ""},
+		{"docker cli word", containercli.Config{Engine: dk, CLI: "docker"}, "", ""},
+		{"docker cli other", containercli.Config{Engine: dk, CLI: marker}, "CLI",
+			"Config.CLI must be empty or docker; no other engine program is accepted"},
+		{"compose plugin", containercli.Config{Engine: dk, Compose: "plugin"}, "", ""},
+		{"compose standalone", containercli.Config{Engine: dk, Compose: "standalone"}, "", ""},
+		{"compose other", containercli.Config{Engine: dk, Compose: marker}, "Compose",
+			"Config.Compose must be empty, plugin or standalone"},
+		{"context", containercli.Config{Engine: dk, Context: "prod"}, "", ""},
+		{"context with plugin", containercli.Config{Engine: dk, Compose: "plugin", Context: "prod"}, "", ""},
+		{"context with standalone", containercli.Config{Engine: dk, Compose: "standalone", Context: marker}, "Context",
+			"Config.Context cannot be used with standalone compose, which has no context flag; " +
+				"use the compose plugin or leave the context out"},
+		{"context control character", containercli.Config{Engine: dk, Context: "a\x07" + marker}, "Context",
+			"Config.Context contains a control character at offset 1 (the value is not shown)"},
+		{"context leading dash", containercli.Config{Engine: dk, Context: "-" + marker}, "Context",
+			"Config.Context starts with '-', which the engine would read as a flag (the value is not shown)"},
+		{"podman plain", containercli.Config{Engine: containercli.Podman, Rootless: true}, "", ""},
+		{"podman with a cli", containercli.Config{Engine: containercli.Podman, CLI: "docker"}, "", podman},
+		{"podman with compose", containercli.Config{Engine: containercli.Podman, Compose: "plugin"}, "", podman},
+		{"podman with a context", containercli.Config{Engine: containercli.Podman, Context: marker}, "", podman},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.cfg.Check()
+			if tt.want == "" {
+				if err != nil {
+					t.Errorf("Check = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("Check = %v, want %q", err, tt.want)
+			}
+			assertNoMarker(t, err)
+			var ce *clientcore.ConfigError
+			switch {
+			case tt.field == "" && errors.As(err, &ce):
+				t.Errorf("Check returned a %T for a message that names several fields", ce)
+			case tt.field != "" && (!errors.As(err, &ce) || ce.Field != tt.field):
+				t.Errorf("Check = %#v, want a *clientcore.ConfigError for %s", err, tt.field)
+			}
+			if _, nerr := containercli.New((&runnertest.Fake{}).Setup(nil, nil), tt.cfg); nerr == nil || nerr.Error() != tt.want {
+				t.Errorf("New = %v, want the text of Check, %q", nerr, tt.want)
 			}
 		})
 	}

@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-139 test files, 1199 test functions. Two are not tests, and both are os/exec
+148 test files, 1260 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -33,7 +33,7 @@ helper-process shims that the tests re-execute as a child:
 
 | Package | Files | Tests |
 | --- | --- | --- |
-| root (`deployutility`) | 2 | 5 |
+| root (`deployutility`) | 2 | 7 |
 | exitcode | 1 | 12 |
 | exitcode/exitcodetest | 1 | 8 |
 | abbrev | 1 | 15 |
@@ -50,17 +50,17 @@ helper-process shims that the tests re-execute as a child:
 | containerart/compose | 4 | 30 |
 | containerart/quadlet | 5 | 37 |
 | containerart/artifacttest | 1 | 17 |
-| containerart/kubernetes | 17 | 77 |
-| containerart/workload | 12 | 72 |
+| containerart/kubernetes | 17 | 78 |
+| containerart/workload | 12 | 75 |
 | containerart/writer | 6 | 32 |
 | podman | 6 | 59 |
 | systemd | 6 | 41 |
 | rootless | 3 | 44 |
-| containercli | 11 | 106 |
+| containercli | 11 | 108 |
 | containercli/inspect | 1 | 14 |
 | watch | 2 | 23 |
 | watch/watchtest | 1 | 4 |
-| kube | 15 | 129 |
+| kube | 15 | 130 |
 | kube/rbac | 2 | 18 |
 | kube/nsgate | 5 | 44 |
 | kube/kubetest | 1 | 5 |
@@ -69,16 +69,22 @@ helper-process shims that the tests re-execute as a child:
 | cataloguetest | 1 | 37 |
 | output | 3 | 43 |
 | internal/build | 1 | 4 |
-| internal/clientcore | 4 | 43 |
+| internal/clientcore | 5 | 44 |
+| envblock | 6 | 30 |
+| envblock/envblocktest | 2 | 21 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **139** | **1199** |
+| **Total** | **148** | **1260** |
 
-`internal/clientcore` has four files: `core_test.go`, `state_test.go` and `attach_test.go`
-hold the tests, and `export_test.go` holds no test, only the seams the external test package
+`internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
+`configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
 reaches (the clock, the terminal test, the console and Ctrl-C seams of an attached session, and
 the two private buffers).
+
+`envblock` has six files: `image_test.go`, `engine_test.go`, `kubernetes_test.go`, `problem_test.go`
+and `tree_test.go` hold the tests, and `fixtures_test.go` holds no test, only the good sets the other
+files spoil one key at a time.
 
 `internal/terminal` has three files: `terminal_test.go` (every platform), `terminal_linux_test.go`
 (built on Linux only) and `console_windows_test.go` (built on Windows only); the table counts the
@@ -102,6 +108,8 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestThePackageTableMatchesTheImports` | The table "Packages and imports" in `docs/developer.md` matches the imports of every Go file in the module: a package with no row, a row for no package and a differing cell all fail | new |
 | `TestTheDenyListPageMatchesTheLists` | `docs/deny-lists.md` has one section per deny list of `internal/posture`, each with the code's "Checked against" release and a table with one row per key, in the code's order, giving the reason the code returns; a missing, extra, repeated or reordered key, a differing reason and a wrong release all fail | new, plan AD |
 | `TestTheDenyListComparisonFindsWhatIsWrong` | A page built from a list and spoiled one way at a time (no section, wrong or missing release line, no table, missing, extra, repeated and reordered key, wrong reason, short row, key without backticks) draws the matching finding, and the good page draws none | new, plan AD |
+| `TestTheEnvKeysPageMatchesTheTree` | `docs/env-keys.md` has a row for every key of `envblock.Tree`, once, whose Type cell is the key's kind and whose Common or optional cell is the word for it, and a row for no key the tree lacks; the Rule column is prose and is not compared | new, plan AF |
+| `TestTheEnvKeysComparisonFindsWhatIsWrong` | A page built from a small tree and spoiled one way at a time (no table, missing, extra and repeated key, wrong type, wrong word, short row, key without backticks) draws the matching finding, and the good page draws none | new, plan AF |
 
 ### exitcode, exitcode_test.go
 
@@ -670,6 +678,7 @@ were derived by hand from the plan tables, not from the builder.
 | `TestPersistentVolume` | Cluster scope, Retain, NFS and its refusals | new (R5a) |
 | `TestPersistentVolumeClaim` | `storageClassName: ""`, volume name, access modes, quantity | new (R5a) |
 | `TestService` | Type words, selector, ports, and no name line when none is set | new (R5a) |
+| `TestServicePortsGolden` | A Service with two named ports writes each entry as name, port, targetPort and then the protocol when stated, byte for byte as `testdata/service_ports.golden` | new (plan AF) |
 
 #### custom_test.go
 
@@ -812,6 +821,7 @@ number is echoed on purpose and the tests pin that.
 | `TestParseImage` | Every accepted form splits into registry, repository, tag and digest and writes back as it came, a 128-character tag included | new |
 | `TestParseImageRefuses` | No tag or digest, a host in the repository, bad grammar in each part, a 129-character tag; the reference is never echoed | new |
 | `TestImageCheck` | The `TestParseImage` forms built by hand are accepted; a missing tag and digest, an empty repository and a bad part in each of the four are refused with the field `image`, and a part holding the marker is not shown | new (R3a) |
+| `TestImageCheckPart` | The part named for each refusal (`registry`, `repository`, `tag`, `digest`; none for a good image), the same verdict and text as `Check`, and no value shown | new (plan AF) |
 
 #### runas_test.go
 
@@ -819,6 +829,8 @@ number is echoed on purpose and the tests pin that.
 | --- | --- | --- |
 | `TestParseRunAs` | `uid:gid` including `0:0` and the largest ids; the empty string is not stated | new |
 | `TestParseRunAsRefuses` | A bare uid, names, signs, leading zeros, `default`, `image`; an out-of-range number is the only value echoed | new |
+| `TestParseID` | One plain decimal id from 0 to 2147483647 | new (plan AF) |
+| `TestParseIDRefuses` | Empty, names, signs, leading zeros, spaces, a colon pair and a number too long are refused under field `id` with the value kept out; a number above 2147483647 is refused and is the one value echoed | new (plan AF) |
 | `TestRunAsIDs` | Numbers in range are stated, one above 2147483647 is refused | new |
 | `TestRunAsRootIsStatedNotEmpty` | A stated `0:0` differs from the zero value (S3) | new |
 
@@ -1205,6 +1217,7 @@ ruled label lookups out (2026-12-09).
 | `TestBuildersCopyInputs` | No builder writes through the base or keeps the caller's file or env | new |
 | `TestComposeDigest` | 64 hex digits; independent of env order; moved by the file, a value, an extra entry, merged entries or an entry moved into the file; the caller's slice keeps its order | new |
 | `TestNewRefusesWordsOutsideTheirList` | Each `Config` word outside its list and each Docker word on Podman is the plain error naming the field, with no `Client` and no value shown | new |
+| `TestConfigCheck` | Each row of `Config.Check` per engine: a refusal of one field is a `*clientcore.ConfigError` with the field and the whole text `New` returns, the Podman words are one plain error, an accepted Config is nil, and no value is shown | new (plan AF) |
 | `TestNewChecksEnv` | An env entry that is not `KEY=VALUE` is refused on both engines and not shown | new |
 | `TestNewNilRunner` | A `Setup` with no `Runner` is refused and nothing is built | new |
 | `TestNewAcceptsEachWord` | `docker`, its CLI word and both compose words build a `Client` | new |
@@ -1250,6 +1263,7 @@ ruled label lookups out (2026-12-09).
 | `TestEndpointPodmanRunsNothing` | Podman is local only: an empty endpoint, no error, no command | new |
 | `TestRemote` | An endpoint is another host's unless it is empty or a `unix://` or `npipe://` one | new |
 | `TestComposeUpProjectFlag` | `-f - -p <project> --project-directory <dir> up -d [--force-recreate]` and `down` on the plugin (with and without a context) and the standalone binary, the file on stdin, both streams on the writers | new; cases from A `TestDockerUpAndDown` |
+| `TestComposeProjectAcceptsUnderscore` | A project with `_` is a compose project name and runs as `-p <project>`; the DNS label rule refused it before | new (plan AF) |
 | `TestManagerDeployDockerFeedsComposeOnStdin` | The file goes to compose on stdin, nothing else is on stdin, and the secret and the digest entry ride the child's env, never argv | B `internal/container/manager_test.go` `TestManagerDeployDockerFeedsComposeOnStdin` |
 | `TestComposeUpEnvMaskedInResult` | The `Result` names env keys only; neither it, the error of a failed call nor the `Echo` of a dry run shows a value or the file | new |
 | `TestComposeRefusals` | An empty file, a bad project, a directory that is empty, leads with `-`, or fails `CheckHostPath`, and a bad env entry are refused on both verbs and both cores, unshown | new |
@@ -1402,6 +1416,7 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestChecks` | Each check is nil for a good value and an `ErrNotStarted` refusal that does not show the value for a bad one | new (T7) |
 | `TestBuildersShareTheClientsArgv` | The builders and the Client's helpers write the same words | new (T7) |
 | `TestNewRefusesBadConfig` | Each Config field outside its rule is refused with the plain error, no Client and no value shown | new (T7) |
+| `TestConfigCheck` | Each row of `Config.Check`: the CLI, a `ContextFile` with a leading dash and the Context are a `*clientcore.ConfigError` with the field and the text `New` returns, a `ContextFile` refused by `charset.CheckHostPath` stays that check's plain error, an accepted Config is nil, and no value is shown | new (plan AF) |
 | `TestNewRefusesABadSetup` | A Setup with no Runner is refused with the plain check's error | new (T7) |
 | `TestNewRefusesNamespaceFlagInContext` | A context cannot carry a namespace flag or any second token into the argv | new (T7) |
 | `TestNewFlagsAreOneTokenEach` | The program, the kubeconfig and the context are single argv tokens before the method's own arguments | new (T7) |
@@ -1742,7 +1757,7 @@ Built on unix only.
 | `TestPrintedKnowsTheSummaryFailure` | `Printed` is true for a `*FailedError` direct or wrapped, false for another error and for nil | new (AE) |
 | `TestTheTallyCountsFromSeveralGoroutines` | Rows printed from several goroutines are each counted once; meaningful under `DEV_RACE=1` | new (AE) |
 
-### internal/clientcore, core_test.go, state_test.go
+### internal/clientcore, core_test.go, state_test.go, configerror_test.go
 
 External package (`clientcore_test`); `export_test.go` carries the seams. A rig is a core over
 a fake with two buffers as writers; the clock steps by a fixed amount per reading.
@@ -1792,6 +1807,68 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestAttachRestoresInterruptAndConsole` | Console, then Ctrl-C catcher, then the runner; the catcher is removed before the console is put back, on the error path too; without a terminal the console seam is not called, and with one it gets the Out file | new (T2), the seam order from A `cmd/solmq-conn-util/shell.go` |
 | `TestAttachUnderEchoTouchesNothing` | Under `Echo` (value, pointer, behind a wrapper) the line is printed, the code is 0 and neither seam is called | new (T2) |
 | `TestAnswerAnyExitKeepsStdout` | With `AnyExit`, a command that exited non-zero returns its stdout (or nil) with the classified error, rules still applied; a zero exit is as before, a never-started or cancelled run and `Echo` are as before, and `Secret` returns nil on a failure with the marker nowhere | new (T3) |
+| `TestConfigErrorText` | The text is `Config.`, the field and the rule, and `errors.As` reaches the two parts through a wrap | new (plan AF) |
+
+### envblock, image_test.go, engine_test.go, kubernetes_test.go, problem_test.go, tree_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestImageCheckPartsAndPairs` | Each refused image part is reported on the key the plan names (repository on `name`, a tag or a digest on `tag`), a credential pair on the key its text starts with, a good image has no problem, and no message shows the part or the credential | new, plan AF |
+| `TestImageCheckAtAnotherKey` | The keys follow the node the caller names, and problems come in the order of the tree: the parts, the user pair, the password pair | new, plan AF |
+| `TestImageRefWorkload` | A good reference becomes a `workload.Image`, a digest in the tag goes to `Digest`, a bad one returns the first problem | new, plan AF |
+| `TestImageRefs` | The two credential pairs carry their keys, the literal and the variable name | new, plan AF |
+| `TestDockerAndPodmanCheck` | A good set has no problem on either platform; each table row gives exactly one problem on the key it names with the platform's word, and `Spec` returns that problem as its error | new, plan AF |
+| `TestEngineWordsFollowTheSink` | Compose and quadlet take different words, so one value is refused on one platform and not the other, and each message names its own sink | new, plan AF |
+| `TestRunAsDefaultStatesNothing` | The empty string and the word `default` state no user; any other good value is stated | new, plan AF |
+| `TestDockerCheckClientAndProject` | Each client key is refused with the rule of `containercli`, only the first refusal of the three is reported, and the project name is required and a compose project name that allows `_` | new, plan AF |
+| `TestDockerClient` | The three client keys are written as given, as a Docker engine config | new, plan AF |
+| `TestDockerSpec` | Every field the plan lists from a good set; the health check only when enabled; a digest in the tag; a false `readOnlyRoot` | new, plan AF |
+| `TestSpecOfABadSetIsTheFirstProblem` | A set with problems has no `Spec`, and the error is the first problem of `Check` as a `Problem` | new, plan AF |
+| `TestEngineCheckOrder` | With every key wrong, the problems come in the order of `Tree` | new, plan AF |
+| `TestKubernetesCheck` | A good set has no problem, and each table row gives exactly one problem on the key it names | new, plan AF |
+| `TestKubernetesStatesNothing` | The empty string and `default` state no id on both keys of a pair; a pair, a single unnamed port, targetPort 0, an empty cpu and the absent optional keys are fine | new, plan AF |
+| `TestKubernetesClient` | The three client keys are written as given | new, plan AF |
+| `TestKubernetesSpec` | The mapped fields; the container pair as `RunAs`; `Root` only when the optional key is there | new, plan AF |
+| `TestKubernetesRunAs` | The pod pair is runAsUser and fsGroup, the container pair runAsUser and runAsGroup, and each returns the problems of its own keys only | new, plan AF |
+| `TestKubernetesServicePorts` | Each entry becomes a `kubernetes.ServicePort` with a targetPort of 0 filled in by the port; the error is the first problem of the entries and nothing else | new, plan AF |
+| `TestKubernetesCheckOrder` | With every key wrong, the problems come in the order of `Tree` | new, plan AF |
+| `TestProblemTextAndUnwrap` | A problem reads as its error, and `errors.As` finds the `FieldError` behind it, with the key as its field and the value only where the check showed one | new, plan AF |
+| `TestProbsRenameAndSkipNil` | `add` renames the check's field to the key and keeps a value the check showed; `add`, `err` and `when` record nothing for a nil result or an empty value | new, plan AF |
+| `TestRequired` | An empty required key is recorded and reported unset; a set one is not | new, plan AF |
+| `TestConfigProblem` | A client's `ConfigError` gives its rule under the key of its field with no `Config.` text; any other error is kept whole under the key for the empty field | new, plan AF |
+| `TestFirstUnder` | The first problem under a key prefix comes back as an error, or nil | new, plan AF |
+| `TestKindString` | Each kind has the word the page writes, and an unknown one says so | new, plan AF |
+| `TestTreeCountsAndOrder` | 51 common keys and 15 optional ones, no path twice, in file order, with the keys of an optional block together | new, plan AF |
+| `TestTreeIsFresh` | Changing the slice a call returned does not change the next one | new, plan AF |
+| `TestBlockTagsMatchTheTree` | The yaml tags of the blocks, composed as a tool composes them, name exactly the paths of `Tree` with its kinds; a plain name on every key, and the inline tag only on a block it holds | new, plan AF |
+| `TestBlocksHaveNoUnmarshaler` | No block has an `UnmarshalYAML` method, on the value or the pointer, since it would make yaml.v3 refuse the other keys of every struct that inlines it | new, plan AF |
+| `TestRootfulKey` | The key `rootless.Decide` is given is the one in the tree | new, plan AF |
+
+### envblock/envblocktest, document_test.go, envblocktest_test.go
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestSampleMatchesTheGolden` | `Sample` is the committed file `testdata/sample.yaml`, and is plain ASCII | new, plan AF |
+| `TestSampleHoldsEveryCommonKey` | The sample document has a line for each common key and none for an optional one | new, plan AF |
+| `TestSampleValuesMatchTheTree` | The table has a value for every key of the tree except a list and for nothing else, each of the key's kind, each string using only characters that need no escaping in a double-quoted YAML string | new, plan AF |
+| `TestSampleValuesPassTheChecks` | The sets built from the sample values have no problem and a `Spec`, so a tool's own checks accept the sample | new, plan AF |
+| `TestDocumentWithOptionalKeys` | The optional keys come out in their nodes, in the tree's order, in the same plain style | new, plan AF |
+| `TestStrictDoc` | The document of the top level is the bare key, a node nests it in flow style and a list entry puts it in a one-entry list | new, plan AF |
+| `TestNodes` | A node is listed once, parents first, in the order of the tree, and only for keys the tool has | new, plan AF |
+| `TestShapeAndValuesLookThroughPointersAndLists` | `shape` sees the keys behind a pointer, a list of pointers and a pointer inline block; `values` reads the first entry of a list and nothing behind a nil pointer or in an empty list | new, plan AF |
+| `TestShapeStopsAtAStructThatHoldsItself` | A tool key of a type that holds itself ends the walk instead of running for ever, and the keys after it are still read | new, plan AF |
+| `TestTypeOKAndDescribe` | A list wants a slice of structs, an optional key may be a pointer, a `*bool` key may not be anything else, and the wanted type is described accordingly | new, plan AF |
+| `TestCheckPassesATool` | A tool with every key, one with pointer optional keys and one with no healthCheck block at all pass | new, plan AF |
+| `TestCheckRefusesAToolWithoutTheFunctions` | A nil `New` or `Decode`, and a `New` that does not return a pointer to a struct, are refused alone and call nothing | new, plan AF |
+| `TestCheckFindsMissingCommonKeys` | A root with one key says what else is missing and ends the check there, so `Decode` is never called | new, plan AF |
+| `TestCheckFindsAWrongType` | A common key and an optional key of the wrong type are named with the type the tree wants; a pointer to an optional key's type is fine | new, plan AF |
+| `TestCheckFindsAHalfOptionalBlock` | A healthCheck with some of its keys names what it has and what it lacks, once | new, plan AF |
+| `TestCheckFindsASampleThatDoesNotDecode` | A `Decode` that fails on the sample says so, wraps the cause, and is not blamed for strictness, since an error is a refusal | new, plan AF |
+| `TestCheckFindsAValueThatDoesNotLand` | A value that lands elsewhere, a `*bool` left nil, an empty list and a decoder that fills nothing are each found at their path | new, plan AF |
+| `TestCheckFindsALenientDecoder` | A decoder that accepts the unknown key is named at every node the tool has, in the order of nodes, the optional healthCheck blocks counted | new, plan AF |
+| `TestCheckCatchesAPanic` | A `Decode` that panics is one finding with the hint, whether it panics on every document or only on the first strictness document, and the panic does not escape | new, plan AF |
+| `TestAssertRecordsTheFindings` | A good tool records nothing; a bad one records one report that holds every finding | new, plan AF |
+| `TestYamlFields` | A field with no tag has the lower-cased name, a tag's options other than inline are ignored, `-` and an unexported field are skipped, and a non-struct has no fields | new, plan AF |
 
 ### internal/terminal, terminal_test.go, terminal_linux_test.go, console_windows_test.go
 
@@ -1844,7 +1921,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from AE, the summary and the exit-code check of plan AE (2026-12-12; AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from AF, the shared env blocks of plan AF (2026-12-12; AE was 99.9%, AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

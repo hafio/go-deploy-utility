@@ -1,12 +1,14 @@
 package kubernetes_test
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/containerart/kubernetes"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
+	"github.com/hafio/go-deploy-utility/goldentest"
 )
 
 // TestNamespace: the document is the three lines of identity and metadata with the
@@ -141,15 +143,16 @@ func TestPersistentVolumeClaim(t *testing.T) {
 	}
 }
 
-// TestService: the type has no default, the selector is sorted and quoted, the port is
-// two numbers with no name line, a stated protocol is upper-cased after them; a bad type,
-// selector or port is refused.
+// TestService: the type has no default, the selector is sorted and quoted, an unnamed port
+// is two numbers with no name line, a stated protocol is written after them, a named port
+// writes its name first, and the golden holds two named ports; a bad type, selector or
+// port is refused.
 func TestService(t *testing.T) {
-	svc := func(typ string, sel map[string]string, p workload.Port) kubernetes.Manifest {
-		return one(kubernetes.Service{Meta: meta("svc", "ns"), Type: typ, Selector: sel, Port: p})
+	svc := func(typ string, sel map[string]string, ports ...kubernetes.ServicePort) kubernetes.Manifest {
+		return one(kubernetes.Service{Meta: meta("svc", "ns"), Type: typ, Selector: sel, Ports: ports})
 	}
 	sel := map[string]string{"b": "2", "app": "x"}
-	out := text(t, svc("NodePort", sel, workload.Port{Host: "30080", Container: "8080", Protocol: "udp"}))
+	out := text(t, svc("NodePort", sel, kubernetes.ServicePort{Port: 30080, TargetPort: 8080, Protocol: "UDP"}))
 	want := "spec:\n  type: NodePort\n  selector:\n    \"app\": \"x\"\n    \"b\": \"2\"\n  ports:\n" +
 		"    - port: 30080\n      targetPort: 8080\n      protocol: UDP\n"
 	if !strings.HasSuffix(out, want) {
@@ -158,10 +161,13 @@ func TestService(t *testing.T) {
 	if strings.Contains(out, "      name:") {
 		t.Errorf("the port has a name line:\n%s", out)
 	}
-	if !strings.HasSuffix(text(t, svc("LoadBalancer", sel, workload.Port{Host: "80", Container: "80"})), "      targetPort: 80\n") {
+	if !strings.HasSuffix(text(t, svc("LoadBalancer", sel, kubernetes.ServicePort{Port: 80, TargetPort: 80})), "      targetPort: 80\n") {
 		t.Errorf("a port with no protocol still wrote one")
 	}
-	p := workload.Port{Host: "80", Container: "80"}
+	p := kubernetes.ServicePort{Port: 80, TargetPort: 80}
+	named := func(name string, port int) kubernetes.ServicePort {
+		return kubernetes.ServicePort{Name: name, Port: port, TargetPort: port}
+	}
 	for _, c := range []struct {
 		name string
 		m    kubernetes.Manifest
@@ -174,15 +180,35 @@ func TestService(t *testing.T) {
 		{"bad selector key", svc("ClusterIP", map[string]string{"a b " + marker: "x"}, p), "selector.key: "},
 		{"reserved selector key", svc("ClusterIP", map[string]string{"services.solace.com/x": "x"}, p), "selector.key "},
 		{"bad selector value", svc("ClusterIP", map[string]string{"a": "x y " + marker}, p), "selector.value: "},
-		{"no port", svc("ClusterIP", sel, workload.Port{}), "port: "},
-		{"bind address", svc("ClusterIP", sel, workload.Port{IP: "10.0.0.1", Host: "80", Container: "80"}), "port: has a bind address"},
-		{"host range", svc("ClusterIP", sel, workload.Port{Host: "80-81", Container: "80-81"}), "port: is a range"},
-		{"container range", svc("ClusterIP", sel, workload.Port{Host: "80-81", Container: "90-91"}), "port: is a range"},
-		{"port out of range", svc("ClusterIP", sel, workload.Port{Host: "70000", Container: "80"}), "port "},
+		{"no ports", svc("ClusterIP", sel), "ports: is empty"},
+		{"port zero", svc("ClusterIP", sel, kubernetes.ServicePort{TargetPort: 80}), `ports[0].port "0": is outside 1 to 65535`},
+		{"port too big", svc("ClusterIP", sel, kubernetes.ServicePort{Port: 70000, TargetPort: 80}), `ports[0].port "70000": is outside`},
+		{"target zero", svc("ClusterIP", sel, kubernetes.ServicePort{Port: 80}), `ports[0].targetPort "0": is outside`},
+		{"target too big", svc("ClusterIP", sel, kubernetes.ServicePort{Port: 80, TargetPort: 65536}), `ports[0].targetPort "65536": is outside`},
+		{"lower-case protocol", svc("ClusterIP", sel, kubernetes.ServicePort{Port: 80, TargetPort: 80, Protocol: "tcp"}), "ports[0].protocol: must be TCP or UDP"},
+		{"other protocol", svc("ClusterIP", sel, kubernetes.ServicePort{Port: 80, TargetPort: 80, Protocol: "SCTP"}), "ports[0].protocol: must be TCP or UDP"},
+		{"bad name", svc("ClusterIP", sel, named("Web_"+marker, 80)), "ports[0].name: must be a DNS label"},
+		{"several unnamed", svc("ClusterIP", sel, named("web", 80), p), "ports[1].name: is empty"},
+		{"repeated name", svc("ClusterIP", sel, named("web", 80), named("web", 81)), "ports[1].name: repeats"},
 	} {
 		err := refuse(t, c.name, c.m)
 		if !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want it to contain %q", c.name, err, c.want)
 		}
+	}
+}
+
+// TestServicePortsGolden: a Service with two named ports writes each entry as name, port,
+// targetPort and then the protocol when stated, and matches testdata/service_ports.golden.
+func TestServicePortsGolden(t *testing.T) {
+	got := text(t, one(kubernetes.Service{
+		Meta: meta("solmq", "ns"), Type: "ClusterIP", Selector: map[string]string{"app": "solmq"},
+		Ports: []kubernetes.ServicePort{
+			{Name: "amqp", Port: 5672, TargetPort: 5672},
+			{Name: "metrics", Port: 9100, TargetPort: 9101, Protocol: "TCP"},
+		},
+	}))
+	if err := goldentest.File(filepath.Join("testdata", "service_ports.golden"), []byte(got), false); err != nil {
+		t.Error(err)
 	}
 }

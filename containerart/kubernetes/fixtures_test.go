@@ -200,7 +200,7 @@ func fixtureAStorage() kubernetes.Manifest {
 				Meta:     meta("solmq", "ns"),
 				Type:     "ClusterIP",
 				Selector: map[string]string{"app": "solmq"},
-				Port:     workload.Port{Host: "8080", Container: "8080"},
+				Ports:    []kubernetes.ServicePort{{Port: 8080, TargetPort: 8080}},
 			},
 		},
 	}
@@ -388,7 +388,7 @@ func fixtureRefs() kubernetes.Manifest {
 			kubernetes.PersistentVolumeClaim{Meta: meta("solmq-libs", "ns"), Storage: "2Gi", VolumeName: "solmq-libs-ns"},
 			kubernetes.Service{
 				Meta: meta("solmq", "ns"), Type: "ClusterIP", Selector: map[string]string{"app": "solmq"},
-				Port: workload.Port{Host: "8080", Container: "8080"},
+				Ports: []kubernetes.ServicePort{{Port: 8080, TargetPort: 8080}},
 			},
 			brokerCR("ns"),
 			rawServiceAccount("ns"),

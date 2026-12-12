@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hafio/go-deploy-utility/containerart/kubernetes"
+	"github.com/hafio/go-deploy-utility/internal/clientcore"
 	"github.com/hafio/go-deploy-utility/kube"
 	"github.com/hafio/go-deploy-utility/runner"
 	"github.com/hafio/go-deploy-utility/runner/runnertest"
@@ -159,6 +160,69 @@ func TestNewRefusesBadConfig(t *testing.T) {
 			var re *runner.Error
 			if errors.As(err, &re) {
 				t.Errorf("err = %v, want the plain error and not a *runner.Error", err)
+			}
+		})
+	}
+}
+
+// TestConfigCheck: each row of Config.Check. The CLI, a ContextFile with a leading dash and
+// the Context are a *clientcore.ConfigError with the field and the whole text of what New
+// returns; a ContextFile that charset.CheckHostPath refuses stays that check's plain
+// error; an accepted Config is nil; no value is shown.
+func TestConfigCheck(t *testing.T) {
+	const (
+		dash    = "Config.ContextFile starts with '-', which kubectl would read as a flag (the value is not shown)"
+		ctxRule = "Config.Context is not a context name: one word with no whitespace, control or shell " +
+			"character, not starting with '-' (the value is not shown)"
+	)
+	for _, tt := range []struct {
+		name  string
+		cfg   kube.Config
+		field string // the ConfigError's Field; empty for a plain error or none
+		want  string // the whole text; empty when the Config is accepted
+		part  string // part of a plain error's text, when want is empty and the Config is refused
+	}{
+		{"empty", kube.Config{}, "", "", ""},
+		{"kubectl", kube.Config{CLI: "kubectl"}, "", "", ""},
+		{"oc", kube.Config{CLI: "oc"}, "", "", ""},
+		{"cli outside the list", kube.Config{CLI: "docker" + marker}, "CLI",
+			"Config.CLI must be empty, kubectl or oc; no other program is accepted", ""},
+		{"kubeconfig", kube.Config{ContextFile: "/k/config"}, "", "", ""},
+		{"kubeconfig with a leading tilde", kube.Config{ContextFile: "~/" + marker}, "", "", "Config.ContextFile"},
+		{"kubeconfig with a control character", kube.Config{ContextFile: "/k/" + marker + "\x07"}, "", "", "Config.ContextFile"},
+		{"kubeconfig with a leading dash", kube.Config{ContextFile: "-" + marker}, "ContextFile", dash, ""},
+		{"context", kube.Config{Context: "prod"}, "", "", ""},
+		{"context with a leading dash", kube.Config{Context: "-" + marker}, "Context", ctxRule, ""},
+		{"context with whitespace", kube.Config{Context: marker + " x"}, "Context", ctxRule, ""},
+		{"context with a shell character", kube.Config{Context: marker + ";x"}, "Context", ctxRule, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.cfg.Check()
+			var ce *clientcore.ConfigError
+			switch {
+			case tt.want == "" && tt.part == "":
+				if err != nil {
+					t.Errorf("Check = %v, want nil", err)
+				}
+				return
+			case tt.want == "":
+				if err == nil || !strings.Contains(err.Error(), tt.part) {
+					t.Fatalf("Check = %v, want it to name %s", err, tt.part)
+				}
+				if errors.As(err, &ce) {
+					t.Errorf("Check returned a %T for another package's check", ce)
+				}
+			default:
+				if err == nil || err.Error() != tt.want {
+					t.Fatalf("Check = %v, want %q", err, tt.want)
+				}
+				if !errors.As(err, &ce) || ce.Field != tt.field {
+					t.Errorf("Check = %#v, want a *clientcore.ConfigError for %s", err, tt.field)
+				}
+			}
+			assertNoMarker(t, err)
+			if _, nerr := kube.New((&runnertest.Fake{}).Setup(nil, nil), tt.cfg); nerr == nil || nerr.Error() != err.Error() {
+				t.Errorf("New = %v, want the error of Check, %v", nerr, err)
 			}
 		})
 	}

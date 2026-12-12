@@ -11,6 +11,8 @@ no image, no binaries; consumers fetch the tag.
   data and never execute. Clients (`containercli`, `podman`, `systemd`, `kube`
   `Client`) execute one operation each, only through the `runner.Runner` in the
   `runner.Setup` the tool hands in. Full rules: docs/developer.md "Rules for shared code".
+- The env keys both tools share are the module's own, in `envblock` (P6, 2026-12-12); a key
+  of one tool is still passed in by that tool.
 - Common artifacts and operations live in the module; customisation and
   orchestration stay in the tools (2026-11-15). Standard library first; any
   dependency is pinned exactly with its reason in the change.
