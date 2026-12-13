@@ -305,7 +305,8 @@ Asked at a step's go-ahead, with that step's note (each is listed in the readers
 
 The first of these notes is [steps 0 and 1](2026-12-12-plan-adoption-step-1.md), drafted
 2026-12-12 with the owner's answers to its choices 1 to 8; its last points (upper case,
-`convert`, the gates in A and B) were answered 2026-12-13.
+`convert`, the gates in A and B) were answered 2026-12-13, and the note was approved the same
+day with one addition to step 0 in A.
 
 ## Corrections to earlier records
 

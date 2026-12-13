@@ -2,7 +2,8 @@
 
 The first go-ahead note of the round planned in [plan AH](2026-12-12-plan-adoption.md).
 Drafted 2026-12-12. The owner answered choices 1 to 8 the same day and the last four points
-on 2026-12-13, plan AH's shape among them. The note itself is NOT approved yet (see "Open").
+on 2026-12-13, plan AH's shape among them. Approved 2026-12-13 (owner: "both both"), with one
+addition to step 0 in A (the three `dockergen` tests, below).
 
 A is solmq-conn-util, B is solace-util, M is this module. The choices with their samples are in
 `erika-fb-tmp/road11-step1/`; the reads behind them are `erika-fb-tmp/road11/findings/`
@@ -48,9 +49,17 @@ commit per tool:
 - `go.work` points at this checkout and stays untracked (A's `.gitignore` has it on the
   branch; B's is checked).
 - The `toolchain` line of `go.mod` says go1.27.5, as M's.
-- The `build` task stamps M's version into the binary (`internal/libver`, docs/consuming.md).
+- The `build` task stamps M's version into the binary (`internal/libver`, docs/consuming.md):
+  the version `go list -m` gives for the module, or `devel` when `go.work` replaces it with
+  this checkout, so a local build never claims a release it was not built from.
+- In A only (added on approval, owner 2026-12-13): `TestRenderFull_WithEverything`,
+  `TestRenderFull_Minimal` and `TestRenderResources` in `internal/dockergen` take the list
+  layout M writes since plan AG (the dash at the parent key's indent). Through `go.work` they
+  fail on the branch today; against the pinned v0.1.3 they pass.
 
-No behaviour changes in step 0.
+A's `main` was merged into its branch on 2026-12-13 (merge `9413263`). Both tools already carry
+the toolchain line and an untracked `go.work`, so each commit holds the stamp, and A's also the
+three tests. No behaviour changes in step 0.
 
 ## Step 1 in M
 
@@ -150,11 +159,9 @@ Nothing else changes in M; `paritydoc/body.md` waits for step 6.
 
 ## Open
 
-- The owner's yes to this note.
-
-Answered 2026-12-13: upper case in B's names is refused (U1); `convert` writes the password as
-material (C2; C1, `existing: <name>`, was recommended); the session runs the gates in A and B
-(choice 9); plan AH's shape is approved.
+Nothing. Answered 2026-12-13: upper case in B's names is refused (U1); `convert` writes the
+password as material (C2; C1, `existing: <name>`, was recommended); the session runs the gates
+in A and B (choice 9); plan AH's shape is approved; this note is approved.
 
 ## Tests
 
