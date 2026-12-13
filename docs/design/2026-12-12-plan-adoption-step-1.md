@@ -104,7 +104,23 @@ refused, on both sinks; `envblock`'s engine table has two rows (`5m`, `6898`) on
 scan, race test, cov 99.9% (the same six functions below 100%). In A, `checkMemoryFloor`,
 `minContainerMemory` and `containerMemoryRE` went; `TestContainerResourcesRejected` expects the
 module's problem, and `TestSharedProblemsFirstAndOnce` keeps its order check with A's
-`libs.dir` rule as the own problem. A's gates green, cov 96.4% as before.
+`libs.dir` rule as the own problem. A's gates green, cov 96.4% as before. (Committed as
+90b0045 in M and 52efbf0 in A; replaced by the correction below.)
+
+Corrected 2026-12-14 (owner: "M should only refuse values without units, A need to gate with
+6m floor"): M has no floor. `workload.ValidMemory` refuses a compose or quadlet memory limit
+written without a unit (b, k, m or g, either case), since a bare number is read as bytes, so
+`6898` meant as megabytes is refused at load. Kubernetes quantities are unchanged (my reading:
+the ruling is about the docker and podman keys). A's own `checkMemoryFloor` comes back as it
+was; its bare-number rows now expect the module's problem.
+
+As built (2026-12-14): `memoryFloor` and `sizeBytes` went; `ValidMemory` refuses a value whose
+last character is not a unit ("has no unit: write b, k, m or g after the number, for example
+512m; a bare number would be read as bytes"); shm-size still takes a bare number.
+`TestValidMemoryAndShmSize` and one `envblock` engine row (`6898`) cover it, the shared
+`validSpec` memory became `512M`, and `docs/env-keys.md` names the unit. Gates: build, vet,
+test, scan, race test, cov 99.9% (the same six). In A the floor is back; its pattern now
+requires the unit, so a bare number gets the module's problem alone. A's gates green, cov 96.4%.
 
 ## Step 1 in A
 
@@ -209,6 +225,32 @@ golden of a rendered artifact changed.
   env file, the README and the docs follow; a new migration page, which says to take the old
   compose project down first; one test calling `envblocktest.Assert`.
 - The comment bug in `convert` (`admin.additionalUsers` for `semp.additionalUsers`) is fixed.
+
+As built in B (2026-12-14; five fix rounds, an independent review and its re-check, gates green,
+cov 97.8% against 97.7%):
+
+- `needsFullEnv` marks `validate`, `deploy` and `generate`, which run `config.Load`; every other
+  command runs `config.LoadLight`. The light path holds every value that is present to its
+  grammar (`presentProblems` keeps a module problem only where its key holds a value;
+  `validateLightValues` runs B's own grammars) and skips only not-stated checks, cross-key
+  rules and B's product rules. An unset `...Env` variable is left empty there and fails where
+  it is used, naming the key. A light `broker` command refuses a missing `kubernetes.name` or
+  `kubernetes.namespace` before any prompt.
+- The CR and Secret goldens changed in their Secret names only: the sample's old names are
+  ignored now, so the derived names show. This is the one exception to "no golden changes".
+- The four Kubernetes ids are not filled in step 1, since filling them changes the CR; the fill
+  moves to step 2 with the renderers. Container names follow the module's DNS-label rule.
+  `podman.quadletDir` and `podman.baseDir` are unknown keys and the legacy cert-bundle cleanup
+  went (E19, E20). A bare port entry is written with both sides, through the module's port type.
+- Found in review and built: the CR values B writes as-is are held to their grammar on both
+  paths (`serviceAccount`, `storage.class` and the claims as DNS subdomains, the anti-affinity
+  namespaces as labels, `loadBalancer.ip` as MetalLB's address list, `ipPool` as a subdomain,
+  the nodeAffinity operator); `dataDir` must be absolute, not start with `-` and not be the
+  root, at load and again before `--delete-data`; memory below the tier's memory is refused.
+- `--allow-command` widens nothing for the client keys now (open for step 3, as in A). The
+  generator page takes the new keys and mirrors the new rules (its JavaScript is untested).
+  Five passages of B's CLAUDE.md follow the new code (owner: yes). Nine `internal/broker` and
+  `internal/k8s` files that were not gofmt-clean at the last commit are left alone.
 
 ## Both tools
 

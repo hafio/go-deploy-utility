@@ -29,7 +29,7 @@ func validSpec() Spec {
 		Timezone: "Europe/Paris",
 		Env:      []EnvVar{{Name: "JAVA_TOOL_OPTIONS", Value: "-Xmx1g -Dkey=value"}},
 		Ports:    []Port{{Host: "8080", Container: "8080"}},
-		Memory:   "536870912",
+		Memory:   "512M",
 		Secrets: []Secret{{
 			Name: "mq-password", Target: "/run/secrets/mq-password", EnvVar: "MQ_PASSWORD", Key: "password", Volume: "secrets",
 		}},
