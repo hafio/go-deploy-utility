@@ -1,7 +1,8 @@
 # Plan AH: the adoption round of each tool
 
 Road piece 11 of "Road to the breaking tag" ([plan T](2026-12-06-plan-t-clients.md)).
-Drafted 2026-12-12. NOT approved. The seven choices put with it were answered the same day
+Drafted 2026-12-12. Shape approved 2026-12-13 (the steps 0 to 6 and the order M, A, B; each
+step still needs its own yes). The seven choices put with it were answered the same day
 (see "Open choices") and are built by [plan AG](2026-12-12-plan-module-gaps.md).
 
 It fixes the order in which each tool moves onto the module's final API, what each step
@@ -303,7 +304,8 @@ Asked at a step's go-ahead, with that step's note (each is listed in the readers
   left open.
 
 The first of these notes is [steps 0 and 1](2026-12-12-plan-adoption-step-1.md), drafted
-2026-12-12 with the owner's answers to its choices 1 to 8.
+2026-12-12 with the owner's answers to its choices 1 to 8; its last points (upper case,
+`convert`, the gates in A and B) were answered 2026-12-13.
 
 ## Corrections to earlier records
 
@@ -330,7 +332,8 @@ The first of these notes is [steps 0 and 1](2026-12-12-plan-adoption-step-1.md),
 
 Agents build each step, at a level fitted to the work (owner, 2026-12-12); the session
 reviews the diff. In M the session runs the gates (the exception of 2026-12-10). In A and B
-the owner runs every gate and makes every commit, unless the owner says otherwise at step 0.
+the session runs the dev-script gates on the adoption branches (owner 2026-12-13) and the
+owner makes every commit.
 
 ## Verification
 

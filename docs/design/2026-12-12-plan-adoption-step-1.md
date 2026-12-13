@@ -1,8 +1,8 @@
 # Plan AH, steps 0 and 1: the branches and the env file
 
 The first go-ahead note of the round planned in [plan AH](2026-12-12-plan-adoption.md).
-Drafted 2026-12-12. NOT approved. The owner answered choices 1 to 8 the same day; four points
-are still open (see "Open").
+Drafted 2026-12-12. The owner answered choices 1 to 8 the same day and the last four points
+on 2026-12-13, plan AH's shape among them. The note itself is NOT approved yet (see "Open").
 
 A is solmq-conn-util, B is solace-util, M is this module. The choices with their samples are in
 `erika-fb-tmp/road11-step1/`; the reads behind them are `erika-fb-tmp/road11/findings/`
@@ -26,14 +26,15 @@ A is solmq-conn-util, B is solace-util, M is this module. The choices with their
 
 | # | Choice | Answer |
 | --- | --- | --- |
-| 1 | B: names inside the broker's keys | 1B: "- and . passes, tested". Lower-case letters, digits, `-` and `.`; `_` is refused. Upper case is open |
+| 1 | B: names inside the broker's keys | 1B: "- and . passes, tested". Lower-case letters, digits, `-` and `.`; `_` is refused. Upper case is refused (U1, 2026-12-13) |
 | 2 | B: the port rules B keeps | 2B: "k8 common behavior should reside in M" |
-| 3 | B: the three old Secret-name keys | "ignore old keys ... updating it now: validate also ignore" |
+| 3 | B: the three old Secret-name keys | "ignore old keys ... updating it now: validate also ignore". `convert`: C2, the password as material (2026-12-13) |
 | 4 | B: the default compose project | 4A: `solace-event-brokers`, with a migration note |
 | 5 | B: the mate site's command key | 5A: `cli`, `context`, `contextFile` |
 | 6 | Both: M's list of problems | 6A: the whole list is printed, then the tool stops |
 | 7 | B: `convert` and a wrapped kubectl | 7A: `cli: kubectl` and a warning |
 | 8 | A: the spelling of A's own keys | "only top level keys are camel, the rest will remain kebab or follow the original convention (what it ultimately lands up in)" |
+| 9 | Who runs the gates in A and B | The session runs the dev-script gates on the adoption branches (2026-12-13); the owner commits |
 
 Answer 3 replaces the answer of 2026-11-27, which had `validate` warn. Answer 8 narrows E1 and
 P5: four nested keys that would have become camelCase stay as they are.
@@ -111,14 +112,19 @@ Nothing else changes in M; `paritydoc/body.md` waits for step 6.
   `secrets.<kind>.existing` when that is stated; both is an error.
 - B fills its defaults before M's check (`b1-env-artifacts.md`, 2.4), `docker.projectName`
   `solace-event-brokers` among them. `network.mode` is no longer filled.
-- B's own rules run after M's check: the names of nodes and users (answer 1); a Service port
+- B's own rules run after M's check: the names of nodes and users (answer 1: an upper-case
+  letter is refused, never lower-cased on load, so a standalone host whose own name breaks
+  the rule needs `redundancy.primary.name` stated); a Service port
   name held to `workload.ValidPortName`, since the operator copies it to the container port;
   unique container ports; the cpuset count against the tier; `monitorCpuset`; an absolute
   `dataDir`; the version gate; an id of 0; a digest in `image.tag`; the length of
   `<name>-monitor` under `sameHost`; `loadBalancer` keys only with `LoadBalancer`.
   B's own unique-service-port check goes: M's replaces it.
 - B prints M's whole list, then stops; its own rules still stop at the first.
-- `convert` writes the new keys, and maps `KUBE` by answer 7. The generator page, the sample
+- `convert` writes the new keys, and maps `KUBE` by answer 7. When the old file holds both
+  the admin password and an old Secret name, `convert` writes the password as material (C2,
+  owner 2026-12-13): B builds the Secret under its derived name, the old Secret stays behind
+  in the cluster, and `convert` and the migration page say so. The generator page, the sample
   env file, the README and the docs follow; a new migration page, which says to take the old
   compose project down first; one test calling `envblocktest.Assert`.
 - The comment bug in `convert` (`admin.additionalUsers` for `semp.additionalUsers`) is fixed.
@@ -144,13 +150,11 @@ Nothing else changes in M; `paritydoc/body.md` waits for step 6.
 
 ## Open
 
-- Upper case in B's node and user names: refuse it (U1, recommended) or lower-case it on load
-  (U2). Either way a standalone host whose own name breaks the rule needs
-  `redundancy.primary.name` stated.
-- What `convert` writes when the old file has both the admin password and an old Secret name:
-  `existing: <name>` without the password (C1, recommended) or the password as material (C2).
-- Who runs the gates in A and B (choice 9).
-- The owner's yes to plan AH's shape, and then to this note.
+- The owner's yes to this note.
+
+Answered 2026-12-13: upper case in B's names is refused (U1); `convert` writes the password as
+material (C2; C1, `existing: <name>`, was recommended); the session runs the gates in A and B
+(choice 9); plan AH's shape is approved.
 
 ## Tests
 
@@ -166,8 +170,8 @@ Nothing else changes in M; `paritydoc/body.md` waits for step 6.
 
 Agents build each part, at a level fitted to the work: M first, then A, then B, each on the
 tool's branch `adopt/go-deploy-utility`, which the owner has checked out. The session reviews
-every diff. Gates in M are the session's; gates in A and B follow the answer to choice 9. The
-owner commits.
+every diff. The session runs the dev-script gates in M and, on the adoption branches, in A and
+B (owner 2026-12-13); it never checks out, pushes or tags. The owner commits.
 
 ## Verification
 
