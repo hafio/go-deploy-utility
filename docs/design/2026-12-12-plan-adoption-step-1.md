@@ -88,6 +88,24 @@ Rows were added to `TestService`, `TestKubernetesCheck` and `TestKubernetesState
 the totals stay 151 files and 1286 functions. Gates: build, vet, test, scan, race test, cov
 99.9% (the same six functions below 100%).
 
+Added 2026-12-14 (owner: "similar to k8, library should refuse any well known standards (if
+unit is required by platform, library will prevent it)"): `workload.ValidMemory` refuses a
+compose or quadlet memory limit below 6m (6291456 bytes), the least docker and podman accept
+for a container, so `docker.resources.memory` and `podman.resources.memory` fail at load
+rather than at the end of a deploy. A bare number stays a byte count, since both engines take
+it. The message does not show the value. A's own floor (`checkMemoryFloor`) goes, and its
+rows expect the module's problem.
+
+As built (2026-12-14): `ValidMemory` runs the grammar first, then `sizeBytes` (a count at or
+above the floor is not multiplied, so nothing overflows). `TestValidMemoryAndShmSize` splits
+its rows into accepted, below the floor (still a valid shm-size), too large to multiply and
+refused, on both sinks; `envblock`'s engine table has two rows (`5m`, `6898`) on
+`<platform>.resources.memory`; `docs/env-keys.md` says at least 6m. Gates: build, vet, test,
+scan, race test, cov 99.9% (the same six functions below 100%). In A, `checkMemoryFloor`,
+`minContainerMemory` and `containerMemoryRE` went; `TestContainerResourcesRejected` expects the
+module's problem, and `TestSharedProblemsFirstAndOnce` keeps its order check with A's
+`libs.dir` rule as the own problem. A's gates green, cov 96.4% as before.
+
 ## Step 1 in A
 
 - The decoder is strict. `TestParseEnvUnknownKeyIgnored` turns into its opposite. An unknown
@@ -172,11 +190,18 @@ golden of a rendered artifact changed.
   letter is refused, never lower-cased on load, so a standalone host whose own name breaks
   the rule needs `redundancy.primary.name` stated); a Service port
   name held to `workload.ValidPortName`, since the operator copies it to the container port;
-  unique container ports; the cpuset count against the tier; `monitorCpuset`; an absolute
+  unique container ports; the cpuset count against the tier; a stated memory below the tier's
+  default memory (owner 2026-12-14: "B will additionally refuse any memory that is less than
+  the tier specification"), on every platform; `monitorCpuset`; an absolute
   `dataDir`; the version gate; an id of 0; a digest in `image.tag`; the length of
   `<name>-monitor` under `sameHost`; `loadBalancer` keys only with `LoadBalancer`.
   B's own unique-service-port check goes: M's replaces it.
 - B prints M's whole list, then stops; its own rules still stop at the first.
+- Only `validate`, `deploy` and `generate` need the full env file, as in A (owner 2026-12-13:
+  "Same as A"). Every other command decodes strictly, runs the guards on the keys that reach a
+  shell, and works with a file that holds only the keys it uses. `remove` keeps the delete set
+  it has: the broker CR rendered from the file and the Secrets B builds under their derived
+  names, never a Secret the file only names, with `can-i delete` asked only for those kinds.
 - `convert` writes the new keys, and maps `KUBE` by answer 7. When the old file holds both
   the admin password and an old Secret name, `convert` writes the password as material (C2,
   owner 2026-12-13): B builds the Secret under its derived name, the old Secret stays behind

@@ -158,17 +158,53 @@ func kubeSuffixes() []string {
 	return []string{"k", "M", "G", "T", "P", "E", "Ki", "Mi", "Gi", "Ti", "Pi", "Ei"}
 }
 
+// memoryFloor is the least memory limit docker and podman accept for a container, 6m.
+const memoryFloor = 6 << 20
+
 // ValidMemory checks a memory limit. Compose and quadlet take a number with an
-// optional b, k, m or g in either case. Kubernetes takes the quantity grammar (E12):
-// digits with an optional single fraction, then nothing, k, M, G, T, P, E, Ki, Mi,
-// Gi, Ti, Pi, Ei or an exponent such as e6. A bare m, u or n is refused on Kubernetes
-// with a message that says to write Mi or M, since m would be milli-bytes. The value
-// is not echoed.
+// optional b, k, m or g in either case, binary multiples (k is 1024), and refuse a
+// limit below 6m, 6291456 bytes, the least docker and podman accept for a container.
+// A bare number is a byte count, so 6898 is refused and 6291456 passes. Kubernetes
+// takes the quantity grammar (E12): digits with an optional single fraction, then
+// nothing, k, M, G, T, P, E, Ki, Mi, Gi, Ti, Pi, Ei or an exponent such as e6, and has
+// no floor here. A bare m, u or n is refused on Kubernetes with a message that says to
+// write Mi or M, since m would be milli-bytes. The value is not echoed.
 func ValidMemory(sink Sink, s string) *FieldError {
 	if sink == SinkKubernetes {
 		return kubeQuantity("memory", s)
 	}
-	return sizeCheck("memory", sink, s)
+	if f := sizeCheck("memory", sink, s); f != nil {
+		return f
+	}
+	if sizeBytes(s) < memoryFloor {
+		return fail("memory", "is below 6m, the least docker and podman accept for a container: write at "+
+			"least 6m, or leave the field empty (the value is not shown)")
+	}
+	return nil
+}
+
+// sizeBytes reads a size that sizeCheck passed, as bytes. A count of memoryFloor or
+// more is returned as it is, since any unit only raises it, which keeps the
+// multiplication from overflowing.
+func sizeBytes(s string) uint64 {
+	mult := uint64(1)
+	n := s
+	if n != "" && strings.IndexByte("bBkKmMgG", n[len(n)-1]) >= 0 {
+		switch n[len(n)-1] {
+		case 'k', 'K':
+			mult = 1 << 10
+		case 'm', 'M':
+			mult = 1 << 20
+		case 'g', 'G':
+			mult = 1 << 30
+		}
+		n = n[:len(n)-1]
+	}
+	v, err := strconv.ParseUint(n, 10, 64)
+	if err != nil || v >= memoryFloor {
+		return memoryFloor
+	}
+	return v * mult
 }
 
 // ValidKubeCPU checks a Kubernetes CPU quantity: digits with an optional fraction, then

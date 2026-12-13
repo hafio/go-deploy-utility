@@ -66,7 +66,7 @@ still checked and still count for the once-only rule.
 | `docker.readOnlyRoot` | bool or unset | common | `true` or `false`; must be stated |
 | `docker.network.mode` | string | common | `bridge`, `host` or `none`; empty is the default |
 | `docker.network.ports` | list of strings | common | `[ip:]host:container` with an optional `/tcp` or `/udp`, one string each |
-| `docker.resources.memory` | string | common | a number with an optional b, k, m or g, such as 512m; empty writes none |
+| `docker.resources.memory` | string | common | a number with an optional b, k, m or g, such as 512m, at least 6m; empty writes none |
 | `docker.resources.cpu` | string | optional | a number of CPUs such as 1.5 (1 to 6 digits, no leading zero, an optional fraction), not zero; empty writes none; may be stated beside `cpuset` |
 | `docker.resources.cpuset` | string | common | a CPU list such as 0-3,5; empty writes none |
 | `docker.healthCheck.enabled` | bool | optional | switches the probe on; the keys below are required only when true |
@@ -88,7 +88,7 @@ still checked and still count for the once-only rule.
 | `podman.readOnlyRoot` | bool or unset | common | `true` or `false`; must be stated |
 | `podman.network.mode` | string | common | `private`, `bridge`, `pasta`, `slirp4netns`, `host` or `none`; empty is the default |
 | `podman.network.ports` | list of strings | common | `[ip:]host:container` with an optional `/tcp` or `/udp`, one string each |
-| `podman.resources.memory` | string | common | a number with an optional b, k, m or g, such as 512m; empty writes none |
+| `podman.resources.memory` | string | common | a number with an optional b, k, m or g, such as 512m, at least 6m; empty writes none |
 | `podman.resources.cpu` | string | optional | a number of CPUs such as 1.5 (1 to 6 digits, no leading zero, an optional fraction), not zero; empty writes none; may be stated beside `cpuset` |
 | `podman.resources.cpuset` | string | common | a CPU list such as 0-3,5; empty writes none |
 | `podman.healthCheck.enabled` | bool | optional | switches the probe on; the keys below are required only when true |

@@ -107,15 +107,30 @@ func sinkSize(check func(Sink, string) *FieldError, sink Sink) func(string) *Fie
 }
 
 // TestValidMemoryAndShmSize: S2. A number with an optional b, k, m or g in either
-// case on compose and quadlet; Kubernetes has no shm-size field.
+// case on compose and quadlet; Kubernetes has no shm-size field. Both take the same
+// grammar; only memory has a floor.
 func TestValidMemoryAndShmSize(t *testing.T) {
-	accept := []string{"512", "6898m", "8g", "8G", "1024k", "1024K", "64b", "64B", "1M", "0", "007m"}
+	accept := []string{"6898m", "8g", "8G", "7168k", "7168K", "007m", "6m", "6M", "6144k", "6291456", "6291456b", "1g"}
 	reject := []string{
 		"", "g", "8gb", "-1", "+1", "1.5g", "8 g", " 8g", "0x10", marker, "8g " + marker, "8t", "1" + strings.Repeat("0", 18),
 	}
+	// Below the memory floor of 6m, a valid size for shm-size but not for memory.
+	small := []string{"512", "64b", "64B", "1M", "0", "5m", "6898", "6291455b", "6143k", "5M", "1k", "1024k", "1024K"}
+	// A count too large to multiply is far above the floor.
+	huge := []string{"999999999999999999g", "999999999999999999k", "999999999999999999"}
 	for name, check := range map[string]func(Sink, string) *FieldError{"ValidMemory": ValidMemory, "ValidShmSize": ValidShmSize} {
 		for _, sink := range []Sink{SinkCompose, SinkQuadlet} {
-			rows(t, name, sinkSize(check, sink), accept, reject)
+			if name == "ValidShmSize" {
+				rows(t, name, sinkSize(check, sink), append(append(append([]string{}, accept...), small...), huge...), reject)
+				continue
+			}
+			rows(t, name, sinkSize(check, sink), append(append([]string{}, accept...), huge...), reject)
+			for _, in := range small {
+				f := check(sink, in)
+				if f == nil || f.Field != "memory" || !strings.Contains(f.Rule, "is below 6m") || f.Value != "" {
+					t.Errorf("%s(%v, %q) = %v, want the below-6m message", name, sink, in, f)
+				}
+			}
 		}
 	}
 	f := ValidShmSize(SinkKubernetes, "8g")
