@@ -63,12 +63,28 @@ func (e KubernetesEnv) Check() []Problem { return e.build().problems }
 // Spec returns the workload.Spec of the kubernetes keys: Name, Image, PullPolicy, RunAs (the
 // container pair), Timezone, ExtraHosts, Memory, CPU (when stated) and, when
 // ReadOnlyRootFilesystem is not nil, Root. An ExtraHosts entry whose ip is workload.HostGateway
-// has no Kubernetes form: Check does not report it and Spec leaves it out, so a tool that
-// warns finds those entries by comparing ip with workload.HostGateway. Everything else is the
-// tool's. A set with any problem has no Spec: the error is the first problem of Check.
+// has no Kubernetes form: Check does not report it and Spec leaves it out, and Unwritten returns
+// what Spec leaves out. Everything else is the tool's. A set with any problem has no Spec: the
+// error is the first problem of Check.
 func (e KubernetesEnv) Spec() (workload.Spec, error) {
 	b := e.build()
 	return specOrError(b.spec, b.problems)
+}
+
+// Unwritten returns what Spec leaves out: one problem for each ExtraHosts entry whose ip is
+// workload.HostGateway, at the key of its ip (extraHosts[1].ip), in list order, or nil when there
+// is none. A tool's validate reports these problems as errors; a command that calls only Check
+// goes on without a word, and the entries are left out of what it writes (owner's ruling
+// 2026-12-12). It reads ExtraHosts only, so it holds the entries to nothing else.
+func (e KubernetesEnv) Unwritten() []Problem {
+	var p probs
+	for i, h := range e.ExtraHosts {
+		if h.IP == workload.HostGateway {
+			p.value(index(keyExtraHosts, i)+".ip", workload.HostGateway,
+				"has no form on Kubernetes, since a pod's hostAliases takes an IP address only; write the host's address")
+		}
+	}
+	return p.list
 }
 
 // Client returns the kube.Config the three client keys write, as written: a tool expands a

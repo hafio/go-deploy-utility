@@ -1,7 +1,7 @@
 # Plan AI: the podman floor, `AddHost=` and `host-gateway` on Kubernetes
 
 Road piece 10c of "Road to the breaking tag" ([plan T](2026-12-06-plan-t-clients.md)).
-Drafted 2026-12-12. NOT approved.
+Drafted 2026-12-12. Approved 2026-12-13 (owner: "ok for AI"). Built and gated the same day.
 
 M only: no change to A or B, no edit of `paritydoc/body.md`. What the tools do with it is
 recorded in [plan AH](2026-12-12-plan-adoption.md), "After plan AG".
@@ -20,8 +20,12 @@ A is solmq-conn-util, B is solace-util, M is this module.
 
 ## What was checked
 
-- Quadlet takes `AddHost=` from podman 5.3.0. Two reads of podman's release notes agree; the
-  sentence was not read word for word, so the build reads it at the tag and cites it.
+- Quadlet takes `AddHost=` from podman 5.3.0. Read word for word on 2026-12-13 at the tags of
+  github.com/containers/podman: `RELEASE_NOTES.md` at v5.3.0, under "Features", has "Quadlet
+  `.container` and `.pod` files now support a new key, `AddHost`, to add hosts to the
+  container or pod."; `pkg/systemd/quadlet/quadlet.go` at v5.3.0 defines `KeyAddHost`, lists
+  it in `supportedContainerKeys` and maps it to `--add-host`; the key list of the same file
+  at v5.2.5 goes from `KeyAddDevice` to `KeyAllTags` with no `KeyAddHost`.
 - A writes `PodmanArgs=--add-host=` because its floor is 4.5. A's `deploy` and `validate`
   refuse `host-gateway` below podman 4.7 today, and a version that cannot be read is a
   warning (`podmanLiveChecks` on A's `main`).
@@ -77,7 +81,7 @@ and quadlet has no key for the other two.
 
 ## Open
 
-- The owner's yes to this plan.
+Nothing. The owner's yes came on 2026-12-13.
 
 ## Tests
 
@@ -104,10 +108,42 @@ systemd reports; a unit with extra hosts is run on 5.3 as its oldest podman).
 ## Executor
 
 One Sonnet agent builds the code, the tests and the docs; it runs no go command, dev script
-or engine, and git read-only. This session reviews the diff and runs the gates. The owner
-commits; plan AG is committed first, as its own unit.
+or engine, and git read-only. This session reviews the diff and runs the gates. A commit is
+made by an agent only after the owner's yes to it (the owner's exception of 2026-12-12).
 
 ## Verification
 
 `./scripts/dev.sh all scan`, `cov` against 99.9%, `DEV_RACE=1 ./scripts/dev.sh test`. Text
 checks on the changed documents. `git status` shows M's files only.
+
+## As built (2026-12-13)
+
+Built by one Sonnet agent; the session reviewed the diff, reworded four comments and ran the
+gates. Nothing in A or B was touched.
+
+What differs from the plan as drafted, or was settled at the build:
+
+- `FloorError.Version` and `FloorError.Floor` hold `MAJOR.MINOR` only (`5.2`, never
+  `5.2.1-rc1`), written from the numbers that were read and not from podman's text.
+- A version that cannot be read is reported without its text, since it is command output. A
+  floor that cannot be read is quoted (it is the caller's constant) and is checked first, so
+  a wrong constant shows on a host without podman too.
+- One unexported `release` reads every version; `SupportsReplace` goes through it, with no
+  change of what it answers.
+- `Client.Version` returns the version trimmed of surrounding space. A failed read is the
+  error of every later call, as it already was for the 4.7 question; under the Echo runner
+  that error is `runner.ErrUnanswered`.
+- `AddHost` is its own position in the unit, the 19th: after the three `PodmanArgs` lines and
+  before `ShmSize`. `hosts_cpu.golden` carries no digest label, so only its four lines changed.
+- `KubernetesEnv.Unwritten()` kept the proposed name. It reads `ExtraHosts` only. Its text is
+  `extraHosts[0].ip "host-gateway": has no form on Kubernetes, since a pod's hostAliases
+  takes an IP address only; write the host's address`.
+- docs/deny-lists.md needed no change: its `addhost` row already reads "is a key M writes
+  itself".
+- docs/smoke.md: the two unchecked podman rows of plan AG on `--add-host` became three (the
+  CPU count on 4.5 and 4.7; `AddHost=` on 5.3; the same unit below 5.3).
+
+Gates: `./scripts/dev.sh all scan` (build, vet, test, scan: no vulnerabilities), `cov` at
+99.9% with the same six functions below 100% as before and every new function at 100%,
+`DEV_RACE=1 ./scripts/dev.sh test`. 151 test files and 1286 test functions (one new file and
+eleven new tests). Nothing was run on an engine or a cluster: every smoke row is unchecked.

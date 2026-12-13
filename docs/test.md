@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-150 test files, 1275 test functions. Two are not tests, and both are os/exec
+151 test files, 1286 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -49,11 +49,11 @@ helper-process shims that the tests re-execute as a child:
 | runner/runnertest | 1 | 22 |
 | containerart/compose | 4 | 31 |
 | containerart/quadlet | 5 | 38 |
-| containerart/artifacttest | 1 | 17 |
+| containerart/artifacttest | 1 | 18 |
 | containerart/kubernetes | 17 | 80 |
 | containerart/workload | 12 | 79 |
 | containerart/writer | 6 | 32 |
-| podman | 6 | 59 |
+| podman | 7 | 67 |
 | systemd | 6 | 41 |
 | rootless | 3 | 44 |
 | containercli | 11 | 108 |
@@ -70,12 +70,12 @@ helper-process shims that the tests re-execute as a child:
 | output | 3 | 43 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 5 | 44 |
-| envblock | 7 | 34 |
+| envblock | 7 | 36 |
 | envblock/envblocktest | 2 | 22 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **150** | **1275** |
+| **Total** | **151** | **1286** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -562,12 +562,12 @@ An external test package (`quadlet_test`), so it can import `artifacttest`. Each
 | --- | --- | --- |
 | `TestRenderGolden` | The seven fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR; `File.Name` and `File.Service` | new (R4); goldens shaped like A `internal/podmangen` and B `internal/render` units |
 | `TestRenderArtifactChecks` | Each golden passes `CheckQuadletPosture`, `CheckSecretTargets`, `CheckQuadletKeys` at its floor, `CheckAbsent` over `Widening()` and over `HostNetwork()` (`b_host` asserts its one `Network=host` line instead), and holds `posture.QuadletLines` exactly once in `[Container]` | new (R4) |
-| `TestRenderLineOrder` | With every field set the `[Container]` keys come in the 18 positions of the plan (`PodmanArgs` is one position: memory, `--cpus`, CPU list, then one `--add-host` per host name), `[Unit]` and `[Service]` and `[Install]` keys in order, sections in order, labels as identity, tool, digest | new (R4); plan AG |
-| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value removes exactly its keys, `--cpus` and `--add-host` included; an empty `Restart` writes `always` and an empty `Network` writes `private` | new (R4); plan AG |
+| `TestRenderLineOrder` | With every field set the `[Container]` keys come in 19 positions, the 18 of the R4 plan and `AddHost` (`PodmanArgs` is one position of three lines: memory, `--cpus`, CPU list; `AddHost`, one per host name, is the next), `[Unit]` and `[Service]` and `[Install]` keys in order, sections in order, labels as identity, tool, digest | new (R4); plan AG; changed (plan AI) |
+| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value removes exactly its keys, `--cpus` and `AddHost=` included; an empty `Restart` writes `always` and an empty `Network` writes `private` | new (R4); plan AG; changed (plan AI) |
 | `TestRenderNetwork` | Empty writes `private`, each of the six words is written as it is; `host` and `none` drop the ports with no error; an unknown word is refused | new (R4) |
 | `TestRenderPostureAndReadOnly` | The posture lines, then `ReadOnly=true` for `RootReadOnly`; `RootWritable` writes no `ReadOnly`; `RootUnset` is a `*workload.FieldError` at `root` | new (R4) |
 | `TestRenderResources` | `PodmanArgs` memory, then `--cpus`, then cpuset, each alone, then `ShmSize`; no `Memory=` key in any output or golden; a bad memory, a bad CPU list and a CPU count that is a Kubernetes quantity, zero or holds text refused at `cpu` | new (R4); B `podman_quadlet_primary.golden`; plan AG |
-| `TestRenderExtraHosts` | One `PodmanArgs=--add-host=name:ip` per host name, in the given order, after the CPU list and before `ShmSize`, IPv6 bare and `host-gateway` as the word, also under the host network; a bad address, a host name listed twice and a port name are refused at their field and nothing is written | new; plan AG |
+| `TestRenderExtraHosts` | One `AddHost=name:ip` per host name, in the given order, after the CPU list and before `ShmSize`, IPv6 bare and `host-gateway` as the word, also under the host network; a bad address, a host name listed twice and a port name are refused at their field and nothing is written | new; plan AG; changed (plan AI) |
 | `TestRenderUlimits` | One value when soft equals hard, `-1` as `-1` in `Ulimit=` and `infinity` in `Limit*=`, `soft:hard`, `1024:-1` and `1024:infinity`; the 13 accepted names against an explicit `Limit*` list; given order; `nice`, `rtprio` and `rttime` refused | new (R4) |
 | `TestRenderMountOptions` | `:ro`, `:ro,Z`, `:ro,z`, `:Z`, `:z` and no suffix; `%` doubled in the source | new (R4) |
 | `TestRenderSecretsAndConfigs` | Secrets then configs in order, `%` doubled in the target, no `mode=`, the config content in neither the unit nor an error, a shared Secret and Config name and a target with a comma refused | new (R4) |
@@ -617,6 +617,7 @@ An external test package (`quadlet_test`).
 | `TestCheckComposePosture` | Missing, doubled (counted by the first line, so adjacent copies are caught), deeper-indented, incomplete and the deprecated `:` spelling fail; the whole block must appear exactly once, which is stricter than B's `Contains` check on `security_opt` | new |
 | `TestCheckQuadletPosture` | A line in `[Service]`, after `[Install]` when there is no `[Service]`, doubled or missing fails | new |
 | `TestCheckQuadletKeys` | Each tool's shape passes at its own floor; a newer key, an unknown key and a line with no `=` fail; `ReadOnly`, `Tmpfs` and `Pull` pass at 4.4, 4.5 and 4.6 and fail one release below; comments, blank lines and other sections are not read | new; changed (R4); the release table is B's `quadletKeysByRelease` (`internal/render/render_test.go`) plus `Label`, and `ReadOnly`, `Tmpfs` and `Pull` read from podman's source |
+| `TestCheckQuadletKeysAddHost` | A unit with an `AddHost=` line is refused at 5.2, naming `AddHost` and 5.3, and passes at 5.3 | new; plan AI |
 | `TestCheckQuadletKeysBadFloor` | A floor that is not MAJOR.MINOR is an error | new |
 | `TestCheckSecretTargetsCompose` | Relative, missing and short-syntax targets fail; a quoted absolute target passes; a content block is not read; a flow list and a block with no item fail rather than pass unread; items at the key's own indent are read like items at indent 6, so a relative or short-syntax target there fails, and a line between `source:` and `target:` is passed over; CRLF is read | new; changed (plan AG) |
 | `TestCheckSecretTargetsQuadlet` | No `target=`, a bare name and a relative target fail, with LF or CRLF endings | new |
@@ -1016,10 +1017,11 @@ environment or file system.
 | `TestUnitSections` | Section order whatever the call order, one blank line, none after the last, `[Service]` always, the header comment first and replaceable | new |
 | `TestUnitCollectsEveryProblem` | Six problems come back joined with no output and no value | new |
 
-### podman, podman_test.go, client_test.go, secret_test.go, labels_test.go, idmap_test.go, unshare_test.go
+### podman, podman_test.go, client_test.go, secret_test.go, version_test.go, labels_test.go, idmap_test.go, unshare_test.go
 
-The builder tests (`podman_test.go`) are in package `podman` and are unchanged. The client tests are an
-external package (`podman_test`, as `systemd`'s are): a rig is a `Client` over a fake with two buffers as
+The builder tests (`podman_test.go`) are in package `podman`; the floor tests of plan AI are
+added there. The client tests are an external package (`podman_test`, as `systemd`'s are): a
+rig is a `Client` over a fake with two buffers as
 writers, carrying a rootless session environment. `v47` and `v46` are the fake's replies to the version
 read. Lifted names are kept; A's two `...RejectsUnsafeCommand` tests are not lifted, since an unsafe
 command no longer reaches the module.
@@ -1027,6 +1029,10 @@ command no longer reaches the module.
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestSupportsReplace` | 4.7 and later, with a `v`, a distribution suffix or a newline; older, short and unparsable versions are not | new; cases from A `internal/runner/runner_test.go` `TestPodmanVersion` |
+| `TestCheckFloor` | A version below, at and above the floor 5.3, with a patch level, a `v`, an `-rc` or `-dev` suffix and surrounding space; a newer major passes whatever its minor and an older one fails whatever its minor | new; plan AI |
+| `TestCheckFloorBelowNamesBothReleases` | The `*FloorError` holds `5.2` and `5.3` as MAJOR.MINOR only (`5.2.1-rc1` shows no patch or suffix), and its text says the unit may not load and to upgrade podman | new; plan AI |
+| `TestCheckFloorUnreadable` | A version that is empty, a word, one number or marker text, and a floor that is empty, a word or one number, are plain errors and no `*FloorError`; the floor is quoted and checked first, and the version text is never echoed | new; plan AI |
+| `TestFloorIsReadByCheckFloor` | `podman.Floor` is a release `CheckFloor` reads: it passes itself and refuses 5.2.9 | new; plan AI |
 | `TestVersionArgv` | `version --format {{.Client.Version}}`, no stdin or env | new; argv from A `TestPodmanVersion` |
 | `TestCreateSecretValueOnlyOnStdin` | Below 4.7: `secret rm --ignore`, then `secret create <name> -` with the value on stdin only and never on argv | new; cases from A `TestPodmanSecretCreateRemovesThenCreatesValueOnStdin` |
 | `TestCreateSecretReplaceIsOneCall` | 4.7 and later: one `secret create --replace` with the value on stdin | new; cases from A `TestPodmanSecretCreateReplacesInOneCall` |
@@ -1047,6 +1053,10 @@ command no longer reaches the module.
 | `TestWithMovesWritersAndLeavesTheOriginal` | `With` moves an `Act`'s and a read's streams to the new writers and leaves the original alone | new (T4) |
 | `TestNeverEscalates` | Every command runs `podman` directly and no token is one of the escalation wrappers `execguard` refuses (`unshare` only as podman's own second word) | new (T4) |
 | `TestErrorsNameOpAndNoValue` | Every method's failure names its op, keeps the code and stderr, and shows no env value or stdin byte in the error, stderr or `Result`; refusals name the op and not the name | new (T4) |
+| `TestClientVersionTrimmed` | `Client.Version` returns the version without the newline, from one `version --format` call | new; plan AI |
+| `TestClientVersionSharedWithSecrets` | One `podman version` call answers `Version` and the 4.7 question of a secret, in either order and through a copy made by `With` | new; plan AI |
+| `TestClientVersionFailedReadIsReturnedNotRepeated` | A failed read is the error of every `Version` call, runs once, and still counts as below 4.7 for the secret | new; plan AI |
+| `TestClientVersionUnansweredUnderEcho` | Under Echo `Version` returns no version and `ErrUnanswered`, and the secret still falls back to remove-then-create | new; plan AI |
 | `TestPodmanSecretCreateRemovesThenCreatesValueOnStdin` | Below 4.7: the version, `secret rm --ignore`, then `secret create` with the labels and the value on stdin only, never on argv | A `internal/runner/runner_test.go`, carried onto the client |
 | `TestPodmanSecretCreateReplacesInOneCall` | 4.7 and later: one `secret create --replace` with the value on stdin; a failed create keeps its code and stderr and does not say the secret is gone | A `internal/runner/runner_test.go`, carried onto the client |
 | `TestPodmanSecretCreateSkipsCreateWhenRmFails` | A failed remove runs no create and the error names `podman secret rm`, keeping the code and stderr | A `internal/runner/runner_test.go`, carried onto the client |
@@ -1841,6 +1851,8 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestKubernetesClient` | The three client keys are written as given | new, plan AF |
 | `TestKubernetesSpec` | The mapped fields, `CPU` and `ExtraHosts` included; the container pair as `RunAs`; `Root` only when the optional key is there; a nil or empty cpu states none | new, plan AF, changed (AG) |
 | `TestKubernetesHostGatewayEntries` | An entry at `host-gateway` is not reported and is left out of the Spec wherever it stands, a list of only such entries gives no list, its names are still checked and count for the once-only rule, and an entry with no address is not one | new, plan AG |
+| `TestKubernetesUnwrittenNothingWithoutGateway` | No entry, and entries at plain addresses (IPv4, IPv6, `host-gateway2`), leave `Unwritten` nil | new; plan AI |
+| `TestKubernetesUnwrittenOneProblemPerGatewayEntry` | One problem per `host-gateway` entry at its own `extraHosts[i].ip`, in order, starting with the key and naming `host-gateway`, `hostAliases` and the fix; for the same set `Check` has no problem and `Spec` holds the address entry only | new; plan AI |
 | `TestKubernetesRunAs` | The pod pair is runAsUser and fsGroup, the container pair runAsUser and runAsGroup, and each returns the problems of its own keys only | new, plan AF |
 | `TestKubernetesServicePorts` | Each entry becomes a `kubernetes.ServicePort` with a targetPort of 0 filled in by the port; the error is the first problem of the entries and nothing else | new, plan AF |
 | `TestKubernetesCheckOrder` | With every key wrong, the problems come in the order of `Tree` | new, plan AF |
@@ -1936,7 +1948,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from AG, the module's gaps of plan AG (2026-12-12; AF was 99.9%, AE was 99.9%, AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+The last recorded total is 99.9%, from AI, the podman floor and `AddHost=` of plan AI (2026-12-13; AG was 99.9%, AF was 99.9%, AE was 99.9%, AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,

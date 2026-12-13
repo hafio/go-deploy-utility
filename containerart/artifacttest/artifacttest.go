@@ -183,9 +183,9 @@ func CheckQuadletKeys(unit, floor string) error {
 	return errors.Join(errs...)
 }
 
-// quadletKeySince maps each [Container] key either tool writes to the podman
-// release that first accepts it. Memory is listed although neither tool writes it:
-// it set solace-util's floor at 5.5 before the memory cap moved to
+// quadletKeySince maps each [Container] key M writes, as a field of the description or as
+// a tool's extra, to the podman release that first accepts it. Memory is listed although M
+// does not write it: it set solace-util's floor at 5.5 before the memory cap moved to
 // PodmanArgs=--memory=, and it stays so that writing it again fails the check.
 //
 // ReadOnly, Tmpfs and Pull were read on 2026-12-05 from pkg/systemd/quadlet/quadlet.go
@@ -193,6 +193,13 @@ func CheckQuadletKeys(unit, floor string) error {
 // supported-key list of v4.4.0, the first release with quadlet; KeyTmpfs is absent from
 // v4.4.0 and present in v4.5.0; KeyPull is absent from v4.5.0 and present in v4.6.0.
 // The quadlet reference carries no "added in" lines for them.
+//
+// AddHost was read on 2026-12-13 at the release tags of the same repository:
+// RELEASE_NOTES.md at v5.3.0 lists under Features "Quadlet `.container` and `.pod` files
+// now support a new key, `AddHost`, to add hosts to the container or pod.";
+// pkg/systemd/quadlet/quadlet.go at v5.3.0 defines KeyAddHost, lists it in
+// supportedContainerKeys and maps it to --add-host; the key list of the same file at
+// v5.2.5 goes from KeyAddDevice to KeyAllTags with no KeyAddHost.
 func quadletKeySince() map[string][2]int {
 	since := map[string][2]int{}
 	for _, r := range []struct {
@@ -205,6 +212,7 @@ func quadletKeySince() map[string][2]int {
 			"HealthStartPeriod", "Secret", "Tmpfs"}},
 		{[2]int{4, 6}, []string{"HostName", "Pull"}},
 		{[2]int{4, 7}, []string{"ShmSize", "Ulimit"}},
+		{[2]int{5, 3}, []string{"AddHost"}},
 		{[2]int{5, 5}, []string{"Memory"}},
 	} {
 		for _, k := range r.keys {

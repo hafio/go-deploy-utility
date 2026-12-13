@@ -79,17 +79,17 @@ type File struct {
 // and wraps its cause with %w, so errors.As reaches the *workload.FieldError and the
 // *writer.Error. No message holds free text (S8).
 //
-// The [Container] keys come in the 18 positions of the R4 plan: Image, Pull,
+// The [Container] keys come in 19 positions, the 18 of the R4 plan and AddHost: Image, Pull,
 // ContainerName, HostName, the labels (five of identity, the tool's own, the digest),
 // User and Group, the posture, ReadOnly, Network, PublishPort, the PodmanArgs (memory,
-// the CPU count, cpuset, then one --add-host per extra host name), ShmSize, Ulimit,
+// the CPU count, cpuset), AddHost (one per extra host name), ShmSize, Ulimit,
 // Environment, Secret (secrets, then configs), Volume, Health* and the extras.
 // [Service] holds Restart and one Limit* per ulimit. Ports are left out under the host
 // and none networks, which publish nothing; the extra hosts are written under every
 // network. A stated RunAs writes User and Group, a stated 0:0 included. Memory, the CPU
-// count, the CPU list and the extra hosts ride PodmanArgs=, since quadlet has no key
-// for a CPU count or a cpuset, Memory= needs podman 5.5 and AddHost= is younger than
-// the oldest podman a tool supports.
+// count and the CPU list ride PodmanArgs=, since quadlet has no key for a CPU count or a
+// cpuset and Memory= needs podman 5.5. The extra hosts are AddHost=, which needs podman
+// 5.3 (podman.Floor); a unit without them loads on the older podman the tool supports.
 //
 // The digest label, when Spec.Digest.Key is set, is the last label, holding File.Digest:
 // the unit is built once without it, hashed, and built again with it. The hashed bytes
@@ -256,7 +256,7 @@ func (u Unit) build(digestLabel string) ([]byte, error) {
 	}
 	for _, h := range s.ExtraHosts {
 		for _, n := range h.Hostnames {
-			w.Bare("PodmanArgs", "--add-host="+n+":"+h.IP)
+			w.Bare("AddHost", n+":"+h.IP)
 		}
 	}
 	if s.ShmSize != "" {

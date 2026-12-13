@@ -17,10 +17,10 @@ PublishPort=8080:8080
 PodmanArgs=--memory=2g
 PodmanArgs=--cpus=1.5
 PodmanArgs=--cpuset-cpus=0-3
-PodmanArgs=--add-host=mq1.internal:10.0.0.5
-PodmanArgs=--add-host=mq1:10.0.0.5
-PodmanArgs=--add-host=mq2.internal:2001:db8::10
-PodmanArgs=--add-host=host.containers.internal:host-gateway
+AddHost=mq1.internal:10.0.0.5
+AddHost=mq1:10.0.0.5
+AddHost=mq2.internal:2001:db8::10
+AddHost=host.containers.internal:host-gateway
 Environment="redundancy_group_node_solace-primary_connectvia=solace-primary"
 Environment="logging.level=debug"
 

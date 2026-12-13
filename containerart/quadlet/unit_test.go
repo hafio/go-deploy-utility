@@ -50,7 +50,7 @@ func refuse(t *testing.T, name string, u quadlet.Unit) error {
 	return err
 }
 
-// allFields is fixtureAFull with every optional field of the unit set, so each of the 18
+// allFields is fixtureAFull with every optional field of the unit set, so each of the 19
 // positions of the [Container] key order is written.
 func allFields() quadlet.Unit {
 	u := fixtureAFull()
@@ -156,17 +156,17 @@ func TestRenderArtifactChecks(t *testing.T) {
 	}
 }
 
-// TestRenderLineOrder: with every field set, the [Container] keys come in the 18
-// positions of the R4 plan, [Unit] holds Description, Wants and After, [Service] has
-// Restart first and then the Limit* lines, [Install] is last, and the sections come in
-// order.
+// TestRenderLineOrder: with every field set, the [Container] keys come in their 19
+// positions, the 18 of the R4 plan and AddHost after the three PodmanArgs, [Unit] holds
+// Description, Wants and After, [Service] has Restart first and then the Limit* lines,
+// [Install] is last, and the sections come in order.
 func TestRenderLineOrder(t *testing.T) {
 	out := text(t, allFields())
 	want := slices.Concat(
 		[]string{"Image", "Pull", "ContainerName", "HostName"},
 		rep("Label", 8),
 		[]string{"User", "Group", "NoNewPrivileges", "DropCapability", "ReadOnly", "Network"},
-		rep("PublishPort", 2), rep("PodmanArgs", 5),
+		rep("PublishPort", 2), rep("PodmanArgs", 3), rep("AddHost", 2),
 		[]string{"ShmSize", "Ulimit"},
 		rep("Environment", 2), rep("Secret", 5),
 		[]string{"Volume", "HealthCmd", "HealthInterval", "HealthTimeout", "HealthRetries", "HealthStartPeriod", "Tmpfs"},
@@ -225,7 +225,7 @@ func TestRenderZeroValuesWriteNothing(t *testing.T) {
 		{"Memory", func(u *quadlet.Unit) { u.Spec.Memory = "" }, []string{"PodmanArgs=--memory"}},
 		{"CPU", func(u *quadlet.Unit) { u.Spec.CPU = "" }, []string{"PodmanArgs=--cpus="}},
 		{"CPUSet", func(u *quadlet.Unit) { u.Spec.CPUSet = "" }, []string{"PodmanArgs=--cpuset"}},
-		{"ExtraHosts", func(u *quadlet.Unit) { u.Spec.ExtraHosts = nil }, []string{"PodmanArgs=--add-host"}},
+		{"ExtraHosts", func(u *quadlet.Unit) { u.Spec.ExtraHosts = nil }, []string{"AddHost="}},
 		{"ShmSize", func(u *quadlet.Unit) { u.Spec.ShmSize = "" }, []string{"ShmSize="}},
 		{"Ulimits", func(u *quadlet.Unit) { u.Spec.Ulimits = nil }, []string{"Ulimit=", "LimitNOFILE="}},
 		{"Extra", func(u *quadlet.Unit) { u.Extra = nil }, []string{"Tmpfs="}},
@@ -356,8 +356,8 @@ func TestRenderResources(t *testing.T) {
 	}
 }
 
-// TestRenderExtraHosts: each host name of each entry is one PodmanArgs=--add-host=name:ip
-// line, in the given order, after the CPU list and before ShmSize; IPv6 is written bare
+// TestRenderExtraHosts: each host name of each entry is one AddHost=name:ip line, in the
+// given order, after the CPU list and before ShmSize; IPv6 is written bare
 // and host-gateway as the word; the lines are written under the host network too. A bad
 // address, a host name listed twice and a port name are refused, naming the field, and
 // nothing is written.
@@ -369,14 +369,14 @@ func TestRenderExtraHosts(t *testing.T) {
 		{IP: "2001:db8::10", Hostnames: []string{"mq2.internal"}},
 		{IP: workload.HostGateway, Hostnames: []string{"host.containers.internal"}},
 	}
-	want := "\nPodmanArgs=--cpuset-cpus=0-1\nPodmanArgs=--add-host=mq1.internal:10.0.0.5\nPodmanArgs=--add-host=mq1:10.0.0.5\n" +
-		"PodmanArgs=--add-host=mq2.internal:2001:db8::10\nPodmanArgs=--add-host=host.containers.internal:host-gateway\n" +
+	want := "\nPodmanArgs=--cpuset-cpus=0-1\nAddHost=mq1.internal:10.0.0.5\nAddHost=mq1:10.0.0.5\n" +
+		"AddHost=mq2.internal:2001:db8::10\nAddHost=host.containers.internal:host-gateway\n" +
 		"ShmSize=64m\n"
 	if out := text(t, u); !strings.Contains(out, want) {
 		t.Errorf("want %q in\n%s", want, out)
 	}
 	u.Spec.Network = "host"
-	if out := text(t, u); strings.Count(out, "\nPodmanArgs=--add-host=") != 4 {
+	if out := text(t, u); strings.Count(out, "\nAddHost=") != 4 {
 		t.Errorf("the host network dropped the extra hosts:\n%s", out)
 	}
 	for _, c := range []struct {

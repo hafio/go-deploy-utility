@@ -574,9 +574,14 @@ edit the values).
       and `CpusetCpus` both set.
 - [ ] Docker: `extra_hosts` with an IPv4 address, an IPv6 address and `host-gateway` all land in
       `/etc/hosts` inside the container, and the two names of one address both resolve.
-- [ ] Podman: `PodmanArgs=--cpus=` and `PodmanArgs=--add-host=` are accepted on 4.5 and 4.7,
-      rootless and rootful; `podman inspect` shows the CPU quota and the `/etc/hosts` lines.
-- [ ] Podman: `--add-host=name:host-gateway` is accepted on 4.7; note whether 4.5 refuses it.
+- [ ] Podman: `PodmanArgs=--cpus=` is accepted on 4.5 and 4.7, rootless and rootful;
+      `podman inspect` shows the CPU quota.
+- [ ] Podman: `AddHost=` (`hosts_cpu.golden`) is accepted on 5.3, rootless and rootful, with an
+      IPv4 address, an IPv6 address and `host-gateway`; `podman exec` shows the `/etc/hosts`
+      lines.
+- [ ] Podman: the same unit on a podman below 5.3: record what `systemctl --user daemon-reload`
+      and the quadlet generator (`/usr/libexec/podman/quadlet --dryrun`) report. A unit with
+      extra hosts has 5.3 as its oldest podman.
 - [ ] Podman: `Network=private` (an empty network) starts on 4.5 and 4.7, rootless and rootful.
 - [ ] Extra hosts under the `host` and `none` networks (compose and quadlet): the lines are
       written and the container starts; note what each engine does with them.

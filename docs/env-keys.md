@@ -46,8 +46,10 @@ entry is reported, each on the key of the entry in the file.
 | `extraHosts[].hostnames` | list of strings | optional | one or more DNS host names such as `mq1.internal`; a name is listed once in the whole list |
 
 On Kubernetes an entry whose `ip` is `host-gateway` has no form (a pod's `hostAliases` takes an
-address only): `KubernetesEnv.Check` does not report it and `KubernetesEnv.Spec` leaves it out,
-and the tool warns. Its names are still checked and still count for the once-only rule.
+address only): `KubernetesEnv.Check` does not report it and `KubernetesEnv.Spec` leaves it out.
+`KubernetesEnv.Unwritten` returns such entries as problems, at `extraHosts[i].ip`: a tool's
+`validate` fails on them and every other command leaves them out without a word. Its names are
+still checked and still count for the once-only rule.
 
 ## Docker
 

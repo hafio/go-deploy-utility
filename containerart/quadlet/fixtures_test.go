@@ -31,7 +31,7 @@ func goldens() []golden {
 		{"b_host", "4.7", fixtureBHost()},
 		{"edges", "5.6", fixtureEdges()},
 		{"lean_rootful", "5.6", fixtureLeanRootful()},
-		{"hosts_cpu", "4.5", fixtureHostsCPU()},
+		{"hosts_cpu", "5.3", fixtureHostsCPU()},
 	}
 }
 

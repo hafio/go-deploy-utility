@@ -127,8 +127,8 @@ func composeEntries() []entry {
 // shmsize and ulimit among them (S2, D1: R4 made both typed Spec fields). servicename
 // is denied for its own reason: it renames the service quadlet generates, which a tool
 // reads from quadlet.File.Service. memory is on the list although M writes PodmanArgs
-// instead, so that an extra cannot add it beside that line; addhost is there since plan
-// AG for the same reason, although M writes PodmanArgs=--add-host.
+// instead, so that an extra cannot add it beside that line; addhost is a key M writes
+// itself, as AddHost= from Spec.ExtraHosts since plan AI.
 func quadletEntries() []entry {
 	var list []entry
 	for _, k := range []string{"podmanargs", "globalargs", "containersconfmodule"} {

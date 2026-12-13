@@ -273,6 +273,58 @@ func TestKubernetesHostGatewayEntries(t *testing.T) {
 	}
 }
 
+// TestKubernetesUnwrittenNothingWithoutGateway: no entry, and entries at plain addresses, leave
+// nothing unwritten.
+func TestKubernetesUnwrittenNothingWithoutGateway(t *testing.T) {
+	e := goodKube()
+	e.ExtraHosts = nil
+	if ps := e.Unwritten(); ps != nil {
+		t.Errorf("no entries: Unwritten = %v, want nil", ps)
+	}
+	e.ExtraHosts = []ExtraHost{
+		{IP: "10.0.0.5", Hostnames: []string{"mq1.internal"}},
+		{IP: "2001:db8::5", Hostnames: []string{"mq2.internal"}},
+		{IP: "host-gateway2", Hostnames: []string{"mq3.internal"}},
+	}
+	if ps := e.Unwritten(); ps != nil {
+		t.Errorf("plain addresses: Unwritten = %v, want nil", ps)
+	}
+}
+
+// TestKubernetesUnwrittenOneProblemPerGatewayEntry: each entry at host-gateway is one problem at
+// the key of its own ip, in list order, whose text starts with the key and says what to write
+// instead; for the same set Check has nothing to report and Spec holds the address entry only.
+func TestKubernetesUnwrittenOneProblemPerGatewayEntry(t *testing.T) {
+	e := goodKube()
+	e.ExtraHosts = []ExtraHost{
+		{IP: workload.HostGateway, Hostnames: []string{"host.internal"}},
+		{IP: "10.0.0.5", Hostnames: []string{"mq1.internal"}},
+		{IP: workload.HostGateway, Hostnames: []string{"other.internal"}},
+	}
+	ps := e.Unwritten()
+	if got := strings.Join(keysOf(ps), " "); got != "extraHosts[0].ip extraHosts[2].ip" {
+		t.Fatalf("keys = %q, want extraHosts[0].ip extraHosts[2].ip", got)
+	}
+	for _, p := range ps {
+		if !strings.HasPrefix(p.Error(), p.Key+" ") {
+			t.Errorf("text %q does not start with its key %q", p.Error(), p.Key)
+		}
+		for _, want := range []string{workload.HostGateway, "no form on Kubernetes", "hostAliases", "write the host's address"} {
+			if !strings.Contains(p.Error(), want) {
+				t.Errorf("text %q does not hold %q", p.Error(), want)
+			}
+		}
+	}
+	if cs := e.Check(); len(cs) != 0 {
+		t.Errorf("Check = %v, want no problem for a gateway entry", cs)
+	}
+	spec, err := e.Spec()
+	want := []workload.ExtraHost{{IP: "10.0.0.5", Hostnames: []string{"mq1.internal"}}}
+	if err != nil || !reflect.DeepEqual(spec.ExtraHosts, want) {
+		t.Errorf("Spec.ExtraHosts = %+v, %v; want %+v", spec.ExtraHosts, err, want)
+	}
+}
+
 // TestKubernetesRunAs: the pod pair is runAsUser and fsGroup, the container pair runAsUser and
 // runAsGroup, and each returns the problems of its own keys only.
 func TestKubernetesRunAs(t *testing.T) {

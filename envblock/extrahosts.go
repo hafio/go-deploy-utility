@@ -24,7 +24,9 @@ const (
 // the one Spec.Check holds across the list, that a host name is listed once, reported at the
 // later entry. On Kubernetes an entry whose ip is workload.HostGateway has no form: its ip is
 // not reported and the entry is left out of the result, while its names are still checked and
-// still count for the once-only rule. The result is nil when no entry is kept.
+// still count for the once-only rule. KubernetesEnv.Unwritten returns those entries as problems,
+// for a tool's validate to report as errors; here they go without a word. The result is nil
+// when no entry is kept.
 func (p *probs) extraHosts(sink workload.Sink, in []ExtraHost) []workload.ExtraHost {
 	var out []workload.ExtraHost
 	seen := map[string]string{}

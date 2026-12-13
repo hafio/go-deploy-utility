@@ -34,17 +34,64 @@ const SystemQuadletDir = "/etc/containers/systemd"
 // Version asks for the client version, such as 5.8.2. Read stdout alone
 // (runner.Output or runner.Split): podman can print warnings on stderr first.
 // Replaced by Client.CreateSecret and Client.SecretMatches, which read it once for
-// themselves; a tool has no other use for it.
+// themselves, and by Client.Version, which a tool reads to check the floor.
 func Version(base []string) runner.Cmd {
 	return build.Cmd(base, "version", "--format", "{{.Client.Version}}")
 }
 
-// SupportsReplace reports whether version, as Version prints it, is podman 4.7 or
-// newer, where `secret create --replace` exists. Surrounding space and a leading v
-// are ignored. A version that does not parse is not, so the caller keeps to
-// removing the secret and then creating it. Replaced by Client.CreateSecret and
-// Client.SecretMatches, which ask it of the version they read.
-func SupportsReplace(version string) bool {
+// Floor is the oldest podman release the module's artifacts are written for when every
+// shared key is used. What sets it is the quadlet key AddHost= (extra hosts), which
+// quadlet takes from podman 5.3.0. A tool may hold its hosts to a lower floor of its own
+// when it writes no such key, and proves that with artifacttest.CheckQuadletKeys. Raising
+// it is a change of its own.
+const Floor = "5.3"
+
+// FloorError says that the podman found is older than the floor it was checked against.
+// Version and Floor are both MAJOR.MINOR, never the raw text podman printed. A tool tests
+// for it with errors.As and a *FloorError.
+type FloorError struct {
+	Version string
+	Floor   string
+}
+
+func (e *FloorError) Error() string {
+	return fmt.Sprintf("podman %s is older than %s: a unit written for %s may not load on this host; "+
+		"upgrade podman to %s or newer", e.Version, e.Floor, e.Floor, e.Floor)
+}
+
+// CheckFloor holds version, as Version prints it, to floor, a MAJOR.MINOR release such as
+// Floor. It is pure and runs nothing. It returns nil when version is at or above floor
+// (the major is compared first, so a newer major passes whatever its minor), and a
+// *FloorError when it is below. Surrounding space, a leading v and any suffix after the
+// minor (-rc1, -rhel) are ignored.
+//
+// Anything other than a *FloorError means "could not tell": the floor is not a release, or
+// the version could not be read. The floor is checked first, so a mistake in the caller's
+// own constant shows even on a host without podman. The text for an unreadable version
+// does not carry it, since it is command output. M decides nothing further: the tool words
+// the result as an error or as a warning.
+func CheckFloor(version, floor string) error {
+	fmaj, fmin, ok := release(floor)
+	if !ok {
+		return fmt.Errorf("podman: the floor %q is not MAJOR.MINOR; pass podman.Floor or the release "+
+			"the tool documents", floor)
+	}
+	vmaj, vmin, ok := release(version)
+	if !ok {
+		return errors.New("podman: the podman version could not be read as MAJOR.MINOR, so the floor " +
+			"could not be checked; check that `podman version` works for this user")
+	}
+	if vmaj > fmaj || vmaj == fmaj && vmin >= fmin {
+		return nil
+	}
+	return &FloorError{Version: fmt.Sprintf("%d.%d", vmaj, vmin), Floor: fmt.Sprintf("%d.%d", fmaj, fmin)}
+}
+
+// release reads the major and minor numbers of a podman version: surrounding space and one
+// leading v are ignored, and each of the first two dot-separated parts is read as its
+// leading digits (so 5.3.0-rc1 and 4.9.4-rhel parse). Every question the module asks of a
+// version goes through it, so the rule is in one place.
+func release(version string) (major, minor int, ok bool) {
 	num := func(s string) (int, bool) {
 		end := 0
 		for end < len(s) && s[end] >= '0' && s[end] <= '9' {
@@ -55,11 +102,21 @@ func SupportsReplace(version string) bool {
 	}
 	parts := strings.SplitN(strings.TrimPrefix(strings.TrimSpace(version), "v"), ".", 3)
 	if len(parts) < 2 {
-		return false
+		return 0, 0, false
 	}
 	major, ok1 := num(parts[0])
 	minor, ok2 := num(parts[1])
-	return ok1 && ok2 && (major > 4 || major == 4 && minor >= 7)
+	return major, minor, ok1 && ok2
+}
+
+// SupportsReplace reports whether version, as Version prints it, is podman 4.7 or
+// newer, where `secret create --replace` exists. Surrounding space and a leading v
+// are ignored. A version that does not parse is not, so the caller keeps to
+// removing the secret and then creating it. Replaced by Client.CreateSecret and
+// Client.SecretMatches, which ask it of the version they read.
+func SupportsReplace(version string) bool {
+	major, minor, ok := release(version)
+	return ok && (major > 4 || major == 4 && minor >= 7)
 }
 
 // CreateSecret stores value in podman's secret store under name:

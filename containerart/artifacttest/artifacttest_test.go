@@ -322,6 +322,19 @@ func TestCheckQuadletKeys(t *testing.T) {
 	}
 }
 
+// TestCheckQuadletKeysAddHost: AddHost= is a podman 5.3 key, so a unit that carries it is
+// refused at 5.2, naming the key and 5.3, and passes at 5.3.
+func TestCheckQuadletKeysAddHost(t *testing.T) {
+	unit := "[Container]\nImage=x\nAddHost=db:10.0.0.5\n"
+	if err := CheckQuadletKeys(unit, "5.3"); err != nil {
+		t.Errorf("AddHost at 5.3: %v", err)
+	}
+	err := CheckQuadletKeys(unit, "5.2")
+	if err == nil || !strings.Contains(err.Error(), "AddHost needs podman 5.3, above the floor 5.2") {
+		t.Errorf("AddHost at 5.2: err = %v, want it refused as newer than the floor", err)
+	}
+}
+
 func TestCheckQuadletKeysBadFloor(t *testing.T) {
 	for _, floor := range []string{"", "4", "4.x", "4.7.1", "-1.0", "v4.7"} {
 		err := CheckQuadletKeys(unitB(), floor)

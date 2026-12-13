@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -19,6 +20,108 @@ func TestSupportsReplace(t *testing.T) {
 		if got := SupportsReplace(v); got != want {
 			t.Errorf("SupportsReplace(%q) = %v, want %v", v, got, want)
 		}
+	}
+}
+
+// TestCheckFloor holds a version to a floor: at or above passes whatever the patch level,
+// prefix, suffix or space, a newer major passes whatever its minor, and an older major
+// fails whatever its minor.
+func TestCheckFloor(t *testing.T) {
+	for name, tt := range map[string]struct {
+		version string
+		pass    bool
+	}{
+		"below":              {"5.2", false},
+		"below with patch":   {"5.2.9", false},
+		"at":                 {"5.3", true},
+		"at with patch":      {"5.3.1", true},
+		"above":              {"5.8.2", true},
+		"v prefix":           {"v5.3.0", true},
+		"rc suffix":          {"5.3.0-rc1", true},
+		"dev suffix":         {"5.3-dev", true},
+		"space and newline":  {"  5.3.2\n", true},
+		"newer major":        {"6.0", true},
+		"older major":        {"4.9.4", false},
+		"older major suffix": {"4.9.4-rhel", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := CheckFloor(tt.version, "5.3")
+			var fe *FloorError
+			switch {
+			case tt.pass && err != nil:
+				t.Errorf("CheckFloor(%q, 5.3) = %v, want nil", tt.version, err)
+			case !tt.pass && !errors.As(err, &fe):
+				t.Errorf("CheckFloor(%q, 5.3) = %v, want a *FloorError", tt.version, err)
+			}
+		})
+	}
+}
+
+// TestCheckFloorBelowNamesBothReleases: the error holds the release found and the floor,
+// as MAJOR.MINOR, and says what to do.
+func TestCheckFloorBelowNamesBothReleases(t *testing.T) {
+	err := CheckFloor("5.2.1-rc1", "5.3")
+	var fe *FloorError
+	if !errors.As(err, &fe) {
+		t.Fatalf("err = %v, want a *FloorError", err)
+	}
+	if fe.Version != "5.2" || fe.Floor != "5.3" {
+		t.Errorf("FloorError = %+v, want Version 5.2 and Floor 5.3", fe)
+	}
+	for _, want := range []string{"5.2", "5.3", "may not load", "upgrade podman"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not hold %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "rc1") || strings.Contains(err.Error(), "5.2.1") {
+		t.Errorf("error %q holds more of the version than MAJOR.MINOR", err)
+	}
+}
+
+// TestCheckFloorUnreadable: a version or a floor that is no release is not a FloorError.
+// The floor is checked first, and the text for a version never echoes it, since it is
+// command output.
+func TestCheckFloorUnreadable(t *testing.T) {
+	for _, v := range []string{"", "abc", "5", "hunter2 not-a-version"} {
+		err := CheckFloor(v, "5.3")
+		var fe *FloorError
+		if err == nil || errors.As(err, &fe) {
+			t.Errorf("CheckFloor(%q, 5.3) = %v, want a plain error", v, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), "could not be read") || !strings.Contains(err.Error(), "podman version") {
+			t.Errorf("CheckFloor(%q, 5.3) = %q, want what failed and what to check", v, err)
+		}
+		if strings.Contains(err.Error(), "hunter2") || (v != "" && strings.Contains(err.Error(), v)) {
+			t.Errorf("CheckFloor(%q, 5.3) = %q echoes the version text", v, err)
+		}
+	}
+	for _, f := range []string{"", "five", "5"} {
+		err := CheckFloor("5.8.2", f)
+		var fe *FloorError
+		if err == nil || errors.As(err, &fe) {
+			t.Errorf("CheckFloor(5.8.2, %q) = %v, want a plain error", f, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), "not MAJOR.MINOR") || !strings.Contains(err.Error(), "podman.Floor") ||
+			!strings.Contains(err.Error(), strconv.Quote(f)) {
+			t.Errorf("CheckFloor(5.8.2, %q) = %q, want the floor quoted and what to pass", f, err)
+		}
+	}
+	if err := CheckFloor("abc", ""); err == nil || !strings.Contains(err.Error(), "floor") ||
+		strings.Contains(err.Error(), "version could not") {
+		t.Errorf("both unreadable = %v, want the floor reported", err)
+	}
+}
+
+// TestFloorIsReadByCheckFloor: the module's own constant is a release CheckFloor reads.
+func TestFloorIsReadByCheckFloor(t *testing.T) {
+	if err := CheckFloor(Floor, Floor); err != nil {
+		t.Errorf("CheckFloor(Floor, Floor) = %v, want nil", err)
+	}
+	var fe *FloorError
+	if err := CheckFloor("5.2.9", Floor); !errors.As(err, &fe) {
+		t.Errorf("CheckFloor(5.2.9, Floor) = %v, want a *FloorError", err)
 	}
 }
 
