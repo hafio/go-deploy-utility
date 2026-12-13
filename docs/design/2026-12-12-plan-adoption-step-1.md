@@ -120,6 +120,28 @@ the totals stay 151 files and 1286 functions. Gates: build, vet, test, scan, rac
   execute"); `generate`, which renders the same artifacts, is read with them. `remove`,
   `start`, `stop`, `restart`, `status`, `logs` and `cli` decode strictly but run neither M's
   check nor A's full rules, and work with a file that holds only the keys they use.
+- `remove` deletes what the given env file names (owner 2026-12-13: "generate the k8 yamls
+  without any validation (omit any missing parts) and delete based on that"). On Kubernetes:
+  the Deployment and `<name>-config` always; the Service when `service.ports` has entries;
+  `<name>-credentials` when a connection names a user or password and
+  `secrets.credentials.existing` is not set; `<name>-image-pull` when the image account is set
+  and `secrets.imagePull.existing` is not; `<name>-stores` when `tls.stores` lists stores the
+  tool builds; `<name>-libs` when `libs.pvc.create` is stated, with its PV when that block
+  names nfs. A Secret named in an `existing` key is never deleted. No lookup first: one
+  `delete --ignore-not-found`, and the preflight asks `can-i delete` only for the kinds in that
+  set. On podman the secrets are those the file names plus those the deployed unit's `Secret=`
+  lines name while the unit is there. Docker takes the project and service names only.
+
+As built in A (2026-12-13; five fix rounds, an independent review, gates green, cov 96.4% as
+before): `<name>-credentials` is in the remove set for any credential env.yaml states that
+deploy puts in that Secret (a connection's, the leader session's, a management user's, a store
+password); a credential only in a workflow file is not seen, so on Kubernetes that Secret can
+stay (documented). No Secret named in any `existing` key, `tls.stores.<n>.existing.secret.name`
+included, is in the set. `remove` without `kubernetes.namespace` is refused before the prompt,
+naming the key. `status`, `logs` and `cli` hold the names from the file to a DNS-1123 label.
+A wrong-type value reads "line N: <key> takes a number" (or a list, a block, text), never the
+value or a Go type. Guard messages name the key written (`docker.context`, `--command`). No
+golden of a rendered artifact changed.
 - Until step 3 one small function builds the old command line from `cli`, `context` and
   `contextFile`.
 - Files: the example env file, the golden env file, the generator page, `docs/configuration.md`
