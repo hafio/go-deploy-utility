@@ -164,6 +164,10 @@ func TestService(t *testing.T) {
 	if !strings.HasSuffix(text(t, svc("LoadBalancer", sel, kubernetes.ServicePort{Port: 80, TargetPort: 80})), "    targetPort: 80\n") {
 		t.Errorf("a port with no protocol still wrote one")
 	}
+	// the same port with another protocol, or another port with the same protocol, is fine
+	text(t, svc("ClusterIP", sel, kubernetes.ServicePort{Name: "a", Port: 53, TargetPort: 53, Protocol: "TCP"},
+		kubernetes.ServicePort{Name: "b", Port: 53, TargetPort: 53, Protocol: "UDP"},
+		kubernetes.ServicePort{Name: "c", Port: 54, TargetPort: 54}))
 	p := kubernetes.ServicePort{Port: 80, TargetPort: 80}
 	named := func(name string, port int) kubernetes.ServicePort {
 		return kubernetes.ServicePort{Name: name, Port: port, TargetPort: port}
@@ -190,6 +194,9 @@ func TestService(t *testing.T) {
 		{"bad name", svc("ClusterIP", sel, named("Web_"+marker, 80)), "ports[0].name: must be a DNS label"},
 		{"several unnamed", svc("ClusterIP", sel, named("web", 80), p), "ports[1].name: is empty"},
 		{"repeated name", svc("ClusterIP", sel, named("web", 80), named("web", 81)), "ports[1].name: repeats"},
+		{"repeated port and protocol", svc("ClusterIP", sel, named("web", 80),
+			kubernetes.ServicePort{Name: "tcp", Port: 80, TargetPort: 81, Protocol: "TCP"}),
+			`ports[1].port "80": repeats the port and protocol of ports[0]`},
 	} {
 		err := refuse(t, c.name, c.m)
 		if !strings.Contains(err.Error(), c.want) {

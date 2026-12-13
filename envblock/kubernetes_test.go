@@ -73,6 +73,11 @@ func TestKubernetesCheck(t *testing.T) {
 			"kubernetes.secrets.credentials.existing", "must be at most 253 letters", "Bad_Secret"},
 		{"pull secret", func(e *KubernetesEnv) { e.Secrets.ImagePull.Existing = "-x" }, "kubernetes.secrets.imagePull.existing",
 			"must be at most 253 letters", ""},
+		{"pull secret and image user", func(e *KubernetesEnv) { e.Image.User = "robot-account" },
+			"kubernetes.secrets.imagePull.existing", "names a Secret while image.user, image.userEnv, image.pass or " +
+				"image.passEnv also give a registry account: keep one", "robot-account"},
+		{"pull secret and image passEnv", func(e *KubernetesEnv) { e.Image.PassEnv = "REGISTRY_PASS" },
+			"kubernetes.secrets.imagePull.existing", "remove the name to have the tool build the Secret", "REGISTRY_PASS"},
 		{"pod uid", func(e *KubernetesEnv) { e.SecurityContext.RunAsUser = "abc" }, "kubernetes.securityContext.runAsUser",
 			"must be a plain decimal number", "abc"},
 		{"pod uid leading zero", func(e *KubernetesEnv) { e.SecurityContext.RunAsUser = "01" }, "kubernetes.securityContext.runAsUser",
@@ -116,6 +121,10 @@ func TestKubernetesCheck(t *testing.T) {
 			"must be a DNS label", "Bad_Name"},
 		{"name repeated", func(e *KubernetesEnv) { e.Service.Ports[1].Name = "http" }, "kubernetes.service.ports[1].name",
 			"is repeated", "http"},
+		{"port and protocol repeated", func(e *KubernetesEnv) { e.Service.Ports[1].Port, e.Service.Ports[1].Protocol = 80, "TCP" },
+			"kubernetes.service.ports[1].port", "repeats the port and protocol of kubernetes.service.ports[0]", ""},
+		{"port repeated, one protocol empty", func(e *KubernetesEnv) { e.Service.Ports[1].Port = 80 },
+			"kubernetes.service.ports[1].port", "repeats the port and protocol of kubernetes.service.ports[0]", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := goodKube()
@@ -130,8 +139,8 @@ func TestKubernetesCheck(t *testing.T) {
 }
 
 // TestKubernetesStatesNothing: the empty string and the word default state no id on both keys of
-// a pair; a pair, a single unnamed port, targetPort 0, an empty cpu and the absent optional keys
-// are fine.
+// a pair; a pair, a single unnamed port, the same port with another protocol, targetPort 0, an
+// empty cpu, a pull Secret alone, an image account alone and the absent optional keys are fine.
 func TestKubernetesStatesNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -148,6 +157,7 @@ func TestKubernetesStatesNothing(t *testing.T) {
 		{"zero ids", func(e *KubernetesEnv) { e.ContainerSecurity = ContainerSecurity{RunAsUser: "0", RunAsGroup: "0"} }},
 		{"one unnamed", func(e *KubernetesEnv) { e.Service.Ports = []ServicePort{{Port: 80}} }},
 		{"no ports", func(e *KubernetesEnv) { e.Service.Ports = nil }},
+		{"same port, other protocol", func(e *KubernetesEnv) { e.Service.Ports[1].Port, e.Service.Ports[1].Protocol = 80, "UDP" }},
 		{"no type", func(e *KubernetesEnv) { e.Service.Type = "" }},
 		{"empty cpu", func(e *KubernetesEnv) { e.CPU = ptr("") }},
 		{"optional nil", func(e *KubernetesEnv) { e.Replicas, e.CPU, e.ReadOnlyRootFilesystem = nil, nil, nil }},
@@ -159,6 +169,11 @@ func TestKubernetesStatesNothing(t *testing.T) {
 			e.Kubernetes.CLI, e.Kubernetes.ContextFile, e.Kubernetes.Context = "oc", "", ""
 		}},
 		{"no secrets", func(e *KubernetesEnv) { e.Secrets = Secrets{} }},
+		{"pull secret alone", func(e *KubernetesEnv) { e.Secrets.ImagePull.Existing = "app-pull" }},
+		{"image account alone", func(e *KubernetesEnv) {
+			e.Secrets.ImagePull = Existing{}
+			e.Image.User, e.Image.Pass = "robot", "s3cret"
+		}},
 		{"no memory", func(e *KubernetesEnv) { e.Resources.Memory = "" }},
 		{"no timezone", func(e *KubernetesEnv) { e.Timezone = "" }},
 		{"no pull policy", func(e *KubernetesEnv) { e.Kubernetes.ImagePullPolicy = "" }},
@@ -408,6 +423,7 @@ func TestKubernetesCheckOrder(t *testing.T) {
 		"image.name", "image.passEnv", "timezone", "extraHosts[0].ip", "extraHosts[0].hostnames", "kubernetes.cli", "kubernetes.name", "kubernetes.namespace",
 		"kubernetes.imagePullPolicy", "kubernetes.replicas", "kubernetes.resources.memory", "kubernetes.resources.cpu",
 		"kubernetes.secrets.credentials.existing", "kubernetes.secrets.imagePull.existing",
+		"kubernetes.secrets.imagePull.existing",
 		"kubernetes.securityContext.runAsUser", "kubernetes.securityContext.fsGroup",
 		"kubernetes.containerSecurity.runAsUser", "kubernetes.placement.spread", "kubernetes.service.type",
 		"kubernetes.service.ports[0].name", "kubernetes.service.ports[0].port", "kubernetes.service.ports[0].targetPort",

@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/hafio/go-deploy-utility/containerart/workload"
@@ -257,10 +258,23 @@ func (s Service) doc() docInfo {
 			add(fail("ports", "is empty: a Service with no port selects nothing to expose; add at least one port"))
 		}
 		seen := map[string]bool{}
+		pairs := map[string]int{}
 		for i, p := range s.Ports {
 			at := index("ports", i)
 			if p.Port < 1 || p.Port > 65535 {
 				add(failNum(at+".port", p.Port, "is outside 1 to 65535"))
+			} else {
+				pair := strconv.Itoa(p.Port) + "/" + p.Protocol
+				if p.Protocol == "" {
+					pair = strconv.Itoa(p.Port) + "/TCP"
+				}
+				if j, ok := pairs[pair]; ok {
+					add(failNum(at+".port", p.Port, "repeats the port and protocol of "+index("ports", j)+
+						": a Service cannot have two ports with the same number and protocol (an empty protocol is TCP);"+
+						" change the port or the protocol"))
+				} else {
+					pairs[pair] = i
+				}
 			}
 			if p.TargetPort < 1 || p.TargetPort > 65535 {
 				add(failNum(at+".targetPort", p.TargetPort, "is outside 1 to 65535"))

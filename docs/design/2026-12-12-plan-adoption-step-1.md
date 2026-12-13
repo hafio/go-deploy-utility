@@ -56,10 +56,14 @@ commit per tool:
   `TestRenderFull_Minimal` and `TestRenderResources` in `internal/dockergen` take the list
   layout M writes since plan AG (the dash at the parent key's indent). Through `go.work` they
   fail on the branch today; against the pinned v0.1.3 they pass.
+- In B, for the same reason (owner 2026-12-13, "ok"): the compose goldens
+  `docker_compose_primary`, `docker_compose_healthcheck` and `docker_compose_standalone` in
+  `internal/render/testdata` take the same layout, two lines each (`- ALL` and
+  `- no-new-privileges=true`). The only golden files of rendered artifacts in step 0.
 
 A's `main` was merged into its branch on 2026-12-13 (merge `9413263`). Both tools already carry
-the toolchain line and an untracked `go.work`, so each commit holds the stamp, and A's also the
-three tests. No behaviour changes in step 0.
+the toolchain line and an untracked `go.work`, so each commit holds the stamp, A's also the
+three tests and B's the three goldens. No behaviour changes in step 0. A's commit is `b09e513`.
 
 ## Step 1 in M
 
@@ -67,6 +71,22 @@ One addition, from answer 2: `kubernetes.Service` and `envblock`'s Service check
 ports with the same number and protocol (an absent protocol is TCP), which the API server
 refuses too. The problem is named at the later entry, `kubernetes.service.ports[2].port`.
 Nothing else changes in M; `paritydoc/body.md` waits for step 6.
+
+Added 2026-12-13 (owner: "error. but i think this should reside in M"): `KubernetesEnv`'s check
+refuses `kubernetes.secrets.imagePull.existing` beside a registry account in the image keys
+(`image.user`, `image.pass`, `image.userEnv`, `image.passEnv`); A let the named Secret win
+without a word. The problem is on `kubernetes.secrets.imagePull.existing`. Half an account stays
+A's own rule. Built and gated the same day: rows in `TestKubernetesCheck`,
+`TestKubernetesStatesNothing` and `TestKubernetesCheckOrder`; the sample document of
+`envblocktest` (and its golden `testdata/sample.yaml`) leaves the pull Secret empty, as it
+leaves one key of each credential pair empty.
+
+As built (2026-12-13): the check sits beside the range check of `.port` in `Service.doc` and in
+`servicePorts` (a port outside 1 to 65535 gets only its range problem); the message names the
+earlier entry and ends "change the port or the protocol"; `docs/env-keys.md` states the rule.
+Rows were added to `TestService`, `TestKubernetesCheck` and `TestKubernetesStatesNothing`, so
+the totals stay 151 files and 1286 functions. Gates: build, vet, test, scan, race test, cov
+99.9% (the same six functions below 100%).
 
 ## Step 1 in A
 
@@ -95,6 +115,11 @@ Nothing else changes in M; `paritydoc/body.md` waits for step 6.
   table is part of the build and of `docs/configuration.md`.
 - `validate` prints every problem as today. The other commands print M's whole list, then
   stop; A's own rules still stop at the first.
+- Only `validate` and `deploy` need the full env file (owner 2026-12-13: "only validate and
+  deploy requires full env.yaml. all other commands only require the bare minimal env.yaml to
+  execute"); `generate`, which renders the same artifacts, is read with them. `remove`,
+  `start`, `stop`, `restart`, `status`, `logs` and `cli` decode strictly but run neither M's
+  check nor A's full rules, and work with a file that holds only the keys they use.
 - Until step 3 one small function builds the old command line from `cli`, `context` and
   `contextFile`.
 - Files: the example env file, the golden env file, the generator page, `docs/configuration.md`

@@ -3,7 +3,8 @@ package envblocktest
 // sampleValues returns the value of every key of envblock.Tree except the lists, keyed by tree
 // path. Each value passes envblock's own check where one exists, which the tests of this
 // package hold. A credential pair holds one of its two keys and leaves the other empty, since
-// envblock refuses both set. It is a fresh map on every call.
+// envblock refuses both set; for the same reason the image-pull Secret is empty, since envblock
+// refuses it beside the image's registry account. It is a fresh map on every call.
 func sampleValues() map[string]any {
 	list := []struct {
 		path  string
@@ -69,7 +70,7 @@ func sampleValues() map[string]any {
 		{"kubernetes.resources.memory", "512Mi"},
 		{"kubernetes.resources.cpu", "500m"},
 		{"kubernetes.secrets.credentials.existing", "app-credentials"},
-		{"kubernetes.secrets.imagePull.existing", "app-pull"},
+		{"kubernetes.secrets.imagePull.existing", ""},
 		{"kubernetes.securityContext.runAsUser", "1000"},
 		{"kubernetes.securityContext.fsGroup", "1000"},
 		{"kubernetes.containerSecurity.runAsUser", "1000"},

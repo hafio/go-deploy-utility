@@ -144,6 +144,11 @@ func (e KubernetesEnv) build() kubeBuilt {
 	secretName := func(s string) *workload.FieldError { return workload.CheckSecretName(workload.SinkKubernetes, s) }
 	ps.when("kubernetes.secrets.credentials.existing", e.Secrets.Credentials.Existing, secretName)
 	ps.when("kubernetes.secrets.imagePull.existing", e.Secrets.ImagePull.Existing, secretName)
+	if i := e.Image; e.Secrets.ImagePull.Existing != "" && (i.User != "" || i.Pass != "" || i.UserEnv != "" || i.PassEnv != "") {
+		ps.rule("kubernetes.secrets.imagePull.existing", "names a Secret while image.user, image.userEnv, "+
+			"image.pass or image.passEnv also give a registry account: keep one -- remove the account to use the "+
+			"named Secret, or remove the name to have the tool build the Secret from the account")
+	}
 
 	sc, cs := e.SecurityContext, e.ContainerSecurity
 	pod := ps.idPair("kubernetes.securityContext.runAsUser", sc.RunAsUser, "kubernetes.securityContext.fsGroup",
@@ -244,10 +249,12 @@ func (p *probs) idPair(k1, s1, k2, s2 string) workload.RunAs {
 // servicePorts holds the entries of a Service to their rules and returns them as the renderer's
 // ports, with a targetPort of 0 filled in with the port: a port from 1 to 65535, a targetPort of
 // 0 or from 1 to 65535, a protocol that is empty, TCP or UDP, and a name that is a DNS label,
-// required when there are several entries and never repeated.
+// required when there are several entries and never repeated, and no two entries with the same port
+// and protocol (an empty protocol is TCP).
 func (p *probs) servicePorts(key string, in []ServicePort) []kubernetes.ServicePort {
 	var out []kubernetes.ServicePort
 	seen := map[string]bool{}
+	pairs := map[string]int{}
 	for i, sp := range in {
 		at := index(key, i)
 		switch {
@@ -265,6 +272,18 @@ func (p *probs) servicePorts(key string, in []ServicePort) []kubernetes.ServiceP
 		seen[sp.Name] = true
 		if sp.Port < 1 || sp.Port > 65535 {
 			p.value(at+".port", strconv.Itoa(sp.Port), "is outside 1 to 65535")
+		} else {
+			pair := strconv.Itoa(sp.Port) + "/" + sp.Protocol
+			if sp.Protocol == "" {
+				pair = strconv.Itoa(sp.Port) + "/TCP"
+			}
+			if j, ok := pairs[pair]; ok {
+				p.rule(at+".port", "repeats the port and protocol of %s: a Service cannot have two ports with "+
+					"the same number and protocol (an empty protocol is TCP); change the port or the protocol",
+					index(key, j))
+			} else {
+				pairs[pair] = i
+			}
 		}
 		if sp.TargetPort < 0 || sp.TargetPort > 65535 {
 			p.value(at+".targetPort", strconv.Itoa(sp.TargetPort), "is outside 0 to 65535: write 0, or leave "+

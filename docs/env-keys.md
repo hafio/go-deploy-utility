@@ -112,7 +112,7 @@ still checked and still count for the once-only rule.
 | `kubernetes.resources.memory` | string | common | a Kubernetes quantity such as 512Mi; empty writes none |
 | `kubernetes.resources.cpu` | string | optional | a CPU quantity such as 2, 0.5 or 500m, not zero; empty writes none |
 | `kubernetes.secrets.credentials.existing` | string | common | the name of an existing Secret; empty names none |
-| `kubernetes.secrets.imagePull.existing` | string | common | the name of an existing Secret; empty names none |
+| `kubernetes.secrets.imagePull.existing` | string | common | the name of an existing Secret; empty names none; not with a registry account in the image keys |
 | `kubernetes.securityContext.runAsUser` | string | common | a plain id from 0 to 2147483647, or empty or `default`; with `fsGroup`, both or neither |
 | `kubernetes.securityContext.fsGroup` | string | common | a plain id from 0 to 2147483647, or empty or `default`; with `runAsUser`, both or neither |
 | `kubernetes.containerSecurity.runAsUser` | string | common | a plain id from 0 to 2147483647, or empty or `default`; with `runAsGroup`, both or neither |
@@ -122,6 +122,6 @@ still checked and still count for the once-only rule.
 | `kubernetes.service.type` | string | common | `ClusterIP`, `NodePort` or `LoadBalancer`, checked when set |
 | `kubernetes.service.ports` | list | common | the Service's ports, one entry each with the four keys below; may be empty |
 | `kubernetes.service.ports[].name` | string | common | a DNS label; required when there are several entries, never repeated |
-| `kubernetes.service.ports[].port` | int | common | 1 to 65535 |
+| `kubernetes.service.ports[].port` | int | common | 1 to 65535; no two entries share a port and protocol (empty is TCP) |
 | `kubernetes.service.ports[].targetPort` | int | common | 0 (the port) or 1 to 65535 |
 | `kubernetes.service.ports[].protocol` | string | common | empty, `TCP` or `UDP` |

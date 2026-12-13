@@ -51,7 +51,7 @@ kubernetes:
     credentials:
       existing: "app-credentials"
     imagePull:
-      existing: "app-pull"
+      existing: ""
   securityContext:
     runAsUser: "1000"
     fsGroup: "1000"

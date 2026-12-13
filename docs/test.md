@@ -1847,7 +1847,7 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestSpecOfABadSetIsTheFirstProblem` | A set with problems has no `Spec`, and the error is the first problem of `Check` as a `Problem` | new, plan AF |
 | `TestEngineCheckOrder` | With every key wrong, the problems come in the order of `Tree` | new, plan AF |
 | `TestKubernetesCheck` | A good set has no problem, and each table row gives exactly one problem on the key it names | new, plan AF |
-| `TestKubernetesStatesNothing` | The empty string and `default` state no id on both keys of a pair; a pair, a single unnamed port, targetPort 0, an empty cpu and the absent optional keys are fine | new, plan AF |
+| `TestKubernetesStatesNothing` | The empty string and `default` state no id on both keys of a pair; a pair, a single unnamed port, the same port with another protocol, targetPort 0, an empty cpu, a pull Secret alone, an image account alone and the absent optional keys are fine | new, plan AF |
 | `TestKubernetesClient` | The three client keys are written as given | new, plan AF |
 | `TestKubernetesSpec` | The mapped fields, `CPU` and `ExtraHosts` included; the container pair as `RunAs`; `Root` only when the optional key is there; a nil or empty cpu states none | new, plan AF, changed (AG) |
 | `TestKubernetesHostGatewayEntries` | An entry at `host-gateway` is not reported and is left out of the Spec wherever it stands, a list of only such entries gives no list, its names are still checked and count for the once-only rule, and an entry with no address is not one | new, plan AG |
