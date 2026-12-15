@@ -161,6 +161,29 @@ As built in M (2026-12-15, a Sonnet agent; reviewed and gated by the session; co
 - Docs: configuration.md (the "written later" rows, the restart default, `/tmp`),
   migration.md, DESIGN.md (the floor 4.6, `AddHost=` for extra hosts), test.md.
 
+As built in A (2026-12-15, an Opus agent; reviewed and gated by the session, green on the
+first run; cov 96.3%, from 96.4%):
+
+- `internal/dockergen`, `internal/podmangen` and `internal/deploy` stay as packages, now thin
+  callers of M's renderers; `internal/spec/identity.go` holds the identity (`Owner`), the
+  leader labels and the container environment shared by the three platforms. The quadlet
+  unit still carries application.yml, the status script and logback as secrets.
+- `validate` renders each stated platform once the other checks are clean and keeps M's
+  problems (`renderChecks`), so a renderer refusal stops `validate` as it stops `generate`
+  and `deploy`; a joined error prints one `error:` line per problem, exit 2.
+- Pod and container identity are written apart (P11): `containerSecurity` alone leaves the
+  pod at 1000 and fsGroup 0, where the fsGroup used to follow the container's gid.
+- `/tmp` is added only under a read-only root (compose: first in the one `tmpfs` key;
+  Kubernetes: the emptyDir volume `tmp`).
+- `remove` refuses, before its question, a set `Manifest.Refs` refuses.
+- The extra-hosts floor check reads the version with A's own reader and calls
+  `podman.CheckFloor`; `validate` errors and `deploy` warns ("The deploy goes on").
+- In the affinity conversion an integer that is not base 10, and a float, is written as a
+  quoted string.
+- The session set the generator page's docker restart default to `always` (the page states
+  the value it writes) and added the two converter tests that brought the total from 96.2%
+  to 96.3%. Five guards stay uncovered, each behind an earlier check (A's docs/test.md).
+
 ## Step 2 in B
 
 - `render.Compose` and `render.Quadlet` give way to `compose.File` and `quadlet.Unit` from
