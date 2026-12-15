@@ -232,6 +232,40 @@ first run; cov 96.3%, from 96.4%):
   container-security.md, migration.md (project rename, `bridge`, the ids), the sample env
   file's `mode: bridge` comment, test.md.
 
+As built in B (2026-12-15; two Sonnet agents, the env surface then the artifacts, in place of
+Opus for the resource tree, since `regen` writes the goldens; the session ran `regen` on the
+owner's word of 2026-12-15, reviewed every golden diff and ran the gates; three fix rounds;
+cov 97.8%, unchanged):
+
+- Part 1, the env surface: `kubernetes.operator.image` is B's own type with `name` and `tag`;
+  `OperatorImage` is always `image.registry` plus that reference. `convert` drops a registry in
+  `SOLOP_IMAGE` with a warning that points at `image.registry`. `watchBrokerNamespace`,
+  `sameHost` gone (parked as docs/todo.md item 22). `readOnlyRoot: true` and
+  `podAntiAffinity` beside a spread other than `none` are refused in `refuseUnappliable`, so
+  both load paths hold them. `dataDir` passes `workload.CheckMountSource` and the node names
+  `workload.ValidHostName` on top of B's own rules.
+- Part 2, the artifacts: new `internal/render/container.go` (`Compose`, `Quadlet`,
+  `ComposeTeardown`), `brokercr.go` (`BrokerManifest`, `BrokerCR`, `BrokerRefs`) and
+  `owner.go` (`Owner`, and `Problems`, M's refusals as one list). A role's Spec starts from
+  `c.DockerEnv().Spec()` or `c.PodmanEnv().Spec()`, the set B's load hands to M's check, so
+  load and render read the shared keys one way (found in review: the first build mapped them
+  by hand). B adds the identity, host name, the monitor's memory and cpuset, the environment,
+  secrets, the data mount, shm size and ulimits.
+- The ids are filled per pair at render (1000001 and 1000002); `default` writes none. The
+  built-in spread term is written only with `antiAffinityNamespaces`, as before.
+- Secrets on M's `Secret`, `TLSSecret` (the `solace-util.sha256` annotation) and
+  `RegistrySecret`; `regcred` unowned, keyed by `image.registry` or Docker Hub's key.
+  `remove` on Kubernetes takes `BrokerRefs`; docker `remove` writes B's teardown file, which
+  reads no secret.
+- The tool version reaches the Kubernetes documents through `Config.SetToolVersion`, stamped
+  by the command line after load.
+- The extra-hosts floor (`checkExtraHostsFloor`) runs in `Check` (error) and `Deploy`
+  (warning).
+- A podman `healthCheck.cmd` token holding whitespace or a shell character is refused at load
+  by M's check (Q6); the docs and `migration.md` say so.
+- Found by the gates: the module's host-name message ends with a solace-util example and an
+  underscore clause for any cause (docs/todo.md item 23).
+
 ## Both tools
 
 - Every caller of a renderer gains an error path. M's problems are printed as one list and

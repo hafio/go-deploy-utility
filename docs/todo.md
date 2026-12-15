@@ -1309,6 +1309,48 @@ need.
 - Keep all six in v1.0.0, move them behind a later tag, or remove them until a tool needs
   one.
 
+## 22. Three HA brokers on one docker or podman host (solace-util)
+
+Parked by the owner on 2026-12-14 ("this is an entire piece of work on its own, disable and
+park it for now, plan for it after we adopt common library completely and after v1").
+
+### Goal
+
+Let solace-util run the primary, backup and monitor of one HA group on a single docker or
+podman host, as a test bed.
+
+### Today
+
+solace-util took a `redundancy.sameHost` key in step 1 of the adoption round. It only named
+the containers `<name>-primary`, `-backup` and `-monitor`, and never took effect. The three
+would still share one `dataDir`, one ports list and one compose project. Step 2 removed the
+key ([the step 2 note](design/2026-12-14-plan-adoption-step-2.md), answer 4): a file that
+states it gets the unknown-key error.
+
+### Decided
+
+- 2026-12-14: removed in step 2, planned after the adoption round and after v1.
+
+### Undecided
+
+- The key, and how each role gets its own data directory, ports and project or unit.
+
+## 23. The host-name message names a solace-util example
+
+### Goal
+
+The message of `workload.ValidHostName` fits any tool and any cause.
+
+### Today
+
+The message always ends "an underscore is not allowed, write solace-primary". The example
+is solace-util's node name, and the underscore clause shows for any failure, such as a label
+that ends with `-` (found in step 2 of the adoption round, 2026-12-15).
+
+### Undecided
+
+- The wording, as its own small step: M only adds during the adoption round.
+
 ## Inputs from the solace-util review to items 1 to 4 and 9
 
 Decided in solace-util on 2026-11-13. These add no item. The IDs are from solace-util's
