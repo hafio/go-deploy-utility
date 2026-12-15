@@ -499,6 +499,46 @@ func TestRenderRefusesNeverEchoesFreeText(t *testing.T) {
 	}
 }
 
+// TestRenderNamesFollowTheComposeSpec: a secret or config name may start with '_', '.' or '-' on
+// compose, as the spec's key pattern for top-level secrets and configs allows, and is written as
+// a quoted key; a name of 254 characters or with a space, a slash or a colon is refused, with
+// nothing rendered and the name not echoed.
+func TestRenderNamesFollowTheComposeSpec(t *testing.T) {
+	f := fixtureBridgeLean()
+	f.Service.Secrets = []workload.Secret{
+		{Name: "_GEN_SOLACE_PASSWORD", Target: "/run/secrets/password", EnvVar: "SOLACE_PASSWORD"},
+		{Name: ".dot", Target: "/run/secrets/dot", EnvVar: "DOT_PASSWORD"},
+		{Name: "-dash", Target: "/run/secrets/dash", EnvVar: "DASH_PASSWORD"},
+	}
+	f.Service.Configs = []workload.Config{{Name: "_GEN_SOLACE_CONFIG", Target: "/etc/app.yml", Content: "a: b\n"}}
+	out := render(t, f)
+	for _, want := range []string{
+		`  "_GEN_SOLACE_PASSWORD":` + "\n", `  ".dot":` + "\n", `  "-dash":` + "\n", `  "_GEN_SOLACE_CONFIG":` + "\n",
+		`    - source: "_GEN_SOLACE_PASSWORD"` + "\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %q in\n%s", want, out)
+		}
+	}
+	if err := artifacttest.CheckSecretTargets(out); err != nil {
+		t.Errorf("CheckSecretTargets: %v", err)
+	}
+	for _, c := range []struct{ name, bad string }{
+		{"254 characters", "_" + strings.Repeat("a", 253)},
+		{"space", "_a b" + marker},
+		{"slash", "_a/" + marker},
+		{"colon", "_a:" + marker},
+		{"empty", ""},
+	} {
+		s := fixtureBridgeLean()
+		s.Service.Secrets = []workload.Secret{{Name: c.bad, Target: "/run/secrets/x", EnvVar: "X_PASSWORD"}}
+		refuse(t, "secret "+c.name, s)
+		s = fixtureBridgeLean()
+		s.Service.Configs = []workload.Config{{Name: c.bad, Target: "/etc/x", Content: "x\n"}}
+		refuse(t, "config "+c.name, s)
+	}
+}
+
 // TestValidProject: lower-case letters and digits, with '_' and '-' after the first
 // character; empty, a leading '-' or '_', upper case, a dot, a space, a slash, a line
 // break and non-ASCII are not.

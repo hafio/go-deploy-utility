@@ -45,7 +45,8 @@ type Mount struct {
 // they do not read (D2), so a tool fills one Secret for any sink.
 type Secret struct {
 	// Name is the compose secret name, the podman secret name or the Kubernetes
-	// Secret name.
+	// Secret name. Compose lets it start with '.', '_' or '-'; the others need a
+	// letter or digit.
 	Name string
 
 	// Target is the absolute file path in the container, as for a mount.
@@ -67,7 +68,8 @@ type Secret struct {
 // subPath. Quadlet: a Secret= line named Name, with the podman secret created by
 // the tool from Content. Key is read on Kubernetes only; the other sinks ignore it.
 type Config struct {
-	// Name is the compose config name or the podman secret name.
+	// Name is the compose config name or the podman secret name, held to the same
+	// rule as a Secret's.
 	Name string
 
 	// Target is the absolute file path in the container, as for a mount.
@@ -116,11 +118,13 @@ func quadletTarget(field, target string) *FieldError {
 }
 
 // checkObjectName checks the name of a secret or a config: at most 253 letters,
-// digits, '.', '_' and '-', starting with a letter or digit. On Kubernetes each part
-// between dots must also be a DNS label, so the name is a DNS subdomain. The name is
-// not echoed.
+// digits, '.', '_' and '-'. Quadlet and Kubernetes start it with a letter or digit; on
+// compose any of those characters may come first, as the compose spec's key pattern
+// for top-level secrets and configs (^[a-zA-Z0-9._-]+$) allows, so a name such as
+// _GEN_PASSWORD renders. On Kubernetes each part between dots must also be a DNS
+// label, so the name is a DNS subdomain. The name is not echoed.
 func checkObjectName(field string, sink Sink, name string) *FieldError {
-	ok := name != "" && len(name) <= 253 && isAlnum(name[0])
+	ok := name != "" && len(name) <= 253 && (sink == SinkCompose || isAlnum(name[0]))
 	for i := 0; ok && i < len(name); i++ {
 		c := name[i]
 		ok = isAlnum(c) || c == '.' || c == '_' || c == '-'
@@ -128,8 +132,11 @@ func checkObjectName(field string, sink Sink, name string) *FieldError {
 	if ok && sink == SinkKubernetes {
 		ok = ValidDNSSubdomain(name)
 	}
-	if ok {
+	switch {
+	case ok:
 		return nil
+	case sink == SinkCompose:
+		return fail(field, "must be 1 to 253 letters, digits, '.', '_' or '-' (the value is not shown)")
 	}
 	return failf(field, "must be at most 253 letters, digits, '.', '_' or '-', starting with a letter or digit; on "+
 		"Kubernetes also a DNS subdomain of lower-case labels with no '_' (the value is not shown)")
@@ -137,9 +144,9 @@ func checkObjectName(field string, sink Sink, name string) *FieldError {
 
 // CheckSecretName checks the name of a secret in the engine's store for a sink, with
 // the rule a Secret's Name passes: at most 253 letters, digits, '.', '_' and '-',
-// starting with a letter or digit, and on Kubernetes also a DNS subdomain. A client
-// holds every name it is given to this rule, so it creates only names a unit can
-// mount. The name is not echoed.
+// starting with a letter or digit (on compose, any of them first), and on Kubernetes
+// also a DNS subdomain. A client holds every name it is given to this rule, so it
+// creates only names a unit can mount. The name is not echoed.
 func CheckSecretName(sink Sink, name string) *FieldError {
 	if f := checkSink("secret name", sink); f != nil {
 		return f

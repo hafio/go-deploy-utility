@@ -1,7 +1,8 @@
 // Package artifacttest checks rendered compose files, quadlet units and Kubernetes
 // documents for what both tools promise: privileges stated and never widened,
-// quadlet keys within the tool's podman floor, secrets mounted at absolute paths, and
-// the ownership labels and lib annotation on every Kubernetes document that is owned.
+// quadlet keys within the tool's podman floor, secrets mounted at absolute paths, the
+// network a file states, and the ownership labels on a compose service, a quadlet unit
+// and every Kubernetes document that is owned (with the lib annotation on the last).
 //
 // The Check functions are pure and return one error listing every problem, so
 // their rules are testable without a fake testing.T. The Assert functions wrap
@@ -32,8 +33,11 @@ import (
 // of both tools' lists, keeping the broader spelling where they differed, plus the
 // podman flags that can ride a quadlet PodmanArgs= line.
 //
-// Host networking is not in it (see HostNetwork), and neither are the Kubernetes
-// spellings (see KubernetesWidening). Each call returns a new slice.
+// The four podman flag spellings of host networking are in it, since a quadlet
+// PodmanArgs= line must never carry one. The compose key and the quadlet key of host
+// networking are not (see HostNetwork and AssertNetwork: solace-util writes them when
+// the operator asks), and neither are the Kubernetes spellings (see KubernetesWidening).
+// Each call returns a new slice.
 func Widening() []string {
 	return []string{
 		"privileged: true", "--privileged", "Privileged=true",
@@ -46,14 +50,19 @@ func Widening() []string {
 		"pid: host", "ipc: host",
 		"--cap-add", "--device", "--sysctl",
 		"--pid=host", "--pid host", "--ipc=host", "--ipc host", "--userns=host", "--userns host",
+		"--network=host", "--network host", "--net=host", "--net host",
 	}
 }
 
 // HostNetwork returns the compose and quadlet spellings of host networking, then
 // the podman flags that can ride a quadlet PodmanArgs= line. The compose spelling
-// is always first and the quadlet key second, so a caller can pick either.
+// is always first and the quadlet key second, so a caller can pick either. The four
+// flags are also in Widening.
 // solmq-conn-util forbids host networking in every artifact. solace-util writes it
 // only when the operator asks, and checks that no other shape carries it.
+//
+// HostNetwork stays exported until the last adoption step, when AssertNetwork, which
+// checks the one network an artifact states, replaces it.
 func HostNetwork() []string {
 	return []string{"network_mode: host", "Network=host",
 		"--network=host", "--network host", "--net=host", "--net host"}
@@ -504,6 +513,235 @@ func CheckKubernetesOwnership(stream string, id workload.Identity, unowned ...st
 	return errors.Join(errs...)
 }
 
+// CheckNetwork reports an artifact that does not state exactly the network want. The
+// artifact is a compose file or a quadlet unit as M's renderers write them, told apart by a
+// [Container] section line. want is "" for the default M writes when no mode is set, or a
+// network word. On compose the default is the service listing the project network
+// `default` under `networks:` with no `network_mode`, and a word is `network_mode: WORD`
+// with no `networks:` list on the service. On quadlet the default is `Network=private` and
+// a word is `Network=WORD`. An artifact that states no network, or two (a `network_mode`
+// and a `networks:` list, or two Network= lines), is reported, and so is a want that is not
+// a word M accepts for the artifact's sink (workload.ValidNetwork). Only the service's own
+// keys are read: the top-level `networks:` of a compose file is not.
+func CheckNetwork(artifact, want string) error {
+	artifact = strings.ReplaceAll(artifact, "\r\n", "\n")
+	sink, read := workload.SinkCompose, composeNetworks
+	if isQuadlet(artifact) {
+		sink, read = workload.SinkQuadlet, quadletNetworks
+	}
+	if f := workload.ValidNetwork(sink, want); f != nil {
+		return fmt.Errorf("the expected network %q is not one M writes on %s (%w); pass one of those words, or \"\" for the default",
+			want, sink, f)
+	}
+	stated, errs := read(artifact)
+	switch {
+	case len(errs) > 0:
+		return errors.Join(errs...)
+	case len(stated) == 0:
+		return fmt.Errorf("the %s artifact states no network, want %s; write the network mode as M's renderer does", sink, describeNetwork(sink, want))
+	case len(stated) > 1:
+		return fmt.Errorf("the %s artifact states %d networks (%s), want exactly one, %s", sink, len(stated), strings.Join(stated, "; "), describeNetwork(sink, want))
+	case stated[0] != networkForm(sink, want):
+		return fmt.Errorf("the %s artifact states %s, want %s", sink, stated[0], describeNetwork(sink, want))
+	}
+	return nil
+}
+
+// isQuadlet reports whether the artifact has a [Container] section line, which a compose file
+// has not.
+func isQuadlet(artifact string) bool {
+	for _, l := range strings.Split(artifact, "\n") {
+		if strings.TrimSpace(l) == "[Container]" {
+			return true
+		}
+	}
+	return false
+}
+
+// networkForm is the one statement of the network want in the sink's own words, as
+// composeNetworks and quadletNetworks name what they read: the compose default is the list
+// `networks: default`, a compose word `network_mode: WORD`, and quadlet `Network=WORD` with
+// private for the default.
+func networkForm(sink workload.Sink, want string) string {
+	switch {
+	case sink == workload.SinkQuadlet && want == "":
+		return "Network=private"
+	case sink == workload.SinkQuadlet:
+		return "Network=" + want
+	case want == "":
+		return "networks: [default]"
+	}
+	return "network_mode: " + want
+}
+
+// describeNetwork words networkForm for a message.
+func describeNetwork(sink workload.Sink, want string) string {
+	form := networkForm(sink, want)
+	if want == "" {
+		return form + ", the default M writes for an absent mode"
+	}
+	return form
+}
+
+// composeNetworks reads the network statements at service indent 4: each `network_mode:` as
+// `network_mode: WORD` and each `networks:` block as `networks: [ITEM, ...]`, in file order. A
+// `networks:` with a value on its own line, which this check cannot read, is an error.
+func composeNetworks(artifact string) ([]string, []error) {
+	lines := strings.Split(artifact, "\n")
+	var stated []string
+	var errs []error
+	for i, l := range lines {
+		if indentOf(l) != 4 {
+			continue
+		}
+		t := strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(t, "network_mode:"):
+			stated = append(stated, "network_mode: "+kubeScalar(strings.TrimPrefix(t, "network_mode:")))
+		case t == "networks:":
+			var items []string
+			for _, m := range lines[i+1:] {
+				if m == "" {
+					continue
+				}
+				item, ok := strings.CutPrefix(strings.TrimSpace(m), "- ")
+				if indentOf(m) != 4 || !ok {
+					break
+				}
+				items = append(items, kubeScalar(item))
+			}
+			stated = append(stated, "networks: ["+strings.Join(items, ", ")+"]")
+		case strings.HasPrefix(t, "networks:"):
+			errs = append(errs, fmt.Errorf("line %d: the service's %s is not a block this check can read; write networks: on its own line with one \"- NAME\" item per network", i+1, t))
+		}
+	}
+	return stated, errs
+}
+
+// quadletNetworks reads the Network= lines of [Container] as `Network=WORD`, in file order.
+func quadletNetworks(artifact string) ([]string, []error) {
+	var stated []string
+	for _, l := range unitLines(artifact) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l.text), "Network="); ok && l.section == "[Container]" {
+			stated = append(stated, "Network="+strings.TrimSpace(v))
+		}
+	}
+	return stated, nil
+}
+
+// mOwnedLabelPrefixes are the label key prefixes M stamps on its own, the first three of
+// workload.ReservedLabelPrefixes: a tool's own label may not begin with one.
+func mOwnedLabelPrefixes() []string {
+	return []string{"app.kubernetes.io/managed-by", "services.solace.com/", "deploy.solace.com/"}
+}
+
+// CheckComposeOwnership reports a compose file whose service labels do not begin with
+// id.Labels(), exactly and in that order, as compose.File.Render writes them (`"key": "value"`
+// under the service's `labels:`; fewer than five when Solution or DevelopedBy is empty), or
+// that carries a later label under a prefix M owns (app.kubernetes.io/managed-by,
+// services.solace.com/, deploy.solace.com/). A file with no labels is reported. Only the
+// service's own labels (indent 4) are read. The messages name label keys, and never a value.
+func CheckComposeOwnership(artifact string, id workload.Identity) error {
+	lines := strings.Split(strings.ReplaceAll(artifact, "\r\n", "\n"), "\n")
+	var got []string
+	blocks := 0
+	for i, l := range lines {
+		if l != "    labels:" {
+			continue
+		}
+		blocks++
+		for _, m := range lines[i+1:] {
+			if m != "" && indentOf(m) <= 4 {
+				break
+			}
+			if m != "" {
+				got = append(got, strings.TrimSpace(m))
+			}
+		}
+	}
+	var want []string
+	for _, l := range id.Labels() {
+		want = append(want, strconv.Quote(l.Key)+": "+strconv.Quote(l.Value))
+	}
+	if blocks > 1 {
+		return fmt.Errorf("the compose file has %d labels: blocks at service indent, want one; write the service once", blocks)
+	}
+	return checkOwnerLabels("the compose file", got, want, composeLabelKey)
+}
+
+// composeLabelKey returns the key of a compose label line: the quoted key before the colon, or
+// the bare text before it.
+func composeLabelKey(line string) string {
+	if q, err := strconv.QuotedPrefix(line); err == nil {
+		if k, err := strconv.Unquote(q); err == nil {
+			return k
+		}
+	}
+	k, _, _ := strings.Cut(line, ":")
+	return k
+}
+
+// CheckQuadletOwnership reports a quadlet unit whose Label= lines in [Container] do not begin
+// with id.Labels(), exactly and in that order, as quadlet.Unit.Render writes them
+// (`Label="key=value"`; fewer than five when Solution or DevelopedBy is empty), or that
+// carries a later label under a prefix M owns (app.kubernetes.io/managed-by,
+// services.solace.com/, deploy.solace.com/). A unit with no Label= line is reported. The
+// messages name label keys, and never a value.
+func CheckQuadletOwnership(unit string, id workload.Identity) error {
+	var got []string
+	for _, l := range unitLines(strings.ReplaceAll(unit, "\r\n", "\n")) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l.text), "Label="); ok && l.section == "[Container]" {
+			got = append(got, v)
+		}
+	}
+	var want []string
+	for _, l := range id.Labels() {
+		want = append(want, strconv.Quote(l.Key+"="+l.Value))
+	}
+	return checkOwnerLabels("the unit", got, want, quadletLabelKey)
+}
+
+// quadletLabelKey returns the key of the value of a Label= line: the text before the first '='
+// once a quoted value is unquoted.
+func quadletLabelKey(value string) string {
+	if u, err := strconv.Unquote(value); err == nil {
+		value = u
+	}
+	k, _, _ := strings.Cut(value, "=")
+	return k
+}
+
+// checkOwnerLabels compares the label lines of one artifact, as it wrote them, with the lines
+// the identity's labels give: each of want in place, then no later label under a prefix M owns.
+// keyOf reads the key of a line. what names the artifact.
+func checkOwnerLabels(what string, got, want []string, keyOf func(string) string) error {
+	if len(got) == 0 {
+		return fmt.Errorf("%s carries no labels, want the ownership labels first; stamp them from Identity.Labels", what)
+	}
+	var errs []error
+	for i, w := range want {
+		switch {
+		case i >= len(got):
+			errs = append(errs, fmt.Errorf("%s has no label %d, want the key %s there; stamp the ownership labels from Identity.Labels", what, i, keyOf(w)))
+		case got[i] == w:
+		case keyOf(got[i]) == keyOf(w):
+			errs = append(errs, fmt.Errorf("%s label %d (%s) carries a value other than the identity's; stamp it from Identity.Labels", what, i, keyOf(w)))
+		default:
+			errs = append(errs, fmt.Errorf("%s label %d is the key %s, want %s; the ownership labels come first, in the order Identity.Labels returns them", what, i, keyOf(got[i]), keyOf(w)))
+		}
+	}
+	for i := len(want); i < len(got); i++ {
+		key := keyOf(got[i])
+		for _, p := range mOwnedLabelPrefixes() {
+			if strings.HasPrefix(key, p) {
+				errs = append(errs, fmt.Errorf("%s label %d uses the key %s, under the prefix %s that M owns; a tool's own label must not use it", what, i, key, p))
+				break
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // KubernetesWidening returns the spellings that would widen a pod's privileges: privilege
 // escalation or a privileged container, a writable root or a root user turned back on,
 // the host's network, pid, ipc and user namespaces, host paths and ports, an unconfined
@@ -696,6 +934,27 @@ func AssertKubernetesPosture(t testing.TB, name, stream string) {
 func AssertKubernetesOwnership(t testing.TB, name, stream string, id workload.Identity, unowned ...string) {
 	t.Helper()
 	report(t, name, stream, CheckKubernetesOwnership(stream, id, unowned...))
+}
+
+// AssertNetwork fails the test when the compose file or quadlet unit does not state exactly the
+// network want: "" for the default M writes for an absent mode, or a network word.
+func AssertNetwork(t testing.TB, name, artifact, want string) {
+	t.Helper()
+	report(t, name, artifact, CheckNetwork(artifact, want))
+}
+
+// AssertComposeOwnership fails the test when the service's labels do not begin with the
+// ownership of id, or a later label uses a key prefix M owns.
+func AssertComposeOwnership(t testing.TB, name, artifact string, id workload.Identity) {
+	t.Helper()
+	report(t, name, artifact, CheckComposeOwnership(artifact, id))
+}
+
+// AssertQuadletOwnership fails the test when the unit's Label= lines do not begin with the
+// ownership of id, or a later label uses a key prefix M owns.
+func AssertQuadletOwnership(t testing.TB, name, unit string, id workload.Identity) {
+	t.Helper()
+	report(t, name, unit, CheckQuadletOwnership(unit, id))
 }
 
 // report fails the test with the artifact's name, the problems and the artifact.

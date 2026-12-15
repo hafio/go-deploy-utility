@@ -45,6 +45,12 @@ func engineRows() []struct {
 			"a port is a decimal number", "xyz"},
 		{"port range", func(e *eng) { e.Network.Ports = []string{"70000:80"} }, "{p}.network.ports[0]",
 			`"70000": is outside 1 to 65535`, ""},
+		{"ports with host", func(e *eng) { e.Network.Mode = "host" }, "{p}.network.ports",
+			"is set while {p}.network.mode is host, a network that publishes no port: remove network.ports " +
+				"or choose another network.mode", ""},
+		{"ports with none", func(e *eng) { e.Network.Mode = "none" }, "{p}.network.ports",
+			"is set while {p}.network.mode is none, a network that publishes no port: remove network.ports " +
+				"or choose another network.mode", ""},
 		{"memory", func(e *eng) { e.Resources.Memory = "lots" }, "{p}.resources.memory",
 			"must be a number with an optional unit", "lots"},
 		{"memory without a unit", func(e *eng) { e.Resources.Memory = "6898" }, "{p}.resources.memory",
@@ -112,7 +118,7 @@ func TestDockerAndPodmanCheck(t *testing.T) {
 				tc.mutate(&e)
 				ps, err := check(e)
 				key := strings.ReplaceAll(tc.key, "{p}", plat)
-				wantOne(t, ps, key, tc.text, tc.hidden)
+				wantOne(t, ps, key, strings.ReplaceAll(tc.text, "{p}", plat), tc.hidden)
 				if len(ps) == 1 && (err == nil || err.Error() != ps[0].Error()) {
 					t.Errorf("Spec error = %v, want the problem %v", err, ps[0])
 				}
@@ -142,6 +148,40 @@ func TestEngineWordsFollowTheSink(t *testing.T) {
 		t.Errorf("docker: %v", ps)
 	}
 	wantOne(t, e.podman().Check(), "podman.healthCheck.cmd[0]", "holds whitespace or a shell character", "has space")
+}
+
+// TestPortsAreRefusedOnlyWithHostOrNone: host and none publish no port, so a stated port list is
+// refused there on both platforms; an empty list is fine under them, and every other mode keeps its
+// ports. The refusal names both keys and the mode, and the ports themselves are not shown.
+func TestPortsAreRefusedOnlyWithHostOrNone(t *testing.T) {
+	for _, mode := range []string{"host", "none"} {
+		e := goodEng()
+		e.Network = Network{Mode: mode, Ports: []string{"8080:8080"}}
+		wantOne(t, e.docker().Check(), "docker.network.ports", "docker.network.mode is "+mode, "8080")
+		wantOne(t, e.podman().Check(), "podman.network.ports", "podman.network.mode is "+mode, "8080")
+		if _, err := e.docker().Spec(); err == nil {
+			t.Errorf("%s: Spec of a refused set returned no error", mode)
+		}
+		e.Network.Ports = nil
+		if ps := e.docker().Check(); len(ps) != 0 {
+			t.Errorf("docker %s without ports: %v", mode, ps)
+		}
+		if ps := e.podman().Check(); len(ps) != 0 {
+			t.Errorf("podman %s without ports: %v", mode, ps)
+		}
+	}
+	for _, mode := range []string{"", "bridge"} {
+		e := goodEng()
+		e.Network.Mode = mode
+		if ps := e.docker().Check(); len(ps) != 0 {
+			t.Errorf("docker mode %q with ports: %v", mode, ps)
+		}
+	}
+	e := goodEng()
+	e.Network = Network{Mode: "pasta", Ports: []string{"8080:8080"}}
+	if ps := e.podman().Check(); len(ps) != 0 {
+		t.Errorf("podman pasta with ports: %v", ps)
+	}
 }
 
 // TestRunAsDefaultStatesNothing: the empty string and the word default state no user, any other

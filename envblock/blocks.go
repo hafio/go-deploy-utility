@@ -88,7 +88,8 @@ type Network struct {
 	// Mode is the network word of the sink; empty means the sink's own default.
 	Mode string `yaml:"mode"`
 
-	// Ports are published ports, [ip:]host:container[/tcp|/udp], one string each.
+	// Ports are published ports, [ip:]host:container[/tcp|/udp], one string each. Check
+	// refuses any under Mode host or none, which publish no port.
 	Ports []string `yaml:"ports"`
 }
 

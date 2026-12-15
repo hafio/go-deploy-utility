@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-151 test files, 1286 test functions. Two are not tests, and both are os/exec
+151 test files, 1298 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -47,11 +47,11 @@ helper-process shims that the tests re-execute as a child:
 | envref | 1 | 10 |
 | runner | 6 | 73 |
 | runner/runnertest | 1 | 22 |
-| containerart/compose | 4 | 31 |
-| containerart/quadlet | 5 | 38 |
-| containerart/artifacttest | 1 | 18 |
+| containerart/compose | 4 | 32 |
+| containerart/quadlet | 5 | 39 |
+| containerart/artifacttest | 1 | 26 |
 | containerart/kubernetes | 17 | 80 |
-| containerart/workload | 12 | 79 |
+| containerart/workload | 12 | 80 |
 | containerart/writer | 6 | 32 |
 | podman | 7 | 67 |
 | systemd | 6 | 41 |
@@ -70,12 +70,12 @@ helper-process shims that the tests re-execute as a child:
 | output | 3 | 43 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 5 | 44 |
-| envblock | 7 | 36 |
+| envblock | 7 | 37 |
 | envblock/envblocktest | 2 | 22 |
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **151** | **1286** |
+| **Total** | **151** | **1298** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -516,6 +516,7 @@ An external test package (`compose_test`), so it can import `artifacttest`. Each
 | `TestRenderCollectsEveryProblem` | A bad project, image, environment name, denied extra and writer-refused extra come back as five lines of one joined error with nothing partial; `errors.As` reaches a `*workload.FieldError` and a `*writer.Error` | new (R3b) |
 | `TestRenderErrorPrefix` | `compose: service "NAME": ...` for a good name, `compose: service: ...` for a bad one (name not shown), `compose: project: ...` for the project | new (R3b) |
 | `TestRenderRefusesNeverEchoesFreeText` | The marker in an environment value, config text, label value, image part, pull policy, project, an extra's text and an extra's key is refused and absent from every message | new (R3b) |
+| `TestRenderNamesFollowTheComposeSpec` | Secret and config names starting with `_`, `.` or `-` (such as `_GEN_SOLACE_PASSWORD`) render as quoted keys and read as absolute targets; 254 characters, a space, a slash, a colon and an empty name are refused for both with nothing rendered and no name echoed | new (step 2) |
 | `TestValidProject` | Lower-case letters, digits, `_` and `-`; empty, a leading `-` or `_`, upper case, a dot, a space, `/`, `$`, a line break and non-ASCII refused | new (R3b) |
 | `TestRenderProjectErrorNotEchoed` | An empty project and one holding the marker are one `*workload.FieldError` at `project` that says the value is not shown | new (R3b) |
 
@@ -571,6 +572,7 @@ An external test package (`quadlet_test`), so it can import `artifacttest`. Each
 | `TestRenderUlimits` | One value when soft equals hard, `-1` as `-1` in `Ulimit=` and `infinity` in `Limit*=`, `soft:hard`, `1024:-1` and `1024:infinity`; the 13 accepted names against an explicit `Limit*` list; given order; `nice`, `rtprio` and `rttime` refused | new (R4) |
 | `TestRenderMountOptions` | `:ro`, `:ro,Z`, `:ro,z`, `:Z`, `:z` and no suffix; `%` doubled in the source | new (R4) |
 | `TestRenderSecretsAndConfigs` | Secrets then configs in order, `%` doubled in the target, no `mode=`, the config content in neither the unit nor an error, a shared Secret and Config name and a target with a comma refused | new (R4) |
+| `TestRenderRefusesANameThatStartsWithAnUnderscore` | A secret or config named `_GEN_...` is refused on quadlet at `secrets[0].name` or `configs[0].name`, with the zero File | new (step 2) |
 | `TestRenderHealth` | Argv joined by one space, `<n>s` times, start period only above 0, `%` doubled, a token with whitespace or a shell character refused at `health.test[N]` and not echoed | new (R4) |
 | `TestRenderEnvironmentAndLabels` | `TZ` first; each assignment quoted whole with `\`, `"`, `%` and `$` escaped; three labels when `Solution` and `DevelopedBy` are empty; `Label.Var` refused on quadlet | new (R4) |
 | `TestRenderHeaderAndSections` | The header names `Identity.Tool`, has no version and no blank line before `[Unit]`; `Rootful` false and true; `[Service]` written with no limits | new (R4) |
@@ -610,9 +612,10 @@ An external test package (`quadlet_test`).
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestWideningIsTheUnionOfBothTools` | Every token either tool forbade (inline copies of both lists) is still caught; host networking is not; each call returns a new slice | new |
-| `TestWideningKeysAreDenied` | Every `Widening()` token that is a compose or quadlet key name is denied by `internal/posture`, and every other token is named as a value, a flag or a spelling with no key, so a new token must be placed | new (R2) |
+| `TestWideningIsTheUnionOfBothTools` | Every token either tool forbade (inline copies of both lists) is still caught; the compose and quadlet spellings of host networking are not; each call returns a new slice | new; changed (step 2) |
+| `TestWideningKeysAreDenied` | Every `Widening()` token that is a compose or quadlet key name is denied by `internal/posture`, and every other token (the host-network flags included) is named as a value, a flag or a spelling with no key, so a new token must be placed | new (R2); changed (step 2) |
 | `TestHostNetwork` | Every spelling is caught, the `PodmanArgs=` flags and a case variant included; the compose and quadlet spellings stay first and second; the clean shapes carry no widening or host-network token | new |
+| `TestWideningCatchesHostNetworkFlags` | `--network=host`, `--network host`, `--net=host`, `--net host` and a case variant on a `PodmanArgs=` line are caught by `Widening()`; `Network=host`, `Network=pasta` and `--network=bridge` are not | new (step 2) |
 | `TestCheckAbsent` | Spacing, quoting and case variants and the podman flags a `PodmanArgs=` line can carry are caught, every token found is named once, and an empty token is refused | new |
 | `TestCheckComposePosture` | Missing, doubled (counted by the first line, so adjacent copies are caught), deeper-indented, incomplete and the deprecated `:` spelling fail; the whole block must appear exactly once, which is stricter than B's `Contains` check on `security_opt` | new |
 | `TestCheckQuadletPosture` | A line in `[Service]`, after `[Install]` when there is no `[Service]`, doubled or missing fails | new |
@@ -623,8 +626,15 @@ An external test package (`quadlet_test`).
 | `TestCheckSecretTargetsQuadlet` | No `target=`, a bare name and a relative target fail, with LF or CRLF endings | new |
 | `TestCheckKubernetesOwnership` | The five labels in `Identity.Labels` order and the lib annotation (then version when set) are required on every document; a missing, extra, reordered or wrong label or annotation, an empty stream and an unmatched `Kind/name` exemption fail; an exempt document must carry none; a Pod may carry more labels after the five, a controller may not | new (R5a); changed (R5b) |
 | `TestCheckKubernetesOwnershipReadsMetadataOnly` | Label-like and annotation-like text in a block scalar or deeper in a spec is not read as metadata | new (R5a) |
-| `TestAssertReportsWithTheName` | Each Assert fails once, naming and showing the artifact | new; changed (R5b) |
-| `TestAssertPassesQuietly` | The clean shapes report nothing | new; changed (R5b) |
+| `TestAssertReportsWithTheName` | Each Assert fails once, naming and showing the artifact | new; changed (R5b, step 2) |
+| `TestAssertPassesQuietly` | The clean shapes report nothing, `AssertNetwork` and the compose and quadlet ownership asserts on M's goldens included | new; changed (R5b, step 2) |
+| `TestCheckNetworkComposeGoldens` | Every compose golden states the network it was built with (the default, `bridge`, `host`, and `none` from `b_host` with its mode swapped) and no other word | new (step 2) |
+| `TestCheckNetworkQuadletGoldens` | Every quadlet golden states its network (`Network=private` is the default and the word `private`, `host`, `pasta`), and `bridge`, `slirp4netns` and `none` come from `a_full` with its line swapped; no other word passes | new (step 2) |
+| `TestCheckNetworkFailures` | No network, two (both compose forms, two modes, two `Network=` lines), a flow `networks:` list, another or longer list, a mode for the default, a list for a word, a `Network=` outside `[Container]`, the top-level `networks:` alone, and a want that is not a word of the sink are reported; CRLF is read | new (step 2) |
+| `TestCheckOwnershipGoldens` | Every compose and quadlet golden carries the ownership of the identity it was rendered for (full and lean, with the tool's own labels after); another identity fails each | new (step 2) |
+| `TestCheckComposeOwnershipFailures` | No labels, a changed value, swapped labels, a missing label, a later label under `app.kubernetes.io/managed-by`, `services.solace.com/` or `deploy.solace.com/` and two `labels:` blocks fail naming keys and never a value; a later tool label, CRLF pass; labels below service indent are not read | new (step 2) |
+| `TestCheckQuadletOwnershipFailures` | The same rows for `Label=` lines: none, a changed value (quoted and bare), swapped, missing, a later `deploy.solace.com/` label, and `Label=` outside `[Container]`; CRLF passes | new (step 2) |
+| `TestOwnedLabelPrefixesAreMs` | The prefixes refused in a later label are the first three of `workload.ReservedLabelPrefixes()` and cover every identity label | new (step 2) |
 | `TestCheckKubernetesPosture` | Per pod spec: the automount line at its depth, the pod security context ending with seccomp, and one container security context beginning with the container lines in every `containers` and `initContainers` item; a missing, doubled, shifted, incomplete or misplaced block fails, the first of two containers in one list included, and a stream with no `containers:` line is reported; two documents are read separately | new (R5b) |
 | `TestCheckKubernetesPostureDepths` | A hand-written Deployment, CronJob and Pod pass at depths 6, 10 and 2 and fail with the block shifted by two | new (R5b) |
 | `TestKubernetesWidening` | Every Kubernetes widening token is caught in a document carrying it and none appears in a clean one; each call returns a new slice | new (R5b) |
@@ -923,12 +933,13 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestMountCheck` | Source per sink, a drive root on compose only, a target that is relative, unclean, has a trailing or doubled slash or a `:`, a relabel outside the three, Kubernetes refusing every mount, no path echoed | new (R3a) |
-| `TestSecretCheck` | The name grammar at 253 and 254 characters, the Kubernetes DNS parts, the target, the compose `EnvVar` required and vetted, the Kubernetes `Key` and `Volume`, and the fields each other sink ignores (D2) | new (R3a) |
-| `TestConfigCheck` | Name and target as for a secret, empty content refused, each `CheckInlineText` character refused with the offset only, `Key` on Kubernetes alone | new (R3a) |
+| `TestSecretCheck` | The name grammar at 253 and 254 characters (a compose name may start with `_`, `.` or `-`, a quadlet or Kubernetes name may not), the Kubernetes DNS parts, the target, the compose `EnvVar` required and vetted, the Kubernetes `Key` and `Volume`, and the fields each other sink ignores (D2) | new (R3a) |
+| `TestConfigCheck` | Name (a compose name may start with `_`) and target as for a secret, empty content refused, each `CheckInlineText` character refused with the offset only, `Key` on Kubernetes alone | new (R3a) |
 | `TestCheckTargets` | Equal targets across the three lists, a secret or config under a mount, a mount under a secret or config, the root mount, a mount inside a mount allowed, `/data` against `/database`, every problem collected and each error naming both fields by index | new (R3a) |
 | `TestCheckTargetsNoPathEchoed` | No error holds a path | new (R3a) |
 | `TestValidDataKey` | The Secret and ConfigMap data key grammar, exported in R5a; `.`, `..`, a slash, a space and 254 characters refused | new (R5a) |
-| `TestCheckSecretName` | The store name rule per sink (253 characters, letters, digits, `.`, `_`, `-`, a letter or digit first; Kubernetes also a DNS subdomain); an unset sink is refused naming the field; the name is never echoed | new (T4) |
+| `TestCheckSecretName` | The store name rule per sink (253 characters, letters, digits, `.`, `_`, `-`; a letter or digit first on quadlet and Kubernetes, any of them first on compose, as the compose spec's key pattern allows; Kubernetes also a DNS subdomain); an unset sink is refused naming the field; the name is never echoed | new (T4); changed (step 2) |
+| `TestCheckObjectNameMessagePerSink` | The compose refusal names no first-character or Kubernetes rule; the quadlet and Kubernetes refusals of `_a` name the letter-or-digit rule | new (step 2) |
 | `TestQuadletTargets` | A container path with whitespace, a quote, a backtick, a backslash (also trailing), `$` or `,` is refused on quadlet for a mount, a secret and a config at its `.target` field with the path not echoed, and taken on compose and Kubernetes; plain paths, `%` and `@` pass | new (R4) |
 | `TestCheckContainerPath` | A clean absolute path with no `:` passes; a relative, unclean, colon or control-character path is refused naming the field it was given, never shown | new (R5b) |
 
@@ -1837,8 +1848,9 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestImageCheckAtAnotherKey` | The keys follow the node the caller names, and problems come in the order of the tree: the parts, the user pair, the password pair | new, plan AF |
 | `TestImageRefWorkload` | A good reference becomes a `workload.Image`, a digest in the tag goes to `Digest`, a bad one returns the first problem | new, plan AF |
 | `TestImageRefs` | The two credential pairs carry their keys, the literal and the variable name | new, plan AF |
-| `TestDockerAndPodmanCheck` | A good set has no problem on either platform; each table row gives exactly one problem on the key it names with the platform's word, and `Spec` returns that problem as its error | new, plan AF |
+| `TestDockerAndPodmanCheck` | A good set has no problem on either platform; each table row gives exactly one problem on the key it names with the platform's word, and `Spec` returns that problem as its error; includes `network.ports` with `host` and with `none` | new, plan AF; changed (step 2) |
 | `TestEngineWordsFollowTheSink` | Compose and quadlet take different words, so one value is refused on one platform and not the other, and each message names its own sink | new, plan AF |
+| `TestPortsAreRefusedOnlyWithHostOrNone` | `network.ports` with mode `host` or `none` is one problem at `<platform>.network.ports` naming both keys and the mode, ports not shown, and Spec returns it; no ports under them, and ports under `bridge`, the empty mode and `pasta` pass | new (step 2) |
 | `TestRunAsDefaultStatesNothing` | The empty string and the word `default` state no user; any other good value is stated | new, plan AF |
 | `TestDockerCheckClientAndProject` | Each client key is refused with the rule of `containercli`, only the first refusal of the three is reported, and the project name is required and a compose project name that allows `_` | new, plan AF |
 | `TestDockerClient` | The three client keys are written as given, as a Docker engine config | new, plan AF |

@@ -528,6 +528,25 @@ func TestRenderSecretsAndConfigs(t *testing.T) {
 	}
 }
 
+// TestRenderRefusesANameThatStartsWithAnUnderscore: compose takes a secret or config name that
+// starts with '_', but a podman secret name must start with a letter or digit, so a unit with
+// such a name is refused and nothing is rendered.
+func TestRenderRefusesANameThatStartsWithAnUnderscore(t *testing.T) {
+	u := fixtureLeanRootful()
+	u.Spec.Secrets = []workload.Secret{{Name: "_GEN_SOLACE_PASSWORD", Target: "/run/secrets/password"}}
+	err := refuse(t, "secret", u)
+	var fe *workload.FieldError
+	if !errors.As(err, &fe) || fe.Field != "secrets[0].name" {
+		t.Errorf("error = %v, want a *workload.FieldError at secrets[0].name", err)
+	}
+	u = fixtureLeanRootful()
+	u.Spec.Configs = []workload.Config{{Name: "_GEN_SOLACE_CONFIG", Target: "/etc/app.yml", Content: "a: b\n"}}
+	err = refuse(t, "config", u)
+	if !errors.As(err, &fe) || fe.Field != "configs[0].name" {
+		t.Errorf("error = %v, want a *workload.FieldError at configs[0].name", err)
+	}
+}
+
 // TestRenderHealth: the argv is joined by one space, the times are <n>s, the start period
 // is written only above 0, '%' is doubled in HealthCmd, and a token with whitespace or a
 // shell character is refused through Spec.Check and not echoed.

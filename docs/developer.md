@@ -285,7 +285,7 @@ was found and does nothing when nothing changed. `watch` calls it and never rest
 its restore may be called more than once.
 
 `internal/posture` sits at the module root, not under `containerart`, so that the
-renderers and the top-level `artifacttest` can both import it and no tool can.
+renderers and `containerart/artifacttest` can both import it and no tool can.
 It holds the posture lines and the deny lists as constants and functions that
 return fresh slices, so no package variable holds state. `compose.Posture` and
 `quadlet.Posture` are those constants under their exported names, with the same
@@ -295,9 +295,10 @@ key (a name, so S8 lets it echo). A key a later engine adds passes until it is
 listed, so `ComposeCheckedAgainst` and `QuadletCheckedAgainst` name the releases
 the lists were written against. `artifacttest`'s `Widening()` and `HostNetwork()`
 stay substrings searched in rendered text; a test pins that every `Widening()`
-token that is a key name is denied by `posture`. [docs/deny-lists.md](deny-lists.md) lists every
-denied key with its reason and the release its list was checked against, and the root test
-`TestTheDenyListPageMatchesTheLists` holds it to the code.
+token that is a key name is denied by `posture` (the flag spellings are not key names).
+[docs/deny-lists.md](deny-lists.md) lists every denied key with its reason and the release
+its list was checked against, and the root test `TestTheDenyListPageMatchesTheLists` holds it
+to the code.
 
 `containerart/writer` is the one writer of the renderers' text. A tool needs only
 `Quote` and `QuoteDollar`, for text it still writes itself. Renderers build a
@@ -639,9 +640,22 @@ Notes on the available packages:
   the catalogue.
 - `artifacttest` checks rendered artifacts, and a tool passes every shape it
   renders. It covers:
-  - the widening spellings of both tools (`Widening()`);
-  - host networking (`HostNetwork()`), kept separate because solace-util
-    writes it when asked;
+  - the widening spellings of both tools (`Widening()`), with the four podman flag
+    spellings of host networking (`--network=host`, `--network host`, `--net=host`,
+    `--net host`);
+  - host networking as a compose or quadlet key (`HostNetwork()`), kept separate because
+    solace-util writes it when asked; it stays exported until the last adoption step, which
+    replaces it with `AssertNetwork`;
+  - the one network a file states (`CheckNetwork`, `AssertNetwork`): `want` is `""` for the
+    default M writes (compose: the service lists `default` under `networks:` and has no
+    `network_mode`; quadlet: `Network=private`) or a network word (compose `network_mode:`
+    with that word and no `networks:` list; quadlet `Network=WORD`); no network, two, and a word
+    M does not accept for the sink are reported;
+  - the ownership labels on a compose service or a quadlet unit
+    (`CheckComposeOwnership`, `CheckQuadletOwnership`, with `AssertComposeOwnership` and
+    `AssertQuadletOwnership`): the labels begin with `Identity.Labels()`, in order, and no later
+    label uses a key prefix M owns (`app.kubernetes.io/managed-by`, `services.solace.com/`,
+    `deploy.solace.com/`);
   - the posture blocks;
   - quadlet `[Container]` keys against the tool's own podman floor
     (`CheckQuadletKeys(unit, "4.7")`); a unit with extra hosts is held to `podman.Floor`;

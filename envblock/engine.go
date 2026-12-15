@@ -174,6 +174,10 @@ func engineBuild(sink workload.Sink, img Image, tz string, pre []Problem, in eng
 	}
 
 	ps.add(p+".network.mode", workload.ValidNetwork(sink, in.network.Mode))
+	if m := in.network.Mode; len(in.network.Ports) > 0 && (m == "host" || m == "none") {
+		ps.rule(p+".network.ports", "is set while %s.network.mode is %s, a network that publishes no port: remove "+
+			"network.ports or choose another network.mode", p, m)
+	}
 	var ports []workload.Port
 	for i, s := range in.network.Ports {
 		port, f := workload.ParsePort(s)

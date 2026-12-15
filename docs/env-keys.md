@@ -65,7 +65,7 @@ still checked and still count for the once-only rule.
 | `docker.runAs` | string | common | `uid:gid`; empty or `default` states no user |
 | `docker.readOnlyRoot` | bool or unset | common | `true` or `false`; must be stated |
 | `docker.network.mode` | string | common | `bridge`, `host` or `none`; empty is the default |
-| `docker.network.ports` | list of strings | common | `[ip:]host:container` with an optional `/tcp` or `/udp`, one string each |
+| `docker.network.ports` | list of strings | common | `[ip:]host:container` with an optional `/tcp` or `/udp`, one string each; refused when `docker.network.mode` is `host` or `none`, which publish no port |
 | `docker.resources.memory` | string | common | a number with a unit (b, k, m or g), such as 512m; empty writes none |
 | `docker.resources.cpu` | string | optional | a number of CPUs such as 1.5 (1 to 6 digits, no leading zero, an optional fraction), not zero; empty writes none; may be stated beside `cpuset` |
 | `docker.resources.cpuset` | string | common | a CPU list such as 0-3,5; empty writes none |
@@ -87,7 +87,7 @@ still checked and still count for the once-only rule.
 | `podman.runAs` | string | common | `uid:gid`; empty or `default` states no user |
 | `podman.readOnlyRoot` | bool or unset | common | `true` or `false`; must be stated |
 | `podman.network.mode` | string | common | `private`, `bridge`, `pasta`, `slirp4netns`, `host` or `none`; empty is the default |
-| `podman.network.ports` | list of strings | common | `[ip:]host:container` with an optional `/tcp` or `/udp`, one string each |
+| `podman.network.ports` | list of strings | common | `[ip:]host:container` with an optional `/tcp` or `/udp`, one string each; refused when `podman.network.mode` is `host` or `none`, which publish no port |
 | `podman.resources.memory` | string | common | a number with a unit (b, k, m or g), such as 512m; empty writes none |
 | `podman.resources.cpu` | string | optional | a number of CPUs such as 1.5 (1 to 6 digits, no leading zero, an optional fraction), not zero; empty writes none; may be stated beside `cpuset` |
 | `podman.resources.cpuset` | string | common | a CPU list such as 0-3,5; empty writes none |

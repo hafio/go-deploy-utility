@@ -2,6 +2,8 @@ package artifacttest
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -96,7 +98,7 @@ func unitA() string {
 
 // TestWideningIsTheUnionOfBothTools: every token either tool forbade before the
 // shared list existed is still caught, by itself or by a broader spelling, and
-// host networking stays out. The two old lists are inline copies:
+// the compose and quadlet spellings of host networking stay out. The two old lists are inline copies:
 // solmq-conn-util's internal/gen/gen_runas_test.go (without its Kubernetes and
 // host-network spellings) and solace-util's internal/render/render_test.go.
 func TestWideningIsTheUnionOfBothTools(t *testing.T) {
@@ -117,7 +119,7 @@ func TestWideningIsTheUnionOfBothTools(t *testing.T) {
 			t.Errorf("Widening() no longer catches %q", tok)
 		}
 	}
-	for _, tok := range HostNetwork() {
+	for _, tok := range HostNetwork()[:2] {
 		if err := CheckAbsent(tok, widening); err != nil {
 			t.Errorf("Widening() catches host networking (%q), which solace-util allows when asked: %v", tok, err)
 		}
@@ -149,6 +151,7 @@ func TestWideningKeysAreDenied(t *testing.T) {
 		"--privileged", "Privileged=true", "no-new-privileges:false", "no-new-privileges=false", "SYS_ADMIN",
 		"label=disable", "label:disable", "unconfined", "Unconfined", "--cap-add", "--device", "--sysctl",
 		"--pid=host", "--pid host", "--ipc=host", "--ipc host", "--userns=host", "--userns host",
+		"--network=host", "--network host", "--net=host", "--net host",
 	}
 	for _, tok := range Widening() {
 		_, isCompose := composeKeys[tok]
@@ -193,6 +196,21 @@ func TestHostNetwork(t *testing.T) {
 	for name, a := range map[string]string{"compose": composeFile(), "unitA": unitA(), "unitB": unitB()} {
 		if err := CheckAbsent(a, append(Widening(), HostNetwork()...)); err != nil {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestWideningCatchesHostNetworkFlags: the four podman spellings of host networking are caught
+// on a PodmanArgs= line, in any spacing and case, while the key M writes when asked is not.
+func TestWideningCatchesHostNetworkFlags(t *testing.T) {
+	for _, flag := range []string{"--network=host", "--network host", "--net=host", "--net host", "--NET=Host"} {
+		if err := CheckAbsent(unitB()+"PodmanArgs="+flag+"\n", Widening()); err == nil {
+			t.Errorf("PodmanArgs=%s must be caught", flag)
+		}
+	}
+	for _, line := range []string{"Network=host", "Network=pasta", "PodmanArgs=--network=bridge"} {
+		if err := CheckAbsent(unitB()+line+"\n", Widening()); err != nil {
+			t.Errorf("%s must not be caught: %v", line, err)
 		}
 	}
 }
@@ -548,11 +566,14 @@ func (r *recorder) Errorf(format string, args ...any) {
 func TestAssertReportsWithTheName(t *testing.T) {
 	bad := "[Container]\nPodmanArgs=--privileged\nSecret=x\n"
 	for name, assert := range map[string]func(testing.TB){
-		"AssertAbsent":         func(r testing.TB) { AssertAbsent(r, "the-unit", bad, Widening()) },
-		"AssertComposePosture": func(r testing.TB) { AssertComposePosture(r, "the-unit", bad) },
-		"AssertQuadletPosture": func(r testing.TB) { AssertQuadletPosture(r, "the-unit", bad) },
-		"AssertQuadletKeys":    func(r testing.TB) { AssertQuadletKeys(r, "the-unit", bad+"Memory=1g\n", "4.7") },
-		"AssertSecretTargets":  func(r testing.TB) { AssertSecretTargets(r, "the-unit", bad) },
+		"AssertAbsent":           func(r testing.TB) { AssertAbsent(r, "the-unit", bad, Widening()) },
+		"AssertComposePosture":   func(r testing.TB) { AssertComposePosture(r, "the-unit", bad) },
+		"AssertQuadletPosture":   func(r testing.TB) { AssertQuadletPosture(r, "the-unit", bad) },
+		"AssertQuadletKeys":      func(r testing.TB) { AssertQuadletKeys(r, "the-unit", bad+"Memory=1g\n", "4.7") },
+		"AssertSecretTargets":    func(r testing.TB) { AssertSecretTargets(r, "the-unit", bad) },
+		"AssertNetwork":          func(r testing.TB) { AssertNetwork(r, "the-unit", bad, "") },
+		"AssertComposeOwnership": func(r testing.TB) { AssertComposeOwnership(r, "the-unit", bad, ownerID()) },
+		"AssertQuadletOwnership": func(r testing.TB) { AssertQuadletOwnership(r, "the-unit", bad, ownerID()) },
 	} {
 		r := &recorder{TB: t}
 		assert(r)
@@ -584,6 +605,10 @@ func TestAssertPassesQuietly(t *testing.T) {
 	labels, anns := ownerLines()
 	AssertKubernetesOwnership(r, "secret", ownedDoc("Secret", "creds", labels, anns), ownerID())
 	AssertKubernetesPosture(r, "deployment", cleanParts(6).document(6))
+	AssertNetwork(r, "compose", goldenText(t, "compose", "a_full"), "")
+	AssertNetwork(r, "unit", goldenText(t, "quadlet", "b_host"), "host")
+	AssertComposeOwnership(r, "compose", goldenText(t, "compose", "a_full"), ownerID())
+	AssertQuadletOwnership(r, "unit", goldenText(t, "quadlet", "a_full"), ownerID())
 	if len(r.errs) != 0 {
 		t.Errorf("clean artifacts reported %q", r.errs)
 	}
@@ -726,5 +751,286 @@ func TestKubernetesWidening(t *testing.T) {
 	w[0] = "changed"
 	if KubernetesWidening()[0] != first {
 		t.Error("KubernetesWidening shares its slice between calls")
+	}
+}
+
+// goldenText reads one of M's own goldens: kind is "compose" or "quadlet", name the golden's
+// name in that package's testdata.
+func goldenText(t testing.TB, kind, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", kind, "testdata", name+".golden"))
+	if err != nil {
+		t.Fatalf("read the %s golden %s: %v", kind, name, err)
+	}
+	return string(b)
+}
+
+// TestCheckNetworkComposeGoldens: every compose golden states the network it was built with,
+// and no other word; none is the b_host golden with its mode swapped, since no golden uses it.
+func TestCheckNetworkComposeGoldens(t *testing.T) {
+	none := strings.Replace(goldenText(t, "compose", "b_host"), "    network_mode: host\n", "    network_mode: none\n", 1)
+	cases := []struct {
+		name, text, want string
+	}{
+		{"a_full", goldenText(t, "compose", "a_full"), ""},
+		{"a_minimal", goldenText(t, "compose", "a_minimal"), ""},
+		{"b_primary", goldenText(t, "compose", "b_primary"), ""},
+		{"edges", goldenText(t, "compose", "edges"), ""},
+		{"hosts_cpu", goldenText(t, "compose", "hosts_cpu"), ""},
+		{"bridge_lean", goldenText(t, "compose", "bridge_lean"), "bridge"},
+		{"b_host", goldenText(t, "compose", "b_host"), "host"},
+		{"none", none, "none"},
+	}
+	for _, c := range cases {
+		if err := CheckNetwork(c.text, c.want); err != nil {
+			t.Errorf("%s: want %q: %v", c.name, c.want, err)
+		}
+		for _, other := range []string{"", "bridge", "host", "none"} {
+			if other != c.want && CheckNetwork(c.text, other) == nil {
+				t.Errorf("%s states %q, but CheckNetwork passed %q", c.name, c.want, other)
+			}
+		}
+	}
+}
+
+// TestCheckNetworkQuadletGoldens: every quadlet golden states the network it was built with,
+// the empty word means Network=private, and the words no golden carries are the a_full unit
+// with its Network= line swapped.
+func TestCheckNetworkQuadletGoldens(t *testing.T) {
+	full := goldenText(t, "quadlet", "a_full")
+	cases := []struct {
+		name, text, want string
+	}{
+		{"a_full", full, ""},
+		{"a_full private", full, "private"},
+		{"a_minimal", goldenText(t, "quadlet", "a_minimal"), ""},
+		{"b_primary", goldenText(t, "quadlet", "b_primary"), ""},
+		{"edges", goldenText(t, "quadlet", "edges"), ""},
+		{"hosts_cpu", goldenText(t, "quadlet", "hosts_cpu"), ""},
+		{"b_host", goldenText(t, "quadlet", "b_host"), "host"},
+		{"lean_rootful", goldenText(t, "quadlet", "lean_rootful"), "pasta"},
+	}
+	for _, w := range []string{"bridge", "slirp4netns", "none"} {
+		cases = append(cases, struct{ name, text, want string }{"a_full " + w,
+			strings.Replace(full, "Network=private\n", "Network="+w+"\n", 1), w})
+	}
+	for _, c := range cases {
+		if err := CheckNetwork(c.text, c.want); err != nil {
+			t.Errorf("%s: want %q: %v", c.name, c.want, err)
+		}
+		for _, other := range []string{"bridge", "pasta", "slirp4netns", "host", "none"} {
+			if other != c.want && CheckNetwork(c.text, other) == nil {
+				t.Errorf("%s states %q, but CheckNetwork passed %q", c.name, c.want, other)
+			}
+		}
+	}
+	if CheckNetwork(goldenText(t, "quadlet", "lean_rootful"), "") == nil {
+		t.Error("a unit with Network=pasta passed the default")
+	}
+}
+
+// TestCheckNetworkFailures: an artifact that states no network, two, or a list it cannot read is
+// reported with what it states and what was wanted; a want that M does not accept for the
+// sink is reported and never matches; the top-level networks: of a compose file and a
+// Network= line outside [Container] are not the service's network.
+func TestCheckNetworkFailures(t *testing.T) {
+	full := goldenText(t, "compose", "a_full")
+	hostFile := goldenText(t, "compose", "b_host")
+	unit := goldenText(t, "quadlet", "a_full")
+	noList := strings.Replace(full, "    networks:\n    - default\n", "", 1)
+	for _, c := range []struct {
+		name, text, want, msg string
+	}{
+		{"compose none stated", noList, "", "states no network"},
+		{"compose none stated, word wanted", noList, "host", "states no network, want network_mode: host"},
+		{"compose both", strings.Replace(full, "    networks:\n", "    network_mode: host\n    networks:\n", 1), "",
+			"states 2 networks (network_mode: host; networks: [default])"},
+		{"compose two modes", strings.Replace(hostFile, "    network_mode: host\n", "    network_mode: host\n    network_mode: none\n", 1), "host",
+			"states 2 networks"},
+		{"compose mode for the default", hostFile, "", "states network_mode: host, want networks: [default]"},
+		{"compose list for a word", full, "host", "states networks: [default], want network_mode: host"},
+		{"compose other list", strings.Replace(full, "    - default\n", "    - front\n", 1), "", "states networks: [front]"},
+		{"compose two items", strings.Replace(full, "    - default\n", "    - default\n    - front\n", 1), "",
+			"states networks: [default, front]"},
+		{"compose flow list", strings.Replace(full, "    networks:\n    - default\n", "    networks: [default]\n", 1), "",
+			"is not a block this check can read"},
+		{"compose word not accepted", full, "pasta", `"pasta" is not one M writes on compose`},
+		{"compose default word", full, "private", `"private" is not one M writes on compose`},
+		{"compose junk word", hostFile, "host\n", "is not one M writes on compose"},
+		{"quadlet none stated", strings.Replace(unit, "Network=private\n", "", 1), "", "states no network"},
+		{"quadlet two", strings.Replace(unit, "Network=private\n", "Network=private\nNetwork=host\n", 1), "",
+			"states 2 networks (Network=private; Network=host)"},
+		{"quadlet word for the default", goldenText(t, "quadlet", "b_host"), "", "states Network=host, want Network=private"},
+		{"quadlet outside [Container]", strings.Replace(unit, "Network=private\n", "", 1) + "[Service]\nNetwork=host\n", "",
+			"states no network"},
+		{"quadlet word not accepted", unit, "weird", `"weird" is not one M writes on quadlet`},
+		{"quadlet word with a space", unit, "bridge ", "is not one M writes on quadlet"},
+	} {
+		err := CheckNetwork(c.text, c.want)
+		if err == nil || !strings.Contains(err.Error(), c.msg) {
+			t.Errorf("%s: got %v, want an error holding %q", c.name, err, c.msg)
+		}
+	}
+	// The top-level networks: block alone is not a service network.
+	if err := CheckNetwork("name: \"p\"\nservices:\n  \"s\":\n    image: \"i\"\nnetworks:\n  default:\n    driver: bridge\n", ""); err == nil {
+		t.Error("a compose file with only the top-level networks: passed")
+	}
+	// CRLF line ends read as LF.
+	if err := CheckNetwork(strings.ReplaceAll(full, "\n", "\r\n"), ""); err != nil {
+		t.Errorf("a CRLF compose file: %v", err)
+	}
+	if err := CheckNetwork(strings.ReplaceAll(unit, "\n", "\r\n"), ""); err != nil {
+		t.Errorf("a CRLF unit: %v", err)
+	}
+}
+
+// goldenIdentities gives the identity each of M's own goldens was rendered for, by kind.
+func goldenIdentities() map[string]map[string]workload.Identity {
+	a := workload.Identity{Tool: "solmq-conn-util", Instance: "primary", Solution: "messaging", DevelopedBy: "professional-services"}
+	b := func(instance string) workload.Identity {
+		return workload.Identity{Tool: "solace-util", Instance: instance, Solution: "event-broker", DevelopedBy: "professional-services"}
+	}
+	lean := func(instance string) workload.Identity {
+		return workload.Identity{Tool: "solace-util", Instance: instance}
+	}
+	edge := workload.Identity{Tool: "edge-tool", Instance: "edge", Solution: "demo"}
+	return map[string]map[string]workload.Identity{
+		"compose": {
+			"a_full": a, "a_minimal": a, "b_primary": b("primary"), "b_host": b("host"), "bridge_lean": lean("lean"),
+			"edges": edge, "hosts_cpu": lean("hosts"),
+		},
+		"quadlet": {
+			"a_full": a, "a_minimal": a, "b_primary": b("primary"), "b_host": b("monitor"), "lean_rootful": lean("lean"),
+			"edges": edge, "hosts_cpu": lean("hosts"),
+		},
+	}
+}
+
+// TestCheckOwnershipGoldens: every compose and quadlet golden of M carries the ownership of the
+// identity it was rendered for, A's and B's full ones with the tool's own labels after them and
+// the lean ones with fewer than five; a different identity fails each.
+func TestCheckOwnershipGoldens(t *testing.T) {
+	other := workload.Identity{Tool: "other-tool", Instance: "primary", Solution: "messaging", DevelopedBy: "professional-services"}
+	for kind, byName := range goldenIdentities() {
+		check := CheckComposeOwnership
+		if kind == "quadlet" {
+			check = CheckQuadletOwnership
+		}
+		for name, id := range byName {
+			text := goldenText(t, kind, name)
+			if err := check(text, id); err != nil {
+				t.Errorf("%s/%s: %v", kind, name, err)
+			}
+			if err := check(text, other); err == nil {
+				t.Errorf("%s/%s: another identity passed", kind, name)
+			}
+		}
+	}
+}
+
+// swap exchanges the first line a with the first line b in text.
+func swap(text, a, b string) string {
+	text = strings.Replace(text, a, "@@\n", 1)
+	text = strings.Replace(text, b, a, 1)
+	return strings.Replace(text, "@@\n", b, 1)
+}
+
+// TestCheckComposeOwnershipFailures: no labels, a value changed, two labels swapped, a label
+// missing, a later label under a prefix M owns, a second labels: block; each message names label
+// keys and never a value, and a tool's own later label is fine.
+func TestCheckComposeOwnershipFailures(t *testing.T) {
+	id := goldenIdentities()["compose"]["a_minimal"]
+	good := goldenText(t, "compose", "a_minimal")
+	const inst = `      "deploy.solace.com/instance": "primary"` + "\n"
+	const prod = `      "services.solace.com/product": "solmq-conn-util"` + "\n"
+	for _, c := range []struct {
+		name, text, msg, hidden string
+		id                      workload.Identity
+	}{
+		{"no labels", composeFile(), "carries no labels", "", id},
+		{"value changed", strings.Replace(good, inst, `      "deploy.solace.com/instance": "s3cretvalue"`+"\n", 1),
+			"label 4 (deploy.solace.com/instance) carries a value other than the identity's", "s3cretvalue", id},
+		{"swapped", swap(good, inst, prod),
+			"label 1 is the key deploy.solace.com/instance, want services.solace.com/product", "", id},
+		{"missing", goldenText(t, "compose", "bridge_lean"), "has no label 3", "",
+			workload.Identity{Tool: "solace-util", Instance: "lean", Solution: "x", DevelopedBy: "y"}},
+		{"managed-by again", strings.Replace(good, `      "solace-connector/deploy-sha256"`, `      "app.kubernetes.io/managed-by-x": "s3cretvalue"`+"\n      \"solace-connector/deploy-sha256\"", 1),
+			"label 5 uses the key app.kubernetes.io/managed-by-x, under the prefix app.kubernetes.io/managed-by that M owns", "s3cretvalue", id},
+		{"solace prefix", strings.Replace(good, inst, inst+`      "services.solace.com/extra": "s3cretvalue"`+"\n", 1),
+			"label 5 uses the key services.solace.com/extra, under the prefix services.solace.com/ that M owns", "s3cretvalue", id},
+		{"two blocks", good + "    labels:\n      \"a\": \"b\"\n", "2 labels: blocks", "", id},
+	} {
+		err := CheckComposeOwnership(c.text, c.id)
+		switch {
+		case err == nil || !strings.Contains(err.Error(), c.msg):
+			t.Errorf("%s: got %v, want an error holding %q", c.name, err, c.msg)
+		case c.hidden != "" && strings.Contains(err.Error(), c.hidden):
+			t.Errorf("%s: the error shows the value %q: %v", c.name, c.hidden, err)
+		}
+	}
+	// A later label of the tool, and a label block deeper than the service, are not ownership.
+	later := strings.Replace(good, inst, inst+`      "solace-connector/role": "active"`+"\n", 1)
+	if err := CheckComposeOwnership(later, id); err != nil {
+		t.Errorf("a later tool label: %v", err)
+	}
+	if err := CheckComposeOwnership(strings.ReplaceAll(good, "\n", "\r\n"), id); err != nil {
+		t.Errorf("a CRLF file: %v", err)
+	}
+	if err := CheckComposeOwnership("x:\n  labels:\n    \"a\": \"b\"\n", id); err == nil {
+		t.Error("labels below service indent were read as the service's")
+	}
+}
+
+// TestCheckQuadletOwnershipFailures: no Label= line, a value changed, two labels swapped, a label
+// missing, a later label under a prefix M owns, a Label= outside [Container]; each message names
+// label keys and never a value, and a tool's own later label is fine.
+func TestCheckQuadletOwnershipFailures(t *testing.T) {
+	id := goldenIdentities()["quadlet"]["a_full"]
+	good := goldenText(t, "quadlet", "a_full")
+	const inst = `Label="deploy.solace.com/instance=primary"` + "\n"
+	const prod = `Label="services.solace.com/product=solmq-conn-util"` + "\n"
+	for _, c := range []struct {
+		name, text, msg, hidden string
+		id                      workload.Identity
+	}{
+		{"no labels", unitB(), "carries no labels", "", id},
+		{"value changed", strings.Replace(good, inst, `Label="deploy.solace.com/instance=s3cretvalue"`+"\n", 1),
+			"label 4 (deploy.solace.com/instance) carries a value other than the identity's", "s3cretvalue", id},
+		{"swapped", swap(good, inst, prod),
+			"label 1 is the key deploy.solace.com/instance, want services.solace.com/product", "", id},
+		{"missing", goldenText(t, "quadlet", "lean_rootful"), "has no label 3", "",
+			workload.Identity{Tool: "solace-util", Instance: "lean", Solution: "x", DevelopedBy: "y"}},
+		{"deploy prefix", strings.Replace(good, inst, inst+`Label="deploy.solace.com/extra=s3cretvalue"`+"\n", 1),
+			"label 5 uses the key deploy.solace.com/extra, under the prefix deploy.solace.com/ that M owns", "s3cretvalue", id},
+		{"only outside [Container]", strings.ReplaceAll(good, "Label=", "Env=") + "[Service]\nLabel=\"a=b\"\n", "carries no labels", "", id},
+	} {
+		err := CheckQuadletOwnership(c.text, c.id)
+		switch {
+		case err == nil || !strings.Contains(err.Error(), c.msg):
+			t.Errorf("%s: got %v, want an error holding %q", c.name, err, c.msg)
+		case c.hidden != "" && strings.Contains(err.Error(), c.hidden):
+			t.Errorf("%s: the error shows the value %q: %v", c.name, c.hidden, err)
+		}
+	}
+	if err := CheckQuadletOwnership(strings.ReplaceAll(good, "\n", "\r\n"), id); err != nil {
+		t.Errorf("a CRLF unit: %v", err)
+	}
+	// A bare Label=KEY=VALUE reads by its key too.
+	bare := strings.Replace(good, inst, "Label=deploy.solace.com/instance=other\n", 1)
+	if err := CheckQuadletOwnership(bare, id); err == nil || !strings.Contains(err.Error(), "carries a value other than the identity's") {
+		t.Errorf("a bare Label= with another value: got %v", err)
+	}
+}
+
+// TestOwnedLabelPrefixesAreMs: the prefixes the ownership checks refuse in a later label are the
+// three M stamps itself, the first three of workload.ReservedLabelPrefixes.
+func TestOwnedLabelPrefixesAreMs(t *testing.T) {
+	if got, want := mOwnedLabelPrefixes(), workload.ReservedLabelPrefixes()[:3]; !slices.Equal(got, want) {
+		t.Errorf("mOwnedLabelPrefixes() = %q, want the first three reserved prefixes %q", got, want)
+	}
+	for _, l := range (workload.Identity{Tool: "t", Instance: "i", Solution: "s", DevelopedBy: "d"}).Labels() {
+		if !slices.ContainsFunc(mOwnedLabelPrefixes(), func(p string) bool { return strings.HasPrefix(l.Key, p) }) {
+			t.Errorf("the identity label %s is under none of M's prefixes", l.Key)
+		}
 	}
 }

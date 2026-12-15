@@ -68,6 +68,19 @@ func TestCheckSecretName(t *testing.T) {
 		{"control character", SinkQuadlet, "a\x07b", false},
 		{"non-ASCII", SinkQuadlet, "caf\u00e9", false},
 		{"underscore on compose", SinkCompose, "a_b", true},
+		{"starts with an underscore on compose", SinkCompose, "_GEN_SOLACE_PASSWORD", true},
+		{"starts with a dot on compose", SinkCompose, ".a", true},
+		{"starts with a dash on compose", SinkCompose, "-a", true},
+		{"starts with an underscore on quadlet", SinkQuadlet, "_a", false},
+		{"starts with an underscore on kubernetes", SinkKubernetes, "_a", false},
+		{"starts with a dash on kubernetes", SinkKubernetes, "-a", false},
+		{"empty on compose", SinkCompose, "", false},
+		{"254 characters on compose", SinkCompose, "_" + strings.Repeat("a", 253), false},
+		{"253 characters on compose", SinkCompose, "_" + strings.Repeat("a", 252), true},
+		{"space on compose", SinkCompose, "_a b", false},
+		{"slash on compose", SinkCompose, "_a/b", false},
+		{"colon on compose", SinkCompose, "_a:b", false},
+		{"non-ASCII on compose", SinkCompose, "_caf\u00e9", false},
 		{"underscore on kubernetes", SinkKubernetes, "a_b", false},
 		{"upper case on kubernetes", SinkKubernetes, "Abc", false},
 	} {
@@ -83,6 +96,22 @@ func TestCheckSecretName(t *testing.T) {
 	}
 	if f := CheckSecretName(Sink(0), "a"); f == nil || f.Field != "secret name" {
 		t.Errorf("an unset sink: got %v, want a refusal naming the field", f)
+	}
+}
+
+// TestCheckObjectNameMessagePerSink: the refusal of a name says what its own sink takes: compose
+// asks for no first character, quadlet and Kubernetes ask for a letter or digit, and only
+// Kubernetes names the DNS subdomain.
+func TestCheckObjectNameMessagePerSink(t *testing.T) {
+	c := CheckSecretName(SinkCompose, "a b")
+	if c == nil || strings.Contains(c.Error(), "starting") || strings.Contains(c.Error(), "Kubernetes") {
+		t.Errorf("compose refusal = %v, want no first-character or Kubernetes rule", c)
+	}
+	for _, sink := range []Sink{SinkQuadlet, SinkKubernetes} {
+		f := CheckSecretName(sink, "_a")
+		if f == nil || !strings.Contains(f.Error(), "starting with a letter or digit") {
+			t.Errorf("%v refusal = %v, want the first-character rule", sink, f)
+		}
 	}
 }
 
@@ -157,6 +186,9 @@ func TestSecretCheck(t *testing.T) {
 		{"name of 253 characters on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = name253 }, ""},
 		{"name of 254 characters on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = name253 + "a" }, "secret.name"},
 		{"underscore on compose", SinkCompose, func(s *Secret) { s.Name = "a_b" }, ""},
+		{"name starts with an underscore on compose", SinkCompose, func(s *Secret) { s.Name = "_GEN_PASSWORD" }, ""},
+		{"name starts with an underscore on quadlet", SinkQuadlet, func(s *Secret) { s.Name = "_GEN_PASSWORD" }, "secret.name"},
+		{"name starts with an underscore on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = "_gen" }, "secret.name"},
 		{"underscore on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = "a_b" }, "secret.name"},
 		{"upper case on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = "Abc" }, "secret.name"},
 		{"empty dot part on kubernetes", SinkKubernetes, func(s *Secret) { s.Name = "a..b" }, "secret.name"},
@@ -205,6 +237,9 @@ func TestConfigCheck(t *testing.T) {
 		{"name empty", SinkCompose, func(c *Config) { c.Name = "" }, "config.name"},
 		{"name with a space", SinkQuadlet, func(c *Config) { c.Name = "a b " + marker }, "config.name"},
 		{"name underscore on kubernetes", SinkKubernetes, func(c *Config) { c.Name = "a_b" }, "config.name"},
+		{"name starts with an underscore on compose", SinkCompose, func(c *Config) { c.Name = "_GEN_CONFIG" }, ""},
+		{"name starts with an underscore on quadlet", SinkQuadlet, func(c *Config) { c.Name = "_GEN_CONFIG" }, "config.name"},
+		{"name starts with a dot on kubernetes", SinkKubernetes, func(c *Config) { c.Name = ".gen" }, "config.name"},
 		{"relative target", SinkCompose, func(c *Config) { c.Target = "etc/" + marker }, "config.target"},
 		{"empty content", SinkCompose, func(c *Config) { c.Content = "" }, "config.content"},
 		{"empty content on kubernetes", SinkKubernetes, func(c *Config) { c.Content = "" }, "config.content"},
