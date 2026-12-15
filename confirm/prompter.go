@@ -187,6 +187,32 @@ func (p *Prompter) Gate(noPrompt bool, f Form, prompt, doing string) (bool, erro
 	return yes, nil
 }
 
+// Confirm is the confirmation whose way out is the tool's own words. With approved (what
+// the tool's flags already settled) it confirms without asking or reading. Otherwise it
+// asks; a non-terminal or an unanswered prompt is an error worded
+//
+//	confirming <doing> interactively: <cause>; <instead> instead
+//
+// where instead is the whole way out, such as "pass --no-prompt --delete-namespace". An
+// empty instead falls back to Gate's wording, "pass <the no-prompt flag>". A reply that
+// declines is (false, nil). Gate stays for the tools that have not moved to Confirm.
+func (p *Prompter) Confirm(prompt string, f Form, approved bool, doing, instead string) (bool, error) {
+	if approved {
+		return true, nil
+	}
+	yes, answered, err := p.Ask(prompt, f)
+	if err == nil && !answered {
+		err = Unanswered()
+	}
+	if err != nil {
+		if instead == "" {
+			instead = "pass " + p.flag()
+		}
+		return false, fmt.Errorf("confirming %s interactively: %w; %s instead", doing, err, instead)
+	}
+	return yes, nil
+}
+
 // NotTerminalError is returned when stdin cannot be answered interactively.
 // Test for it with IsNotTerminal.
 type NotTerminalError struct{}

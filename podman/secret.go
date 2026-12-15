@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/hafio/go-deploy-utility/containerart/quadlet"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/internal/clientcore"
 	"github.com/hafio/go-deploy-utility/runner"
@@ -86,6 +87,18 @@ func (c *Client) RemoveSecrets(ctx context.Context, names ...string) (runner.Res
 		}
 	}
 	return c.core.Act(ctx, op, clientcore.Cmd{Args: append([]string{"secret", "rm", "--ignore"}, names...)})
+}
+
+// RemoveStaleSecrets removes from podman's store the secrets the previous unit mounts that
+// the next one does not (quadlet.StaleSecrets), so a redeploy leaves the store holding what
+// the running unit uses. The previous unit is the one the tool deployed, read from disk
+// before the next one replaces it; nil (a first deploy) removes nothing. It is one
+// RemoveSecrets call, idempotent and by name: the names it removed (or tried to) are
+// returned with its Result and error, and with none it runs nothing.
+func (c *Client) RemoveStaleSecrets(ctx context.Context, previous, next []byte) ([]string, runner.Result, error) {
+	names := quadlet.StaleSecrets(previous, next)
+	res, err := c.RemoveSecrets(ctx, names...)
+	return names, res, err
 }
 
 // SecretMatches reports whether the value stored under name is exactly value, so an

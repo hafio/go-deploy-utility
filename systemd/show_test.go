@@ -248,3 +248,82 @@ func TestNRestartsParses(t *testing.T) {
 		})
 	}
 }
+
+// TestExecStartPath: the path= of the first command, whatever follows it; a path with a
+// space is kept; an empty value, no group, no path= or an empty path is false.
+func TestExecStartPath(t *testing.T) {
+	for _, tt := range []struct {
+		name, in, want string
+		ok             bool
+	}{
+		{"single entry", "{ path=/usr/bin/podman ; argv[]=/usr/bin/podman run --name x ; ignore_errors=no ; start_time=[n/a] }",
+			"/usr/bin/podman", true},
+		{"several entries", "{ path=/usr/bin/podman ; argv[]=/usr/bin/podman run ; ignore_errors=no }\n" +
+			"{ path=/usr/bin/other ; argv[]=/usr/bin/other ; ignore_errors=no }", "/usr/bin/podman", true},
+		{"path with a space", "{ path=/opt/my podman/bin/podman ; argv[]=x ; ignore_errors=no }",
+			"/opt/my podman/bin/podman", true},
+		{"path only", "{ path=/usr/bin/podman }", "/usr/bin/podman", true},
+		{"surrounding space", "  { path=/usr/bin/podman ; argv[]=x }\n", "/usr/bin/podman", true},
+		{"missing path", "{ argv[]=/usr/bin/podman run ; ignore_errors=no }", "", false},
+		{"empty path", "{ path= ; argv[]=x }", "", false},
+		{"empty path, closed", "{ path=}", "", false},
+		{"malformed", "path=/usr/bin/podman", "", false},
+		{"empty", "", "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := systemd.ExecStartPath(tt.in)
+			if got != tt.want || ok != tt.ok {
+				t.Errorf("ExecStartPath(%q) = %q, %v, want %q, %v", tt.in, got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}
+
+// TestUnitProgram: one `show -p ExecStart` on the chosen manager, the path of its value.
+func TestUnitProgram(t *testing.T) {
+	out := "ExecStart={ path=/usr/bin/podman ; argv[]=/usr/bin/podman run ; ignore_errors=no }\n"
+	for _, tt := range []struct {
+		name         string
+		user, system bool
+		wantUser     bool
+	}{
+		{"user manager", true, false, true},
+		{"system manager from a user client", true, true, false},
+		{"system manager", false, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t, tt.user, runnertest.Seq(runnertest.Reply{Stdout: out}))
+			got, res, err := r.client.UnitProgram(context.Background(), unit, systemd.ShowOptions{System: tt.system})
+			if err != nil || got != "/usr/bin/podman" {
+				t.Fatalf("UnitProgram = %q, %v, want /usr/bin/podman", got, err)
+			}
+			assertCall(t, r, res, systemctlArgv(tt.wantUser, "show", unit, "-p", "ExecStart"))
+		})
+	}
+}
+
+// TestUnitProgramUnanswered: an ExecStart the parser cannot read, or none printed, is
+// ErrUnanswered with a hint.
+func TestUnitProgramUnanswered(t *testing.T) {
+	for _, out := range []string{"ExecStart=\n", "ExecStart={ argv[]=x }\n", "\n"} {
+		r := newRig(t, true, runnertest.Seq(runnertest.Reply{Stdout: out}))
+		got, _, err := r.client.UnitProgram(context.Background(), unit, systemd.ShowOptions{})
+		if got != "" || !errors.Is(err, runner.ErrUnanswered) {
+			t.Errorf("out %q: UnitProgram = %q, %v, want ErrUnanswered", out, got, err)
+		}
+	}
+}
+
+// TestUnitProgramFailureAndRefusal: a failing systemctl is a plain failure; a bad unit name
+// runs nothing.
+func TestUnitProgramFailureAndRefusal(t *testing.T) {
+	r := newRig(t, true, runnertest.Seq(failed))
+	if _, _, err := r.client.UnitProgram(context.Background(), unit, systemd.ShowOptions{}); err == nil {
+		t.Error("UnitProgram on a failing systemctl: no error")
+	} else {
+		assertPlainFailure(t, err)
+	}
+	r = newRig(t, true, nil)
+	_, res, err := r.client.UnitProgram(context.Background(), "bad unit;", systemd.ShowOptions{})
+	assertRefused(t, r, res, err)
+}

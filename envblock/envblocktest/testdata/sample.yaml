@@ -25,6 +25,7 @@ docker:
     memory: "512m"
     cpuset: "0-1"
 podman:
+  cli: "podman"
   rootful: false
   name: "app"
   restart: "always"

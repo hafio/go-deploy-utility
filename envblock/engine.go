@@ -102,8 +102,8 @@ func dockerKey(field string) string {
 }
 
 // Check returns every problem of the podman keys, in the order of Tree, by the rules of
-// workload for quadlet. There is no client key: the program is always podman, and rootful is a
-// plain bool the tool passes to rootless.Decide under KeyRootful.
+// workload for quadlet. The one client key is podman.cli, held to containercli.Config.Check;
+// rootful is a plain bool the tool passes to rootless.Decide under KeyRootful.
 func (e PodmanEnv) Check() []Problem {
 	_, ps := e.build()
 	return ps
@@ -115,10 +115,20 @@ func (e PodmanEnv) Spec() (workload.Spec, error) {
 	return specOrError(spec, ps)
 }
 
+// Client returns the containercli.Config the podman.cli key writes, as a Podman engine config.
+// Rootless and Env stay the tool's; a tool builds podman.Config with the same CLI.
+func (e PodmanEnv) Client() containercli.Config {
+	return containercli.Config{Engine: containercli.Podman, CLI: e.Podman.CLI}
+}
+
 // build reads the podman keys once into the Spec and every problem found.
 func (e PodmanEnv) build() (workload.Spec, []Problem) {
+	var pre probs
+	if err := e.Client().Check(); err != nil {
+		pre.config(func(string) string { return "podman.cli" }, err)
+	}
 	p := e.Podman
-	return engineBuild(workload.SinkQuadlet, e.Image, e.Timezone, nil, engineIn{
+	return engineBuild(workload.SinkQuadlet, e.Image, e.Timezone, pre.list, engineIn{
 		prefix: "podman", name: p.Name, restart: p.Restart, pull: p.ImagePullPolicy, runAs: p.RunAs,
 		root: p.ReadOnlyRoot, network: e.Network, resources: e.Resources, cpu: e.CPU, health: e.Health,
 		extraHosts: e.ExtraHosts,

@@ -163,6 +163,17 @@ func Forbidden(out string) bool {
 	return strings.Contains(out, "Error from server (Forbidden)") || strings.Contains(out, " is forbidden: ")
 }
 
+// IsForbidden reports whether err is a refused read: an error of kind runner.ErrRefused,
+// or a *runner.Error whose kept stderr is an RBAC refusal (Forbidden). A tool uses it to
+// fall back from a cluster-wide read to its own namespace.
+func IsForbidden(err error) bool {
+	var e *runner.Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	return errors.Is(e, runner.ErrRefused) || Forbidden(e.Stderr)
+}
+
 // GetOptions are get's flags. AllNamespaces outranks Namespace.
 type GetOptions struct {
 	Namespace      string

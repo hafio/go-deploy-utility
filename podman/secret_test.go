@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -418,6 +419,41 @@ func TestRemoveSecretsRefusesBadName(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRemoveStaleSecrets: one secret rm of the previous unit's secrets the next one does
+// not mount, the names returned; a first deploy or an unchanged set runs nothing; a bad
+// name in the previous unit is refused with nothing run.
+func TestRemoveStaleSecrets(t *testing.T) {
+	ctx := context.Background()
+	unit := func(names ...string) []byte {
+		s := "[Container]\nImage=x\n"
+		for _, n := range names {
+			s += "Secret=" + n + ",type=mount,target=/run/app/" + n + "\n"
+		}
+		return []byte(s)
+	}
+	r := newRig(t, nil)
+	names, res, err := r.client.RemoveStaleSecrets(ctx, unit("app-a", "app-b", "app-c"), unit("app-b"))
+	if err != nil || !slices.Equal(names, []string{"app-a", "app-c"}) {
+		t.Errorf("RemoveStaleSecrets = %q, %v; want app-a and app-c, nil", names, err)
+	}
+	assertArgvs(t, r, res, rmArgv("app-a", "app-c"))
+
+	for _, tc := range []struct {
+		name           string
+		previous, next []byte
+	}{{"first deploy", nil, unit("app-a")}, {"unchanged", unit("app-a"), unit("app-a")}} {
+		r := newRig(t, nil)
+		names, res, err := r.client.RemoveStaleSecrets(ctx, tc.previous, tc.next)
+		if err != nil || names != nil || len(r.fake.Calls()) != 0 || res.ExitCode != -1 {
+			t.Errorf("%s: = %q, %+v, %v; want nothing run", tc.name, names, res, err)
+		}
+	}
+
+	r = newRig(t, nil)
+	_, res, err = r.client.RemoveStaleSecrets(ctx, unit("bad name"), unit())
+	assertRefused(t, r, res, err)
 }
 
 // PodmanSecretMatches reads the stored value back from stdout alone and compares it

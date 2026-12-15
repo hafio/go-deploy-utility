@@ -308,7 +308,8 @@ The first of these notes is [steps 0 and 1](2026-12-12-plan-adoption-step-1.md),
 `convert`, the gates in A and B) were answered 2026-12-13, and the note was approved the same
 day with one addition to step 0 in A. The second is [step 2](2026-12-14-plan-adoption-step-2.md),
 drafted 2026-12-14: it settles the digest questions from earlier rulings and puts six
-choices, answered 2026-12-14 and 2026-12-15; approved 2026-12-15.
+choices, answered 2026-12-14 and 2026-12-15; approved 2026-12-15. The third is
+[step 3](2026-12-15-plan-adoption-step-3.md), drafted 2026-12-15, with seven choices open.
 
 ## Corrections to earlier records
 

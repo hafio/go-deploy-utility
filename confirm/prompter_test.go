@@ -179,6 +179,107 @@ func TestGateUnansweredOnTerminalErrors(t *testing.T) {
 	}
 }
 
+// TestConfirmApprovedSkipsEverything: an approval the tool already holds confirms without
+// probing the terminal, asking or reading.
+func TestConfirmApprovedSkipsEverything(t *testing.T) {
+	in := &countingReader{r: strings.NewReader("n\n")}
+	var out strings.Builder
+	p := New(Options{
+		IsTerminal: func() bool { t.Error("the terminal was probed when approved"); return true },
+		In:         in,
+		Out:        &out,
+	})
+	ok, err := p.Confirm("Delete? ", Strict, true, "the delete", "pass --x")
+	if err != nil || !ok {
+		t.Errorf("Confirm(approved) = %v, %v; want true, nil", ok, err)
+	}
+	if in.reads != 0 || out.Len() != 0 {
+		t.Errorf("Confirm(approved) read %d times and wrote %q, want nothing", in.reads, out.String())
+	}
+}
+
+// TestConfirmTerminalMatrix: on a terminal each reply gives its answer, with no error,
+// and the question is written exactly once; a decline is (false, nil).
+func TestConfirmTerminalMatrix(t *testing.T) {
+	for _, tc := range []struct {
+		form  Form
+		reply string
+		want  bool
+	}{
+		{Lenient, "y\n", true}, {Lenient, "yes\n", true},
+		{Lenient, "n\n", false}, {Lenient, "\n", false},
+		{Strict, "yes\n", true}, {Strict, "y\n", false},
+	} {
+		var out strings.Builder
+		p := New(Options{IsTerminal: terminal, In: strings.NewReader(tc.reply), Out: &out})
+		ok, err := p.Confirm("Q? ", tc.form, false, "x", "pass --x")
+		if err != nil || ok != tc.want {
+			t.Errorf("form %d reply %q: Confirm = %v, %v; want %v, nil", tc.form, tc.reply, ok, err, tc.want)
+		}
+		if out.String() != "Q? " {
+			t.Errorf("form %d reply %q: wrote %q, want the question once", tc.form, tc.reply, out.String())
+		}
+	}
+}
+
+// TestConfirmNonTerminalNamesTheWayOut: no terminal and no approval fails at once, naming
+// the tool's own way out, and the piped answer is never read.
+func TestConfirmNonTerminalNamesTheWayOut(t *testing.T) {
+	in := &countingReader{r: strings.NewReader("y\n")}
+	var out strings.Builder
+	p := New(Options{IsTerminal: notTerminal, In: in, Out: &out})
+	ok, err := p.Confirm("Delete namespace? ", Lenient, false, "the namespace removal",
+		"pass --no-prompt --delete-namespace")
+	if ok {
+		t.Error("Confirm on a non-terminal confirmed")
+	}
+	const want = "confirming the namespace removal interactively: stdin is not a terminal, so this " +
+		"prompt cannot be answered interactively; pass --no-prompt --delete-namespace instead"
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	if !IsNotTerminal(err) {
+		t.Error("the error does not carry *NotTerminalError")
+	}
+	if in.reads != 0 || out.Len() != 0 {
+		t.Errorf("Confirm read %d times and wrote %q on a non-terminal, want nothing", in.reads, out.String())
+	}
+}
+
+// TestConfirmUnansweredOnTerminalErrors: Ctrl-D at the question is an error naming the
+// way out, not a silent decline.
+func TestConfirmUnansweredOnTerminalErrors(t *testing.T) {
+	var out strings.Builder
+	p := New(Options{IsTerminal: terminal, In: strings.NewReader(""), Out: &out})
+	ok, err := p.Confirm("Q? ", Lenient, false, "the teardown", "name the namespaces in the env file")
+	if ok {
+		t.Error("an unanswered Confirm confirmed")
+	}
+	const want = "confirming the teardown interactively: reading input: EOF; " +
+		"name the namespaces in the env file instead"
+	if err == nil || err.Error() != want || !errors.Is(err, io.EOF) {
+		t.Errorf("err = %v, want %q wrapping io.EOF", err, want)
+	}
+	if out.String() != "Q? \n" {
+		t.Errorf("wrote %q, want the question and a newline", out.String())
+	}
+}
+
+// TestConfirmEmptyInsteadFallsBackToGateWording: an empty way out names the no-prompt flag
+// as Gate does, the Prompter's own flag included.
+func TestConfirmEmptyInsteadFallsBackToGateWording(t *testing.T) {
+	for _, tc := range []struct{ flag, want string }{
+		{"", "; pass --no-prompt instead"},
+		{"--yes", "; pass --yes instead"},
+	} {
+		p := New(Options{IsTerminal: notTerminal, NoPromptFlag: tc.flag, Out: io.Discard})
+		_, err := p.Confirm("? ", Lenient, false, "the purge", "")
+		if err == nil || !strings.HasSuffix(err.Error(), tc.want) || !IsNotTerminal(err) {
+			t.Errorf("flag %q: err = %v, want the suffix %q and *NotTerminalError", tc.flag, err, tc.want)
+		}
+	}
+}
+
 // TestAskNonTerminalNeverWrites: Ask and ReadLine refuse a non-terminal before
 // writing the question or reading the answer.
 func TestAskNonTerminalNeverWrites(t *testing.T) {

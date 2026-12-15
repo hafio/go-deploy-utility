@@ -65,7 +65,7 @@ type Key struct {
 }
 
 // Tree returns every key of the shared env file, in file order, as a fresh slice: image,
-// timezone, extraHosts, docker, podman, kubernetes. There are 51 common keys (47, and the four of
+// timezone, extraHosts, docker, podman, kubernetes. There are 52 common keys (48, and the four of
 // a port entry) and 20 optional ones.
 func Tree() []Key {
 	t := []Key{
@@ -81,7 +81,7 @@ func Tree() []Key {
 	}
 	t = append(t, engineKeys("docker")...)
 	t = append(t,
-		kind("podman.rootful", KindBool), str("podman.name"), str("podman.restart"),
+		str("podman.cli"), kind("podman.rootful", KindBool), str("podman.name"), str("podman.restart"),
 		str("podman.imagePullPolicy"), str("podman.runAs"), kind("podman.readOnlyRoot", KindBoolOrUnset),
 	)
 	t = append(t, engineKeys("podman")...)

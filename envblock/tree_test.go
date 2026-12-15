@@ -19,7 +19,7 @@ func TestKindString(t *testing.T) {
 	}
 }
 
-// TestTreeCountsAndOrder: 51 common keys and 20 optional ones, no path twice, in file order
+// TestTreeCountsAndOrder: 52 common keys and 20 optional ones, no path twice, in file order
 // (image, timezone, extraHosts, docker, podman, kubernetes), with the keys of an optional block
 // together.
 func TestTreeCountsAndOrder(t *testing.T) {
@@ -55,8 +55,8 @@ func TestTreeCountsAndOrder(t *testing.T) {
 			t.Errorf("the keys of %s are in %d runs, want one", block, n)
 		}
 	}
-	if common != 51 || optional != 20 {
-		t.Errorf("tree has %d common and %d optional keys, want 51 and 20", common, optional)
+	if common != 52 || optional != 20 {
+		t.Errorf("tree has %d common and %d optional keys, want 52 and 20", common, optional)
 	}
 	var sections []string
 	for _, k := range tree {

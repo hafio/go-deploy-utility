@@ -77,15 +77,18 @@ func (c *Client) Exec(ctx context.Context, p Pod, argv ...string) (runner.Result
 // ExecOutput is Exec for a command whose stdout the caller wants back. When stdin is
 // non-nil it adds -i and feeds the bytes (an empty slice is fed too), of which the Result
 // keeps the count and nothing more; nil adds neither. stderr goes to the client's writer.
-// The refusals are Exec's.
+// The refusals are Exec's. A command that ran and exited non-zero returns the stdout it
+// wrote (nil if none) beside the error, so a caller can read what it printed before it
+// failed; a refusal or a command that never started returns nil.
 func (c *Client) ExecOutput(ctx context.Context, p Pod, stdin []byte, argv ...string) ([]byte, runner.Result, error) {
 	op := c.op("exec")
 	if err := checkPodExec(op, p, argv); err != nil {
 		return nil, notRun(), err
 	}
 	return c.core.Answer(ctx, op, clientcore.Cmd{
-		Args:  execArgs(stdin != nil, false, p.Name, p.Namespace, p.Container, argv),
-		Stdin: stdin,
+		Args:    execArgs(stdin != nil, false, p.Name, p.Namespace, p.Container, argv),
+		Stdin:   stdin,
+		AnyExit: true,
 	})
 }
 

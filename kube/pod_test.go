@@ -209,7 +209,7 @@ func TestExecPassesAMultiLineScriptAsOneArgument(t *testing.T) {
 }
 
 // TestExecWritersAndFailures: Exec streams both streams to the writers and keeps the
-// stderr of a failure; ExecOutput returns stdout without writing it and returns none on a
+// stderr of a failure; ExecOutput returns stdout without writing it and keeps what it wrote on a
 // failure.
 func TestExecWritersAndFailures(t *testing.T) {
 	ctx := context.Background()
@@ -236,8 +236,8 @@ func TestExecWritersAndFailures(t *testing.T) {
 		t.Errorf("Exec: Error = %+v, Result = %+v; want a plain failure with code and stderr", e, res)
 	}
 	out, res, err = r.client.ExecOutput(ctx, p, nil, "id")
-	if e := asError(t, err); e.Kind != nil || e.Code != 3 || out != nil || res.ExitCode != 3 {
-		t.Errorf("ExecOutput: Error = %+v, out = %q; want a plain failure and no output", e, out)
+	if e := asError(t, err); e.Kind != nil || e.Code != 3 || string(out) != "partial\n" || res.ExitCode != 3 {
+		t.Errorf("ExecOutput: Error = %+v, out = %q; want a plain failure and the stdout it wrote", e, out)
 	}
 }
 

@@ -479,9 +479,12 @@ Notes on the available packages:
 - `paritydoc/body.md` is the only copy of the shared parity text that is edited.
   A change there is tagged and then picked up by both tools in one step.
 - `confirm` holds one buffered reader per `Prompter`, so a tool keeps one
-  Prompter per run. A destructive question goes through `Gate`; a question
-  `--no-prompt` must never answer (solace-util's widening of the operator watch
-  to every namespace) goes through `Ask` and is refused without a terminal. `AskName`
+  Prompter per run. A destructive question goes through `Confirm` (the approval the tool's
+  flags already hold, and the whole way out named in the error; `Gate` is the older form
+  that names only the no-prompt flag); a question `--no-prompt` must never answer
+  (solace-util's widening of the operator watch to every namespace) goes through `Confirm`
+  with approved false, so it is refused without a terminal and names the env-file setting
+  instead. `AskName`
   (T9) is the question answered by typing a given name, such as the namespace a delete
   would remove: it matches the trimmed reply byte for byte, an empty name never
   matches, and it refuses a non-terminal like `Ask`.
@@ -737,6 +740,11 @@ Notes on the available packages:
   quadlet units need logind) on an unanswered read; `EnableLinger` names no user and
   a refusal is a plain failure for the tool to warn on. Unit names and property
   names are checked (`ValidUnit`, `ValidProperty`) before anything runs.
+- `systemd.ExecStartPath` reads the first `path=` of an `ExecStart` value and
+  `Client.UnitProgram` is a `Show` of that property (unanswered when none can be read).
+  `podman.CheckSameProgram(cli, unitProgram, resolve)` refuses a `podman.cli` that is not
+  the same real file as the unit's program, naming both; `podman.OSResolver()` is the real
+  `Resolver` (PATH, then links), in `podman` because it reads the host and runs nothing.
 - `podman.QuadletDir` is the directory a unit is written to, resolved the way
   `os.UserConfigDir`, and so podman's generator, resolves it. The generator reads
   the user manager's environment, so an `XDG_CONFIG_HOME` set only in a shell
@@ -960,7 +968,7 @@ disagree.
 | `internal/clientcore` | `charset`, `internal/build`, `internal/terminal`, `runner` | `exitcode`, `runner/runnertest` |
 | `containercli/inspect` | `runner` | none |
 | `containercli` | `charset`, `containerart/compose`, `containerart/workload`, `containercli/inspect`, `envref`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
-| `podman` | `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
+| `podman` | `containerart/quadlet`, `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
 | `rootless` | `podman`, `runner` | none |
 | `systemd` | `charset`, `internal/clientcore`, `runner` | `rootless`, `runner/runnertest` |
 | `kube` | `charset`, `containerart/kubernetes`, `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |

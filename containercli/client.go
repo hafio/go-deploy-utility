@@ -25,13 +25,16 @@ type Config struct {
 	// Engine is Docker or Podman.
 	Engine Engine
 
-	// CLI is the engine's program. Docker takes `docker` (empty means `docker`); Podman
-	// takes none, since its program is always `podman`.
+	// CLI is the engine's program, on Docker and on Podman: empty means the engine's own
+	// (`docker`, `podman`); otherwise one program, a bare name resolved on PATH or an
+	// absolute path (Windows ones too), run directly. It does not start with '-' and is
+	// no privilege-escalation wrapper. Notice words the case where it is not the standard
+	// program. The compose plugin runs `<CLI> compose`.
 	CLI string
 
-	// Compose is how Docker runs compose: `plugin` (`docker compose`, the default) or
-	// `standalone` (the `docker-compose` binary). Podman takes none, since its
-	// deployments are quadlet units.
+	// Compose is how Docker runs compose: `plugin` (`<cli> compose`, the default) or
+	// `standalone` (the `docker-compose` binary, whatever CLI is). Podman takes none,
+	// since its deployments are quadlet units.
 	Compose string
 
 	// Context is the docker context every engine command runs against, written
@@ -47,8 +50,8 @@ type Config struct {
 }
 
 // Client runs the docker and podman commands one operation at a time, through the
-// runner.Runner of the runner.Setup it was built from. The programs are resolved on PATH
-// by their fixed names. A Client is safe for concurrent use and caches nothing; With
+// runner.Runner of the runner.Setup it was built from. The engine program is Config.CLI,
+// or `docker` or `podman` resolved on PATH; standalone compose is `docker-compose`. A Client is safe for concurrent use and caches nothing; With
 // returns a copy for one call.
 type Client struct {
 	engine   Engine
@@ -58,8 +61,9 @@ type Client struct {
 	// the context points at.
 	dockerContext string
 
-	// program is the engine program (docker or podman), and composeProgram the compose
-	// command as an Op spells it (`docker compose` or `docker-compose`; empty on podman).
+	// program is the engine program as an Op and a hint name it (docker, podman, or the
+	// base name of Config.CLI), and composeProgram the compose command as an Op spells it
+	// (`docker compose` or `docker-compose`; empty on podman).
 	program        string
 	composeProgram string
 
@@ -69,13 +73,13 @@ type Client struct {
 
 // Check holds the Config fields to the rules New holds: the engine, and per engine the
 // CLI, Compose and Context words. A refusal of one field is a *clientcore.ConfigError;
-// the Podman one names three fields and is plain. No error shows a value (a context).
-// It builds nothing and runs nothing.
+// the Podman one names two fields and is plain. No error shows a value (a program, a
+// context). It builds nothing and runs nothing.
 func (c Config) Check() error {
 	switch c.Engine {
 	case Docker:
-		if c.CLI != "" && c.CLI != string(Docker) {
-			return &clientcore.ConfigError{Field: "CLI", Rule: "must be empty or docker; no other engine program is accepted"}
+		if err := clientcore.CheckProgram(c.CLI); err != nil {
+			return err
 		}
 		if c.Compose != "" && c.Compose != composePlugin && c.Compose != composeStandalone {
 			return &clientcore.ConfigError{Field: "Compose", Rule: "must be empty, plugin or standalone"}
@@ -88,8 +92,11 @@ func (c Config) Check() error {
 			return checkContext(c.Context)
 		}
 	case Podman:
-		if c.CLI != "" || c.Compose != "" || c.Context != "" {
-			return errors.New("Config.CLI, Config.Compose and Config.Context are Docker words and would be " +
+		if err := clientcore.CheckProgram(c.CLI); err != nil {
+			return err
+		}
+		if c.Compose != "" || c.Context != "" {
+			return errors.New("Config.Compose and Config.Context are Docker words and would be " +
 				"ignored for Podman; leave them empty")
 		}
 	default:
@@ -98,20 +105,28 @@ func (c Config) Check() error {
 	return nil
 }
 
+// Notice is the sentence a tool prints when the engine program is not the standard one:
+// "running <CLI> in place of <engine>", and "" for an empty CLI or the engine's own name.
+func (c Config) Notice() string { return clientcore.Notice(c.CLI, string(c.Engine)) }
+
 // New builds a Client. The error is Config.Check's, or the plain check's of the Setup or
-// the Env. Podman takes no CLI, Compose or Context, since they would be ignored without
-// a word.
+// the Env. Podman takes no Compose or Context, since they would be ignored without a
+// word.
 func New(s runner.Setup, c Config) (*Client, error) {
 	if err := c.Check(); err != nil {
 		return nil, err
 	}
 	var flags []string
-	cl := &Client{engine: c.Engine, rootless: c.Rootless, program: string(c.Engine)}
+	cli := c.CLI
+	if cli == "" {
+		cli = string(c.Engine)
+	}
+	cl := &Client{engine: c.Engine, rootless: c.Rootless, program: clientcore.ProgramName(cli)}
 	if c.Engine == Docker && c.Context != "" {
 		flags = []string{"--context=" + c.Context}
 		cl.dockerContext = c.Context
 	}
-	core, err := clientcore.New(s, cl.program, flags, c.Env)
+	core, err := clientcore.New(s, cli, flags, c.Env)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +137,7 @@ func New(s runner.Setup, c Config) (*Client, error) {
 			cl.composeProgram = standaloneProgram
 			cl.compose, err = clientcore.New(s, standaloneProgram, nil, c.Env)
 		} else {
-			cl.compose, err = clientcore.New(s, cl.program, append(flags, "compose"), c.Env)
+			cl.compose, err = clientcore.New(s, cli, append(flags, "compose"), c.Env)
 		}
 		if err != nil {
 			return nil, err

@@ -4,9 +4,9 @@
 //
 // Client is the way to run these commands: one method per operation, run through the
 // runner.Runner of a runner.Setup, which reads podman's version once, picks replace or
-// remove-then-create for a secret, and reads the answers for the caller. It runs `podman`
-// by its fixed name, resolved on PATH, and decides nothing about a command a tool
-// supplies. The builders and parsers below stay exported and unchanged until the last
+// remove-then-create for a secret, and reads the answers for the caller. It runs
+// Config.CLI, `podman` when empty, resolved on PATH unless it is an absolute path, and
+// decides nothing about a command a tool supplies. The builders and parsers below stay exported and unchanged until the last
 // adoption step, when they go private; each says which method replaces it, except
 // QuadletDir and SystemQuadletDir, which stay.
 //

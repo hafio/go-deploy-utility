@@ -28,13 +28,17 @@ func (c *Client) Exec(ctx context.Context, name string, argv ...string) (runner.
 
 // ExecOutput is Exec for a command whose stdout the caller wants back. When stdin is
 // non-nil it adds -i and feeds the bytes (an empty slice is fed too); nil adds neither.
-// stderr goes to the client's writer. The refusals are Exec's.
+// stderr goes to the client's writer. The refusals are Exec's. A command that ran and
+// exited non-zero returns the stdout it wrote (nil if none) beside the error, so a caller
+// can read what it printed before it failed; a refusal or a command that never started
+// returns nil.
 func (c *Client) ExecOutput(ctx context.Context, name string, stdin []byte, argv ...string) ([]byte, runner.Result, error) {
 	op := c.op("exec")
 	if err := checkExec(op, name, argv); err != nil {
 		return nil, notRun(), err
 	}
-	return c.core.Answer(ctx, op, clientcore.Cmd{Args: execArgs(stdin != nil, false, name, argv), Stdin: stdin})
+	return c.core.Answer(ctx, op, clientcore.Cmd{Args: execArgs(stdin != nil, false, name, argv), Stdin: stdin,
+		AnyExit: true})
 }
 
 // Attach is `<engine> exec [-i] [-t] <name> <argv...>` as an interactive session on the

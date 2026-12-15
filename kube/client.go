@@ -19,15 +19,14 @@ import (
 // kubectl when given no timeout, until a real broker remove has been timed.
 const DefaultDeleteTimeout = 300 * time.Second
 
-// The two programs a Client runs.
-const (
-	programKubectl = "kubectl"
-	programOC      = "oc"
-)
+// programKubectl is the standard program of a Client.
+const programKubectl = "kubectl"
 
 // Config is what a Client is built from.
 type Config struct {
-	// CLI is the program: empty or `kubectl`, or `oc`.
+	// CLI is the program: empty means `kubectl`; otherwise one program, a bare name
+	// resolved on PATH (`kubectl`, `oc`) or an absolute path (Windows ones too), run
+	// directly. It does not start with '-' and is no privilege-escalation wrapper.
 	CLI string
 
 	// ContextFile, when set, is the kubeconfig file every command uses, written
@@ -40,9 +39,9 @@ type Config struct {
 	Context string
 }
 
-// Client runs the kubectl (or oc) commands one operation at a time, through the
-// runner.Runner of the runner.Setup it was built from. The program is resolved on PATH
-// by its fixed name. A Client is safe for concurrent use and caches nothing; With
+// Client runs the kubectl (or oc, or another program) commands one operation at a time,
+// through the runner.Runner of the runner.Setup it was built from. The program is
+// Config.CLI, or kubectl resolved on PATH. A Client is safe for concurrent use and caches nothing; With
 // returns a copy for one call, and Pin a new Client that carries the context.
 type Client struct {
 	program     string
@@ -57,10 +56,8 @@ type Client struct {
 // check's plain error. No error shows a value (a path, a context). It builds nothing and
 // runs nothing.
 func (cfg Config) Check() error {
-	switch cfg.CLI {
-	case "", programKubectl, programOC:
-	default:
-		return &clientcore.ConfigError{Field: "CLI", Rule: "must be empty, kubectl or oc; no other program is accepted"}
+	if err := clientcore.CheckProgram(cfg.CLI); err != nil {
+		return err
 	}
 	if cfg.ContextFile != "" {
 		if err := charset.CheckHostPath("Config.ContextFile", cfg.ContextFile); err != nil {
@@ -78,16 +75,27 @@ func (cfg Config) Check() error {
 	return nil
 }
 
+// Notice is the sentence a tool prints when the program is not a standard one: "running
+// <CLI> in place of kubectl". It is "" for an empty CLI and for the bare names kubectl and
+// oc; an absolute path to either gets the sentence.
+func (cfg Config) Notice() string {
+	if cfg.CLI == "oc" {
+		return ""
+	}
+	return clientcore.Notice(cfg.CLI, programKubectl)
+}
+
 // New builds a Client. The error is Config.Check's, or the plain check's of the Setup.
 // Each flag is one argv token, so no value can add a flag.
 func New(s runner.Setup, cfg Config) (*Client, error) {
 	if err := cfg.Check(); err != nil {
 		return nil, err
 	}
-	cl := &Client{program: programKubectl, contextFile: cfg.ContextFile, context: cfg.Context}
-	if cfg.CLI == programOC {
-		cl.program = programOC
+	cli := cfg.CLI
+	if cli == "" {
+		cli = programKubectl
 	}
+	cl := &Client{program: clientcore.ProgramName(cli), contextFile: cfg.ContextFile, context: cfg.Context}
 	var flags []string
 	if cfg.ContextFile != "" {
 		flags = append(flags, "--kubeconfig="+cfg.ContextFile)
@@ -95,7 +103,7 @@ func New(s runner.Setup, cfg Config) (*Client, error) {
 	if cfg.Context != "" {
 		flags = append(flags, "--context="+cfg.Context)
 	}
-	core, err := clientcore.New(s, cl.program, flags, nil)
+	core, err := clientcore.New(s, cli, flags, nil)
 	if err != nil {
 		return nil, err
 	}

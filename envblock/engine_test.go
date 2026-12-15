@@ -210,13 +210,14 @@ func TestDockerCheckClientAndProject(t *testing.T) {
 		text   string
 		hidden string
 	}{
-		{"cli", func(d *Docker) { d.CLI = "podman" }, "docker.cli", "must be empty or docker; no other engine program", ""},
+		{"cli", func(d *Docker) { d.CLI = "sudo" }, "docker.cli", "is a privilege-escalation wrapper", ""},
+		{"cli relative", func(d *Docker) { d.CLI = "bin/docker" }, "docker.cli", "is a relative path", "bin/docker"},
 		{"compose", func(d *Docker) { d.Compose = "swarm" }, "docker.compose", "must be empty, plugin or standalone", ""},
 		{"context flag", func(d *Docker) { d.Context = "-secretctx" }, "docker.context", "starts with '-'", "secretctx"},
 		{"context control", func(d *Docker) { d.Context = "a\x01b" }, "docker.context", "contains a control character", ""},
 		{"standalone context", func(d *Docker) { d.Compose = "standalone" }, "docker.context",
 			"cannot be used with standalone compose", ""},
-		{"first refusal only", func(d *Docker) { d.CLI, d.Compose, d.Context = "x", "y", "-z" }, "docker.cli", "must be empty or docker", ""},
+		{"first refusal only", func(d *Docker) { d.CLI, d.Compose, d.Context = "-x", "y", "-z" }, "docker.cli", "starts with '-'", ""},
 		{"project empty", func(d *Docker) { d.ProjectName = "" }, "docker.projectName", "is empty", ""},
 		{"project upper case", func(d *Docker) { d.ProjectName = "AppStack" }, "docker.projectName",
 			"is not a compose project name", "AppStack"},
@@ -248,6 +249,31 @@ func TestDockerClient(t *testing.T) {
 	if got := goodDocker().Client(); got.Engine != want.Engine || got.CLI != want.CLI || got.Compose != want.Compose ||
 		got.Context != want.Context || got.Rootless || got.Env != nil {
 		t.Errorf("Client() = %+v, want %+v", got, want)
+	}
+}
+
+// TestPodmanClient: podman.cli is written as given, as a Podman engine config, and is held to
+// the client's program rule under its own key.
+func TestPodmanClient(t *testing.T) {
+	if got := goodPodman().Client(); got.Engine != containercli.Podman || got.CLI != "podman" ||
+		got.Compose != "" || got.Context != "" || got.Rootless || got.Env != nil {
+		t.Errorf("Client() = %+v, want a Podman config with CLI podman", got)
+	}
+	for _, tc := range []struct{ cli, text, hidden string }{
+		{"sudo", "is a privilege-escalation wrapper", ""},
+		{"-podman", "starts with '-'", "-podman"},
+		{"bin/podman", "is a relative path", "bin/podman"},
+	} {
+		e := goodPodman()
+		e.Podman.CLI = tc.cli
+		wantOne(t, e.Check(), "podman.cli", tc.text, tc.hidden)
+	}
+	for _, cli := range []string{"", "podman", "/opt/podman/bin/podman"} {
+		e := goodPodman()
+		e.Podman.CLI = cli
+		if ps := e.Check(); len(ps) != 0 {
+			t.Errorf("podman.cli %q: %v", cli, ps)
+		}
 	}
 }
 
@@ -351,7 +377,7 @@ func TestEngineCheckOrder(t *testing.T) {
 	e := goodEng()
 	bad(&e)
 	d := e.docker()
-	d.Docker.CLI, d.Docker.ProjectName = "podman", ""
+	d.Docker.CLI, d.Docker.ProjectName = "sudo", ""
 	want := []string{
 		"image.registry", "image.user", "image.passEnv", "timezone", "extraHosts[0].ip", "extraHosts[0].hostnames",
 		"extraHosts[1].hostnames[1]", "extraHosts[1].hostnames[2]", "docker.cli", "docker.projectName", "docker.name",

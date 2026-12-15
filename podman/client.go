@@ -13,23 +13,45 @@ import (
 
 // Config is what a Client is built from.
 type Config struct {
+	// CLI is the podman program: empty means `podman`; otherwise one program, a bare name
+	// resolved on PATH or an absolute path (Windows ones too), run directly. It does not
+	// start with '-' and is no privilege-escalation wrapper. Notice words the case where
+	// it is not `podman`.
+	CLI string
+
 	// Env holds KEY=VALUE entries every command carries, usually rootless.Session.Env().
 	Env []string
 }
 
 // Client runs the podman commands one operation at a time, through the runner.Runner
-// of the runner.Setup it was built from. The program is `podman`, resolved on PATH by
-// its fixed name; podman is local only. A Client is safe for concurrent use, and With
+// of the runner.Setup it was built from. The program is Config.CLI, or `podman` resolved on
+// PATH; podman is local only. A Client is safe for concurrent use, and With
 // returns a copy for one call that shares the cached podman version.
 type Client struct {
 	core clientcore.Core
 	ver  *versionCache
 }
 
-// New builds a Client. The error is the plain check's: a Setup with no Runner or a
-// typed-nil writer, or an Env entry that is not KEY=VALUE (the entry is not shown).
+// Check holds Config.CLI to the program rule (clientcore.CheckProgram): a
+// *clientcore.ConfigError that never shows the value, or nil. It builds nothing.
+func (c Config) Check() error { return clientcore.CheckProgram(c.CLI) }
+
+// Notice is the sentence a tool prints when the program is not the standard one: "running
+// <CLI> in place of podman", and "" for an empty CLI or `podman`.
+func (c Config) Notice() string { return clientcore.Notice(c.CLI, "podman") }
+
+// New builds a Client. The error is Config.Check's, or the plain check's: a Setup with no
+// Runner or a typed-nil writer, or an Env entry that is not KEY=VALUE (the entry is not
+// shown).
 func New(s runner.Setup, c Config) (*Client, error) {
-	core, err := clientcore.New(s, "podman", nil, c.Env)
+	if err := c.Check(); err != nil {
+		return nil, err
+	}
+	cli := c.CLI
+	if cli == "" {
+		cli = "podman"
+	}
+	core, err := clientcore.New(s, cli, nil, c.Env)
 	if err != nil {
 		return nil, err
 	}

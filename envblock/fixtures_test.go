@@ -77,7 +77,7 @@ func (e eng) docker() DockerEnv {
 func (e eng) podman() PodmanEnv {
 	return PodmanEnv{
 		Image: e.Image, Timezone: e.Timezone,
-		Podman: Podman{Name: e.Name, Restart: e.Restart, ImagePullPolicy: e.Pull, RunAs: e.RunAs,
+		Podman: Podman{CLI: "podman", Name: e.Name, Restart: e.Restart, ImagePullPolicy: e.Pull, RunAs: e.RunAs,
 			ReadOnlyRoot: e.Root},
 		Network: e.Network, Resources: e.Resources, Health: e.Health, CPU: e.CPU, ExtraHosts: e.Hosts,
 	}

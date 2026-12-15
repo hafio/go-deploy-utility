@@ -34,7 +34,8 @@ type Image struct {
 // Docker holds the keys of the docker node that are not a node of their own. ReadOnlyRoot is a
 // pointer so that a tool can tell a stated false from a forgotten key.
 type Docker struct {
-	// CLI is the engine program: empty or docker.
+	// CLI is the engine program: empty for docker, or one program, a bare name or an
+	// absolute path (containercli.Config.Check).
 	CLI string `yaml:"cli"`
 
 	// Compose is how compose runs: empty, plugin or standalone.
@@ -64,6 +65,10 @@ type Docker struct {
 
 // Podman holds the keys of the podman node that are not a node of their own.
 type Podman struct {
+	// CLI is the podman program: empty for podman, or one program, a bare name or an
+	// absolute path (containercli.Config.Check).
+	CLI string `yaml:"cli"`
+
 	// Rootful says the unit runs under the system manager, as root.
 	Rootful bool `yaml:"rootful"`
 
@@ -138,7 +143,8 @@ type HealthCheck struct {
 
 // Kubernetes holds the keys of the kubernetes node that are not a node of their own.
 type Kubernetes struct {
-	// CLI is the program: empty, kubectl or oc.
+	// CLI is the program: empty for kubectl, or one program, a bare name or an absolute
+	// path (kube.Config.Check).
 	CLI string `yaml:"cli"`
 
 	// ContextFile is the kubeconfig file, with any leading ~ already expanded.

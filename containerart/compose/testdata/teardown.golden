@@ -1,0 +1,5 @@
+name: "ibmmq-primary"
+services:
+  "solace-ibmmq-connector":
+    image: "scratch"
+    container_name: "solace-ibmmq-connector"

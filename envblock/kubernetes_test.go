@@ -27,8 +27,8 @@ func TestKubernetesCheck(t *testing.T) {
 	}{
 		{"image", func(e *KubernetesEnv) { e.Image.Name = "Bad" }, "image.name", "the repository must be", ""},
 		{"timezone", func(e *KubernetesEnv) { e.Timezone = "Mars Base" }, "timezone", "must be an IANA time zone name", "Mars"},
-		{"cli", func(e *KubernetesEnv) { e.Kubernetes.CLI = "kubeadm" }, "kubernetes.cli",
-			"must be empty, kubectl or oc; no other program is accepted", "kubeadm"},
+		{"cli", func(e *KubernetesEnv) { e.Kubernetes.CLI = "doas" }, "kubernetes.cli",
+			"is a privilege-escalation wrapper", "doas"},
 		{"contextFile tilde", func(e *KubernetesEnv) { e.Kubernetes.ContextFile = "~/.kube/config" }, "kubernetes.contextFile",
 			"starts with '~'", ""},
 		{"contextFile space", func(e *KubernetesEnv) { e.Kubernetes.ContextFile = "/my dir/config" }, "kubernetes.contextFile",
@@ -38,8 +38,8 @@ func TestKubernetesCheck(t *testing.T) {
 		{"context", func(e *KubernetesEnv) { e.Kubernetes.Context = "a b" }, "kubernetes.context", "is not a context name",
 			"a b"},
 		{"first refusal: cli before the rest", func(e *KubernetesEnv) {
-			e.Kubernetes.CLI, e.Kubernetes.ContextFile, e.Kubernetes.Context = "x", "~/c", "-y"
-		}, "kubernetes.cli", "must be empty, kubectl or oc", ""},
+			e.Kubernetes.CLI, e.Kubernetes.ContextFile, e.Kubernetes.Context = "sudo", "~/c", "-y"
+		}, "kubernetes.cli", "is a privilege-escalation wrapper", ""},
 		{"first refusal: file before context", func(e *KubernetesEnv) {
 			e.Kubernetes.ContextFile, e.Kubernetes.Context = "~/c", "-y"
 		}, "kubernetes.contextFile", "starts with '~'", ""},
@@ -410,7 +410,7 @@ func TestKubernetesCheckOrder(t *testing.T) {
 	e := goodKube()
 	e.Image = Image{ImageRef: ImageRef{Name: "Bad", Tag: "t"}, PassEnv: "$X"}
 	e.Timezone = "Mars Base"
-	e.Kubernetes = Kubernetes{CLI: "x", ContextFile: "~/c", Context: "-y", Name: "", Namespace: "Bad", ImagePullPolicy: "no"}
+	e.Kubernetes = Kubernetes{CLI: "sudo", ContextFile: "~/c", Context: "-y", Name: "", Namespace: "Bad", ImagePullPolicy: "no"}
 	e.ExtraHosts = []ExtraHost{{IP: "x"}}
 	e.Replicas, e.CPU = ptr(0), ptr("0")
 	e.Resources.Memory = "512m"

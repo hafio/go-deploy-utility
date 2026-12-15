@@ -42,6 +42,7 @@ func sampleValues() map[string]any {
 		{"docker.healthCheck.startPeriod", "10s"},
 		{"docker.healthCheck.retries", 3},
 
+		{"podman.cli", "podman"},
 		{"podman.rootful", false},
 		{"podman.name", "app"},
 		{"podman.restart", "always"},

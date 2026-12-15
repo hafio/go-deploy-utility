@@ -55,7 +55,7 @@ still checked and still count for the once-only rule.
 
 | Key | Type | Common or optional | Rule |
 | --- | --- | --- | --- |
-| `docker.cli` | string | common | empty or `docker` |
+| `docker.cli` | string | common | empty for `docker`, or one program: a bare name, or an absolute path; another program than `docker` is named in an info line; never a privilege-escalation wrapper |
 | `docker.compose` | string | common | empty, `plugin` or `standalone` |
 | `docker.context` | string | common | a docker context name, not starting with `-`; not with standalone compose |
 | `docker.projectName` | string | common | required; lower-case letters, digits, `_` and `-`, starting with a letter or digit |
@@ -80,6 +80,7 @@ still checked and still count for the once-only rule.
 
 | Key | Type | Common or optional | Rule |
 | --- | --- | --- | --- |
+| `podman.cli` | string | common | empty for `podman`, or one program as `docker.cli` takes it; another program than `podman` is named in an info line |
 | `podman.rootful` | bool | common | true asks for a system unit run as root; the tool decides whether to allow it |
 | `podman.name` | string | common | required; a DNS label |
 | `podman.restart` | string | common | a quadlet restart word such as `always`; empty writes always |
@@ -102,7 +103,7 @@ still checked and still count for the once-only rule.
 
 | Key | Type | Common or optional | Rule |
 | --- | --- | --- | --- |
-| `kubernetes.cli` | string | common | empty, `kubectl` or `oc` |
+| `kubernetes.cli` | string | common | empty for `kubectl`, or one program as `docker.cli` takes it; a program other than `kubectl` or `oc` is named in an info line |
 | `kubernetes.contextFile` | string | common | a kubeconfig path with no leading `~` (the tool expands it), not starting with `-` |
 | `kubernetes.context` | string | common | a kubeconfig context name, one word, not starting with `-` |
 | `kubernetes.name` | string | common | required; a DNS label |

@@ -137,7 +137,9 @@ func TestNewRefusesBadConfig(t *testing.T) {
 		cfg  kube.Config
 		want string
 	}{
-		{"cli outside the list", kube.Config{CLI: "docker" + marker}, "Config.CLI"},
+		{"cli leading dash", kube.Config{CLI: "-" + marker}, "Config.CLI"},
+		{"cli wrapper", kube.Config{CLI: "sudo"}, "Config.CLI"},
+		{"cli relative path", kube.Config{CLI: "bin/" + marker}, "Config.CLI"},
 		{"kubeconfig with a leading tilde", kube.Config{ContextFile: "~/" + marker}, "Config.ContextFile"},
 		{"kubeconfig with a leading dash", kube.Config{ContextFile: "-" + marker}, "Config.ContextFile"},
 		{"kubeconfig with a control character", kube.Config{ContextFile: "/k/" + marker + "\x07"}, "Config.ContextFile"},
@@ -185,8 +187,17 @@ func TestConfigCheck(t *testing.T) {
 		{"empty", kube.Config{}, "", "", ""},
 		{"kubectl", kube.Config{CLI: "kubectl"}, "", "", ""},
 		{"oc", kube.Config{CLI: "oc"}, "", "", ""},
-		{"cli outside the list", kube.Config{CLI: "docker" + marker}, "CLI",
-			"Config.CLI must be empty, kubectl or oc; no other program is accepted", ""},
+		{"cli other program", kube.Config{CLI: "microk8s.kubectl"}, "", "", ""},
+		{"cli absolute", kube.Config{CLI: "/opt/bin/kubectl"}, "", "", ""},
+		{"cli windows", kube.Config{CLI: `C:\Program Files\Kubernetes\kubectl.exe`}, "", "", ""},
+		{"cli leading dash", kube.Config{CLI: "-" + marker}, "CLI",
+			"Config.CLI starts with '-', which would be read as a flag (the value is not shown)", ""},
+		{"cli two words", kube.Config{CLI: marker + " x"}, "CLI",
+			"Config.CLI is not one word: no whitespace, control, invisible or shell character, and no leading " +
+				"'~' (the value is not shown)", ""},
+		{"cli wrapper", kube.Config{CLI: "Doas"}, "CLI",
+			"Config.CLI is a privilege-escalation wrapper, which is never run in front of a tool's commands; " +
+				"run the tool itself under it instead (the value is not shown)", ""},
 		{"kubeconfig", kube.Config{ContextFile: "/k/config"}, "", "", ""},
 		{"kubeconfig with a leading tilde", kube.Config{ContextFile: "~/" + marker}, "", "", "Config.ContextFile"},
 		{"kubeconfig with a control character", kube.Config{ContextFile: "/k/" + marker + "\x07"}, "", "", "Config.ContextFile"},

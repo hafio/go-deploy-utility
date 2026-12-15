@@ -140,9 +140,13 @@ func TestNewRefusesWordsOutsideTheirList(t *testing.T) {
 	}{
 		{"engine empty", containercli.Config{}, "Config.Engine"},
 		{"engine unknown", containercli.Config{Engine: "nerdctl"}, "Config.Engine"},
-		{"cli word", containercli.Config{Engine: containercli.Docker, CLI: marker}, "Config.CLI"},
-		{"cli nerdctl", containercli.Config{Engine: containercli.Docker, CLI: "nerdctl"}, "Config.CLI"},
-		{"cli podman on docker", containercli.Config{Engine: containercli.Docker, CLI: "podman"}, "Config.CLI"},
+		{"cli leading dash", containercli.Config{Engine: containercli.Docker, CLI: "-" + marker}, "Config.CLI"},
+		{"cli relative path", containercli.Config{Engine: containercli.Docker, CLI: "bin/" + marker}, "Config.CLI"},
+		{"cli with a space", containercli.Config{Engine: containercli.Docker, CLI: marker + " x"}, "Config.CLI"},
+		{"cli wrapper", containercli.Config{Engine: containercli.Docker, CLI: "sudo"}, "Config.CLI"},
+		{"podman cli wrapper", containercli.Config{Engine: containercli.Podman, CLI: "/usr/bin/" + marker + "/doas"},
+			"Config.CLI"},
+		{"podman cli leading dash", containercli.Config{Engine: containercli.Podman, CLI: "-" + marker}, "Config.CLI"},
 		{"compose word", containercli.Config{Engine: containercli.Docker, Compose: marker}, "Config.Compose"},
 		{"context control character", containercli.Config{Engine: containercli.Docker, Context: "a\x07" + marker},
 			"control character"},
@@ -150,7 +154,6 @@ func TestNewRefusesWordsOutsideTheirList(t *testing.T) {
 			"starts with '-'"},
 		{"standalone with a context", containercli.Config{Engine: containercli.Docker, Compose: "standalone",
 			Context: marker}, "standalone compose"},
-		{"podman with a cli", containercli.Config{Engine: containercli.Podman, CLI: "docker"}, "Docker words"},
 		{"podman with compose", containercli.Config{Engine: containercli.Podman, Compose: "plugin"}, "Docker words"},
 		{"podman with a context", containercli.Config{Engine: containercli.Podman, Context: marker}, "Docker words"},
 	} {
@@ -179,8 +182,10 @@ func TestNewRefusesWordsOutsideTheirList(t *testing.T) {
 // *clientcore.ConfigError with the field and the whole text of what New returns for it;
 // the Podman words are one plain error; an accepted Config is nil; no value is shown.
 func TestConfigCheck(t *testing.T) {
-	const podman = "Config.CLI, Config.Compose and Config.Context are Docker words and would be " +
+	const podman = "Config.Compose and Config.Context are Docker words and would be " +
 		"ignored for Podman; leave them empty"
+	const wrapper = "Config.CLI is a privilege-escalation wrapper, which is never run in front of a tool's " +
+		"commands; run the tool itself under it instead (the value is not shown)"
 	dk := containercli.Docker
 	for _, tt := range []struct {
 		name  string
@@ -192,8 +197,30 @@ func TestConfigCheck(t *testing.T) {
 		{"engine unknown", containercli.Config{Engine: "nerdctl"}, "Engine", "Config.Engine must be docker or podman"},
 		{"docker plain", containercli.Config{Engine: dk}, "", ""},
 		{"docker cli word", containercli.Config{Engine: dk, CLI: "docker"}, "", ""},
-		{"docker cli other", containercli.Config{Engine: dk, CLI: marker}, "CLI",
-			"Config.CLI must be empty or docker; no other engine program is accepted"},
+		{"docker cli other program", containercli.Config{Engine: dk, CLI: "nerdctl"}, "", ""},
+		{"docker cli absolute", containercli.Config{Engine: dk, CLI: "/opt/bin/docker"}, "", ""},
+		{"docker cli windows", containercli.Config{Engine: dk, CLI: `C:\Program Files\Docker\docker.exe`}, "", ""},
+		{"docker cli windows x86", containercli.Config{Engine: dk, CLI: `C:\Program Files (x86)\Docker\docker.exe`},
+			"", ""},
+		{"docker cli leading dash", containercli.Config{Engine: dk, CLI: "-" + marker}, "CLI",
+			"Config.CLI starts with '-', which would be read as a flag (the value is not shown)"},
+		{"docker cli relative path", containercli.Config{Engine: dk, CLI: "./" + marker}, "CLI",
+			"Config.CLI is a relative path; give a bare program name, or an absolute path (the value is not shown)"},
+		{"docker cli drive relative", containercli.Config{Engine: dk, CLI: "C:" + marker}, "CLI",
+			"Config.CLI holds a ':', which makes a bare name a drive-relative path; give a bare program name, " +
+				"or an absolute path (the value is not shown)"},
+		{"docker cli two words", containercli.Config{Engine: dk, CLI: marker + " x"}, "CLI",
+			"Config.CLI is not one word: no whitespace, control, invisible or shell character, and no leading " +
+				"'~' (the value is not shown)"},
+		{"docker cli shell character", containercli.Config{Engine: dk, CLI: marker + ";x"}, "CLI",
+			"Config.CLI is not one word: no whitespace, control, invisible or shell character, and no leading " +
+				"'~' (the value is not shown)"},
+		{"docker cli path with a shell character", containercli.Config{Engine: dk, CLI: "/opt/" + marker + "$x/docker"},
+			"CLI", "Config.CLI holds a shell character (the value is not shown)"},
+		{"docker cli path with a tab", containercli.Config{Engine: dk, CLI: "/opt/" + marker + "\tx/docker"}, "CLI",
+			"Config.CLI holds a control character (the value is not shown)"},
+		{"docker cli sudo", containercli.Config{Engine: dk, CLI: "SUDO.exe"}, "CLI", wrapper},
+		{"docker cli path to doas", containercli.Config{Engine: dk, CLI: `C:\tools\doas.EXE`}, "CLI", wrapper},
 		{"compose plugin", containercli.Config{Engine: dk, Compose: "plugin"}, "", ""},
 		{"compose standalone", containercli.Config{Engine: dk, Compose: "standalone"}, "", ""},
 		{"compose other", containercli.Config{Engine: dk, Compose: marker}, "Compose",
@@ -208,7 +235,8 @@ func TestConfigCheck(t *testing.T) {
 		{"context leading dash", containercli.Config{Engine: dk, Context: "-" + marker}, "Context",
 			"Config.Context starts with '-', which the engine would read as a flag (the value is not shown)"},
 		{"podman plain", containercli.Config{Engine: containercli.Podman, Rootless: true}, "", ""},
-		{"podman with a cli", containercli.Config{Engine: containercli.Podman, CLI: "docker"}, "", podman},
+		{"podman with a cli", containercli.Config{Engine: containercli.Podman, CLI: "/usr/local/bin/podman"}, "", ""},
+		{"podman cli sudo", containercli.Config{Engine: containercli.Podman, CLI: "sudo"}, "CLI", wrapper},
 		{"podman with compose", containercli.Config{Engine: containercli.Podman, Compose: "plugin"}, "", podman},
 		{"podman with a context", containercli.Config{Engine: containercli.Podman, Context: marker}, "", podman},
 	} {
@@ -270,6 +298,8 @@ func TestNewAcceptsEachWord(t *testing.T) {
 		{Engine: containercli.Docker, CLI: "docker", Compose: "standalone"},
 		{Engine: containercli.Docker, Context: "prod"},
 		{Engine: containercli.Podman, Rootless: true},
+		{Engine: containercli.Docker, CLI: "nerdctl"},
+		{Engine: containercli.Podman, CLI: "/usr/bin/podman"},
 	} {
 		if c, err := containercli.New((&runnertest.Fake{}).Setup(nil, nil), cfg); err != nil || c == nil {
 			t.Errorf("New(%+v) = %v, %v; want a Client", cfg, c, err)

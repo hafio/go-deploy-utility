@@ -340,3 +340,47 @@ func TestErrorsNameOpAndNoValue(t *testing.T) {
 		}
 	}
 }
+
+// TestCLIRunsTheProgram: Config.CLI is Argv[0] of every command, a Windows path with a
+// space included, and Notice is empty only for an empty CLI or `podman`.
+func TestCLIRunsTheProgram(t *testing.T) {
+	const win = `C:\Program Files\RedHat\Podman\podman.exe`
+	for _, cli := range []string{win, "/opt/bin/podman", "podman-remote"} {
+		fake := &runnertest.Fake{}
+		c, err := podman.New(fake.Setup(nil, nil), podman.Config{CLI: cli})
+		if err != nil {
+			t.Fatalf("New(%q): %v", cli, err)
+		}
+		res, err := c.Run(context.Background(), []string{"ps"}, podman.RunOptions{})
+		if err != nil || !slices.Equal(res.Argv, []string{cli, "ps"}) {
+			t.Errorf("Run = %q, %v; want %q first", res.Argv, err, cli)
+		}
+		if got, want := (podman.Config{CLI: cli}).Notice(), "running "+cli+" in place of podman"; got != want {
+			t.Errorf("Notice = %q, want %q", got, want)
+		}
+	}
+	for _, cli := range []string{"", "podman"} {
+		if got := (podman.Config{CLI: cli}).Notice(); got != "" {
+			t.Errorf("Notice(%q) = %q, want none", cli, got)
+		}
+	}
+}
+
+// TestCLIRefusals: a leading dash, a relative path, two words and an escalation wrapper are
+// refused by New and Config.Check, with no command run and the value never shown.
+func TestCLIRefusals(t *testing.T) {
+	for _, cli := range []string{"-hunter2", "bin/hunter2", "hunter2 x", "sudo", "/usr/bin/doas"} {
+		name := "cli"
+		fake := &runnertest.Fake{}
+		c, err := podman.New(fake.Setup(nil, nil), podman.Config{CLI: cli})
+		if err == nil || c != nil || !strings.Contains(err.Error(), "Config.CLI") || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: New = %v, %v; want a refusal naming Config.CLI and not the value", name, c, err)
+		}
+		if err := (podman.Config{CLI: cli}).Check(); err == nil {
+			t.Errorf("%s: Check = nil, want a refusal", name)
+		}
+		if calls := fake.Calls(); len(calls) != 0 {
+			t.Errorf("%s: %d commands ran, want none", name, len(calls))
+		}
+	}
+}
