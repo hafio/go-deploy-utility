@@ -114,9 +114,13 @@ Build, vet, test and scan pass in both. Coverage: M 99.9% (158 files, 1350 funct
   three agree at the limit (`sizingPassword`, `internal/gen/gen.go`).
 - **A, the variables:** `_GEN_APPLICATION_YML`, `_GEN_STATUS_SCRIPT`, `_GEN_LOGBACK` and
   `_GEN_STORES_INIT` (`internal/dockergen/dockergen.go`).
-- **Found, not built:** an `existing:` Secret named like one the tool writes (`<name>-config`, and
-  `<name>-stores` before this step) is not refused. `deploy` adds its keys to that Secret, and
-  `remove` spares it because the human owns it, so the generated files stay behind in it.
+- **Found, and built the same day as a change of its own in A:** an `existing:` Secret named like
+  one the tool writes (`<name>-config`, and `<name>-stores` before this step) was not refused.
+  `deploy` added its keys to that Secret, and `remove` spared it because the human owns it, so the
+  generated files stayed behind in it. The owner: "for A existing secret, fail and ask user to
+  remove it before running again". `validate`, `generate` and `deploy` now refuse the name and say
+  what to do (`checkOwnSecretNames`, `internal/validate/targets.go`). Only names in env.yaml are
+  checked: a Secret that is merely in the cluster is not looked up.
 
 ## Not in this step
 
