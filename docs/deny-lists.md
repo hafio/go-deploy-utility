@@ -42,10 +42,10 @@ Checked against Docker Compose 2.40.
 | `extra_hosts` | is a key M writes itself |
 | `environment` | is a key M writes itself |
 | `secrets` | is a key M writes itself |
-| `configs` | is a key M writes itself |
 | `volumes` | is a key M writes itself |
 | `healthcheck` | is a key M writes itself |
 | `labels` | is a key M writes itself |
+| `configs` | puts the text of a file in the document, where a Config keeps it in a secret |
 | `cap_add` | reaches the host or another container |
 | `devices` | reaches the host or another container |
 | `device_cgroup_rules` | reaches the host or another container |

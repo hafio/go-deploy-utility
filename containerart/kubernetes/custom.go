@@ -56,7 +56,9 @@ type Raw struct {
 // typedKinds returns, as a fresh slice, every kind M types, built or not: Custom
 // refuses them all (K6). The six of this part are built; the seven workload kinds are
 // built in the next part of R5, and the eleven after them wait for their own steps.
-// A kind stays in the list once built, since a typed kind is never a Custom.
+// A kind stays in the list once built, since a typed kind is never a Custom. ConfigMap
+// stays too: M types it but no longer builds it, since the configs of a workload are a
+// Secret (ConfigSecret), and Custom still refuses it.
 func typedKinds() []string {
 	return []string{
 		"Namespace", "Secret", "ConfigMap", "PersistentVolume", "PersistentVolumeClaim", "Service",

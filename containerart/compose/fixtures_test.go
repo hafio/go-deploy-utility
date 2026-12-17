@@ -119,22 +119,26 @@ func fixtureAFull() compose.File {
 				{
 					Name:    "solace-ibmmq-connector-app",
 					Target:  "/app/external/spring/config/application.yml",
+					EnvVar:  "_GEN_APPLICATION_YML",
 					Content: "mq:\n  password: ${MQ_PASSWORD}\n",
 				},
 				{
 					Name:   "solace-ibmmq-connector-status",
 					Target: "/app/external/status.sh",
+					EnvVar: "_GEN_STATUS_SCRIPT",
 					Content: "#!/bin/sh\nset -eu\n\nif [ \"$(id -u)\" = \"1000\" ]; then\n  exit 0\nfi\n" +
 						"exit 1\n",
 				},
 				{
 					Name:    "solace-ibmmq-connector-logback",
 					Target:  "/app/external/logback.xml",
+					EnvVar:  "_GEN_LOGBACK",
 					Content: "<configuration>\n  <appender name=\"SYSLOG\"/>\n</configuration>\n",
 				},
 				{
 					Name:   "solace-ibmmq-connector-stores-init",
 					Target: "/app/external/stores-init.sh",
+					EnvVar: "_GEN_STORES_INIT",
 					Content: "#!/bin/sh\nfor f in /app/external/encoded-stores/*; do\n  echo \"$f\"\ndone\n" +
 						"exec \"$@\"\n",
 				},
@@ -175,11 +179,13 @@ func fixtureAMinimal() compose.File {
 				{
 					Name:    "solace-ibmmq-connector-app",
 					Target:  "/app/external/spring/config/application.yml",
+					EnvVar:  "_GEN_APPLICATION_YML",
 					Content: "server:\n  port: 8080\n",
 				},
 				{
 					Name:    "solace-ibmmq-connector-status",
 					Target:  "/app/external/status.sh",
+					EnvVar:  "_GEN_STATUS_SCRIPT",
 					Content: "#!/bin/sh\nexit 0\n",
 				},
 			},
@@ -313,10 +319,10 @@ func fixtureEdges() compose.File {
 			},
 			Secrets: []workload.Secret{{Name: "edge-secret", Target: "/etc/edge/secret", EnvVar: "EDGE_SECRET"}},
 			Configs: []workload.Config{
-				{Name: "edge-strip", Target: "/etc/edge/strip.txt", Content: "line one\nline two"},
-				{Name: "edge-clip", Target: "/etc/edge/clip.txt", Content: "alpha\n\nbeta $HOME\n"},
-				{Name: "edge-keep", Target: "/etc/edge/keep.txt", Content: "gamma\n\n\n"},
-				{Name: "edge-indent", Target: "/etc/edge/indent.txt", Content: "  indented first\nsecond\n"},
+				{Name: "edge-strip", Target: "/etc/edge/strip.txt", EnvVar: "EDGE_STRIP", Content: "line one\nline two"},
+				{Name: "edge-clip", Target: "/etc/edge/clip.txt", EnvVar: "EDGE_CLIP", Content: "alpha\n\nbeta $HOME\n"},
+				{Name: "edge-keep", Target: "/etc/edge/keep.txt", EnvVar: "EDGE_KEEP", Content: "gamma\n\n\n"},
+				{Name: "edge-indent", Target: "/etc/edge/indent.txt", EnvVar: "EDGE_INDENT", Content: "  indented first\nsecond\n"},
 			},
 			Labels: []workload.Label{
 				{Key: "123", Value: "num$ber"},

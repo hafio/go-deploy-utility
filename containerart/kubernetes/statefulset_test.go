@@ -71,7 +71,7 @@ func TestStatefulSetRefusals(t *testing.T) {
 		}, "claimTemplates[0].name: is the name of a volume of the pod"},
 		{"claim named like the config volume", func(s *kubernetes.StatefulSet) {
 			s.Template.Spec.Configs = []workload.Config{{Name: "c", Target: "/etc/c.conf", Content: "x"}}
-			s.Template.ConfigMap, s.Template.ConfigVolume = "cm", "cfg"
+			s.Template.ConfigSecret, s.Template.ConfigVolume = "cm", "cfg"
 			s.ClaimTemplates = []kubernetes.ClaimTemplate{{Name: "cfg", Storage: "1Gi"}}
 		}, "claimTemplates[0].name: is the name of a volume of the pod"},
 		{"mount of an unknown volume", func(s *kubernetes.StatefulSet) {

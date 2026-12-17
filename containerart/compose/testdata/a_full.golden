@@ -37,7 +37,6 @@ services:
       target: "/app/external/secrets/mq-password"
     - source: "keystore-b64"
       target: "/app/external/encoded-stores/keystore"
-    configs:
     - source: "solace-ibmmq-connector-app"
       target: "/app/external/spring/config/application.yml"
     - source: "solace-ibmmq-connector-status"
@@ -73,34 +72,16 @@ services:
 networks:
   default:
     driver: bridge
-configs:
-  "solace-ibmmq-connector-app":
-    content: |
-      mq:
-        password: $${MQ_PASSWORD}
-  "solace-ibmmq-connector-status":
-    content: |
-      #!/bin/sh
-      set -eu
-
-      if [ "$$(id -u)" = "1000" ]; then
-        exit 0
-      fi
-      exit 1
-  "solace-ibmmq-connector-logback":
-    content: |
-      <configuration>
-        <appender name="SYSLOG"/>
-      </configuration>
-  "solace-ibmmq-connector-stores-init":
-    content: |
-      #!/bin/sh
-      for f in /app/external/encoded-stores/*; do
-        echo "$$f"
-      done
-      exec "$$@"
 secrets:
   "mq-password":
     environment: "MQ_PASSWORD"
   "keystore-b64":
     environment: "KEYSTORE_B64"
+  "solace-ibmmq-connector-app":
+    environment: "_GEN_APPLICATION_YML"
+  "solace-ibmmq-connector-status":
+    environment: "_GEN_STATUS_SCRIPT"
+  "solace-ibmmq-connector-logback":
+    environment: "_GEN_LOGBACK"
+  "solace-ibmmq-connector-stores-init":
+    environment: "_GEN_STORES_INIT"

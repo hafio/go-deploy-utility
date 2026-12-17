@@ -41,19 +41,19 @@ func credSecrets() []workload.Secret {
 	}
 }
 
-// TestTemplateConfigRefusals: the ConfigMap and its volume are required with configs and
+// TestTemplateConfigRefusals: the config Secret and its volume are required with configs and
 // refused without, each name is checked, and the volume name is unique.
 func TestTemplateConfigRefusals(t *testing.T) {
 	cfg := []workload.Config{{Name: "c", Target: "/etc/c.conf", Content: "x"}}
 	refuseTemplates(t, []trow{
-		{"configs without a ConfigMap", func(x *kubernetes.Template) { x.Spec.Configs, x.ConfigVolume = cfg, "cfg" }, "configMap: is empty"},
-		{"configs without a volume", func(x *kubernetes.Template) { x.Spec.Configs, x.ConfigMap = cfg, "cm" }, "configVolume: is empty"},
-		{"bad ConfigMap name", func(x *kubernetes.Template) { x.Spec.Configs, x.ConfigMap, x.ConfigVolume = cfg, "A_", "cfg" }, "configMap: must be"},
-		{"bad volume name", func(x *kubernetes.Template) { x.Spec.Configs, x.ConfigMap, x.ConfigVolume = cfg, "cm", "A_" }, "configVolume: must be"},
+		{"configs without a ConfigSecret", func(x *kubernetes.Template) { x.Spec.Configs, x.ConfigVolume = cfg, "cfg" }, "configSecret: is empty"},
+		{"configs without a volume", func(x *kubernetes.Template) { x.Spec.Configs, x.ConfigSecret = cfg, "cm" }, "configVolume: is empty"},
+		{"bad ConfigSecret name", func(x *kubernetes.Template) { x.Spec.Configs, x.ConfigSecret, x.ConfigVolume = cfg, "A_", "cfg" }, "configSecret: must be"},
+		{"bad volume name", func(x *kubernetes.Template) { x.Spec.Configs, x.ConfigSecret, x.ConfigVolume = cfg, "cm", "A_" }, "configVolume: must be"},
 		{"volume repeats a Secret volume", func(x *kubernetes.Template) {
-			x.Spec.Configs, x.ConfigMap, x.ConfigVolume, x.Spec.Secrets = cfg, "cm", "creds", credSecrets()
+			x.Spec.Configs, x.ConfigSecret, x.ConfigVolume, x.Spec.Secrets = cfg, "cm", "creds", credSecrets()
 		}, "configVolume: is the same volume name"},
-		{"ConfigMap without configs", func(x *kubernetes.Template) { x.ConfigMap = "cm" }, "configMap: is set but"},
+		{"ConfigSecret without configs", func(x *kubernetes.Template) { x.ConfigSecret = "cm" }, "configSecret: is set but"},
 		{"volume without configs", func(x *kubernetes.Template) { x.ConfigVolume = "cfg" }, "configVolume: is set but"},
 	})
 }
@@ -99,7 +99,7 @@ func TestTemplateMountRefusals(t *testing.T) {
 		}, "mounts[0].path: is the same path as the directory of Secret volume"},
 		{"a config target", func(x *kubernetes.Template) {
 			x.Spec.Configs = []workload.Config{{Name: "c", Target: "/etc/c.conf", Content: "x"}}
-			x.ConfigMap, x.ConfigVolume = "cm", "cfg"
+			x.ConfigSecret, x.ConfigVolume = "cm", "cfg"
 			x.Placement.Volumes = vol
 			x.Mounts = []kubernetes.VolumeMount{{Volume: "data", Path: "/etc/c.conf"}}
 		}, "mounts[0].path: is the same path as configs[0].target"},

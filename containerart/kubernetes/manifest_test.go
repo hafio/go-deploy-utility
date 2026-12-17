@@ -33,6 +33,29 @@ func TestRenderGolden(t *testing.T) {
 	}
 }
 
+// TestRenderConfigsAreSecrets: no golden holds a configMap volume or a ConfigMap document, and a
+// config volume is a secret volume of mode 0400 beside a mount by subPath, readOnly.
+func TestRenderConfigsAreSecrets(t *testing.T) {
+	var mounted bool
+	for _, g := range goldens() {
+		out := string(g.output(t))
+		for _, key := range []string{"configMap:", "kind: ConfigMap"} {
+			if strings.Contains(out, key) {
+				t.Errorf("%s: the stream holds %q", g.name, key)
+			}
+		}
+		if strings.Contains(out, "subPath:") {
+			mounted = true
+			if !strings.Contains(out, "        secret:\n          secretName: ") || !strings.Contains(out, "          defaultMode: 0400\n") {
+				t.Errorf("%s: a subPath mount without a secret volume of mode 0400:\n%s", g.name, out)
+			}
+		}
+	}
+	if !mounted {
+		t.Error("no golden mounts a config by subPath")
+	}
+}
+
 // TestRenderOrderAndJoin: the given order is kept, documents are joined with one "---"
 // line, a single document has none, and a manifest with no document is refused.
 func TestRenderOrderAndJoin(t *testing.T) {
@@ -139,6 +162,9 @@ func TestRenderDuplicates(t *testing.T) {
 	}{
 		{"two Secrets", manifest(okSecret(meta("s", "ns")), okSecret(meta("t", "ns")), okSecret(meta("s", "ns"))),
 			`kubernetes: Secret "s": docs[2] repeats docs[0]`},
+		{"a Secret and a ConfigSecret", manifest(okSecret(meta("s", "ns")),
+			kubernetes.ConfigSecret{Meta: meta("s", "ns"), Configs: aConfigs()[:1]}),
+			`kubernetes: Secret "s": docs[1] repeats docs[0]`},
 		{"two PersistentVolumes", manifest(pv("a"), pv("a")), `kubernetes: PersistentVolume "a": docs[1] repeats docs[0]`},
 		{"a Namespace and a vendor Namespace", manifest(rawNamespace(), kubernetes.Namespace{Meta: meta(operatorNS, "")}),
 			`docs[1] repeats docs[0]`},
@@ -150,14 +176,14 @@ func TestRenderDuplicates(t *testing.T) {
 	}
 	for _, m := range []kubernetes.Manifest{
 		manifest(okSecret(meta("s", "one")), okSecret(meta("s", "two"))),
-		manifest(okSecret(meta("s", "ns")), kubernetes.ConfigMap{Meta: meta("s", "ns"), Configs: aConfigs()[:1]}),
+		manifest(okSecret(meta("s", "ns")), kubernetes.ConfigSecret{Meta: meta("c", "ns"), Configs: aConfigs()[:1]}),
 	} {
 		render(t, m)
 	}
 }
 
 // TestRenderRefusesNeverEchoesFreeText: the marker rides in a Secret key and value, a
-// registry password, a ConfigMap text, an annotation key and value, a custom body scalar,
+// registry password, a config Secret text, an annotation key and value, a custom body scalar,
 // a custom kind and api version, a Raw text and name, an NFS server, and a Service
 // selector, port and type; every refusal is built around it and none echoes it (refuse
 // asserts that), nor the whole input.
@@ -174,9 +200,9 @@ func TestRenderRefusesNeverEchoesFreeText(t *testing.T) {
 		{"annotations", kubernetes.Secret{Meta: annotated, Data: map[string][]byte{"k": []byte(marker)}}},
 		{"tls", kubernetes.TLSSecret{Meta: meta("t", "ns"), Cert: []byte(marker)}},
 		{"registry", kubernetes.RegistrySecret{Meta: good, Username: "u:" + marker, Password: marker + "\x00"}},
-		{"config text", kubernetes.ConfigMap{Meta: good, Configs: []workload.Config{
+		{"config text", kubernetes.ConfigSecret{Meta: good, Configs: []workload.Config{
 			{Name: "c", Target: "x/" + marker, Content: "a\rb " + marker}}}},
-		{"config key", kubernetes.ConfigMap{Meta: good, Configs: []workload.Config{
+		{"config key", kubernetes.ConfigSecret{Meta: good, Configs: []workload.Config{
 			{Name: "c", Target: "/etc/" + marker + " x", Content: marker}}}},
 		{"volume", kubernetes.PersistentVolume{Meta: meta("v", ""), Storage: marker, NFSServer: marker + " x", NFSPath: marker}},
 		{"claim", kubernetes.PersistentVolumeClaim{Meta: good, Storage: marker, VolumeName: "Bad " + marker}},

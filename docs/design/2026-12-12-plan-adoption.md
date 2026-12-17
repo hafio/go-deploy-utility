@@ -315,8 +315,10 @@ answered and approved the same day ("start all if possible"); built, gated and c
 [step 4](2026-12-15-plan-adoption-step-4.md), drafted 2026-12-15 with six choices, answered
 and approved 2026-12-17; built, gated and committed the same day in M (b6f8b42), A (abd465f)
 and B (cd97368), with a follow-up (G1 to G6 and `--no-prompt`) built and gated the same day. The
-status account's password moves to a secret in a small step of its own,
-[plan AJ](2026-12-17-plan-status-password.md), drafted 2026-12-17 with three choices open.
+generated files, the status account's password among them, move into a secret in a small step of
+their own, [plan AJ](2026-12-17-plan-status-password.md), redrafted 2026-12-17 after the owner's
+answer "everything goes into secret, no need to handle multiple artifacts"; approved, built
+and gated the same day.
 
 ## Corrections to earlier records
 

@@ -60,8 +60,9 @@ func composeGroups() []group {
 		{own, []string{
 			"image", "pull_policy", "container_name", "hostname", "user", "restart", "privileged", "cap_drop",
 			"security_opt", "read_only", "mem_limit", "cpus", "cpuset", "shm_size", "ulimits", "networks",
-			"network_mode", "ports", "extra_hosts", "environment", "secrets", "configs", "volumes", "healthcheck", "labels",
+			"network_mode", "ports", "extra_hosts", "environment", "secrets", "volumes", "healthcheck", "labels",
 		}},
+		{"puts the text of a file in the document, where a Config keeps it in a secret", []string{"configs"}},
 		{host, []string{
 			"cap_add", "devices", "device_cgroup_rules", "sysctls", "pid", "ipc", "uts", "userns_mode", "cgroup",
 			"cgroup_parent", "group_add", "runtime", "gpus", "volumes_from", "use_api_socket", "storage_opt",

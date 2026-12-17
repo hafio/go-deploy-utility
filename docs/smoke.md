@@ -99,9 +99,11 @@ one to a scratch directory and edit the values) and feed it to a real compose. D
 2.40 is the release the deny list was written against; Compose 2.23.1 or later is needed for the
 environment provider.
 
-- [ ] C3: take `a_minimal.golden` (`read_only: true`, one inline config) and add one secret from
-      `a_full.golden`, with its variable set in the shell. `docker compose -f <file> up -d` starts
-      the container, and `docker exec <name> touch /x` fails on the read-only root. The
+- [ ] C3: take `a_minimal.golden` (`read_only: true`, two configs read from variables) and add one
+      secret from `a_full.golden`, with its variable and the two config variables
+      (`_GEN_APPLICATION_YML`, `_GEN_STATUS_SCRIPT`) set in the shell.
+      `docker compose -f <file> up -d` starts the container, and
+      `docker exec <name> touch /x` fails on the read-only root. The
       status script runs from its config, and the secret file is readable at its absolute target.
 - [ ] C2 and C4: with `a_minimal.golden` (empty network), `up` creates the project network named
       `<project>_default` and no other. `docker network inspect` shows no labels from the file,
@@ -123,9 +125,9 @@ environment provider.
       with the first behaves as the word says.
 - [ ] `network_mode: host` in `b_host.golden`: `up` starts the container on the host network
       and publishes nothing (the ports of the spec are not in the file).
-- [ ] Block text: `edges.golden` accepted by `docker compose config`, and the four configs read
-      back as the text the fixture holds (`|-`, `|`, `|+` and the `|2` indent indicator), with
-      `$$` read as one `$`.
+- [ ] Block text: `edges.golden` accepted by `docker compose config`, and the four configs, each
+      a secret read from its variable, read back in the container as the text set in the variable
+      (the `|-`, `|`, `|+` and `|2` shapes of the fixture text), with the file holding `$` as set.
 
 ## R4: the quadlet renderer (not yet run)
 
@@ -170,8 +172,9 @@ supports as well.
 
 - [ ] `a_secrets.golden`: the three Secrets apply, `kubectl get secret -o yaml` shows the labels
       and the lib and version annotations, and `type` is `Opaque` and `kubernetes.io/dockerconfigjson`.
-- [ ] `a_storage.golden`: the ConfigMap's `|`, `|-` and `|2` keys read back as written
-      (`kubectl get cm -o jsonpath`); the PersistentVolume has no namespace; the claim with
+- [ ] `a_storage.golden`: the config Secret's `application.yml`, `flag`, `indented.txt` and
+      `status` keys read back, base64-decoded, as the text the fixture holds
+      (`kubectl get secret -o jsonpath`); the PersistentVolume has no namespace; the claim with
       `storageClassName: ""` binds to the volume by `volumeName`; the Service takes its name.
 - [ ] `b_secrets.golden`: a `kubernetes.io/tls` Secret with a real certificate and key is
       accepted by the API server; the registry Secret pulls an image from a private registry.
@@ -186,6 +189,11 @@ supports as well.
 - [ ] `defaultMode: 0400` (K14): a Secret mounted by `a_deployment_full.golden` shows mode 0440 and
       group `fsGroup` in `kubectl exec ... stat` (the kubelet adds group read for `fsGroup`), and the
       run-as user reads it.
+- [ ] The config Secret (`a_deployment_full.golden`, volume `config`): each file is mounted by
+      `subPath` from a `secret:` volume of `defaultMode: 0400`, `kubectl exec ... stat` shows the
+      mode and group, and the container's user reads it (a `subPath` file may keep mode 0400 and
+      owner root, so run it as the pod's `runAsUser` and revisit before any tag if it cannot). A
+      changed Secret does not change the file in a running pod.
 - [ ] `$$` in an exec readiness probe (K13): `edges_deployment.golden` writes `exit $${UNSET:-0}`. The pod
       turns Ready only if the kubelet reads `$$` as one `$`; a failing probe means the rule is
       revisited before any tag. The same holds for `cp $$SRC /dst` in the init container.

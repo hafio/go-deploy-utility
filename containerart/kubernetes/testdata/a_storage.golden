@@ -13,7 +13,7 @@ metadata:
     "deploy.solace.com/version": "1.2.3"
 ---
 apiVersion: v1
-kind: ConfigMap
+kind: Secret
 metadata:
   name: "solmq-config"
   namespace: "ns"
@@ -26,20 +26,12 @@ metadata:
   annotations:
     "deploy.solace.com/lib": "go-deploy-devel"
     "deploy.solace.com/version": "1.2.3"
+type: Opaque
 data:
-  "application.yml": |
-    spring:
-      x: 1
-
-      y: 2
-  "flag": |-
-    on
-  "indented.txt": |2
-      indented first
-    second
-  "status": |
-    #!/bin/sh
-    echo status
+  "application.yml": "c3ByaW5nOgogIHg6IDEKCiAgeTogMgo="
+  "flag": "b24="
+  "indented.txt": "ICBpbmRlbnRlZCBmaXJzdApzZWNvbmQK"
+  "status": "IyEvYmluL3NoCmVjaG8gc3RhdHVzCg=="
 ---
 apiVersion: v1
 kind: PersistentVolume

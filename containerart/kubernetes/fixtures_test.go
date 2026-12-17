@@ -173,7 +173,7 @@ func fixtureASecrets() kubernetes.Manifest {
 	}
 }
 
-// aConfigs are the four files of A's ConfigMap fixture: a block with an empty line, a
+// aConfigs are the four files of A's config Secret fixture: a block with an empty line, a
 // text with no final newline, a text that starts with a space, and a script.
 func aConfigs() []workload.Config {
 	return []workload.Config{
@@ -184,14 +184,14 @@ func aConfigs() []workload.Config {
 	}
 }
 
-// fixtureAStorage is shaped like A's Namespace, ConfigMap, libs PersistentVolume and
+// fixtureAStorage is shaped like A's Namespace, config Secret, libs PersistentVolume and
 // claim, and Service.
 func fixtureAStorage() kubernetes.Manifest {
 	return kubernetes.Manifest{
 		Owner: connectorIdentity(),
 		Docs: []kubernetes.Doc{
 			kubernetes.Namespace{Meta: meta("ns", "")},
-			kubernetes.ConfigMap{Meta: meta("solmq-config", "ns"), Configs: aConfigs()},
+			kubernetes.ConfigSecret{Meta: meta("solmq-config", "ns"), Configs: aConfigs()},
 			kubernetes.PersistentVolume{
 				Meta: meta("solmq-libs-ns", ""), Storage: "2Gi", NFSServer: "nfs1.example.com", NFSPath: "/exports/libs",
 			},
@@ -376,7 +376,7 @@ func fixtureRefs() kubernetes.Manifest {
 		Docs: []kubernetes.Doc{
 			kubernetes.Namespace{Meta: meta("ns", "")},
 			rawCRD(),
-			kubernetes.ConfigMap{Meta: meta("solmq-config", "ns"), Configs: aConfigs()},
+			kubernetes.ConfigSecret{Meta: meta("solmq-config", "ns"), Configs: aConfigs()},
 			kubernetes.Secret{Meta: meta("solmq-credentials", "ns"), Data: map[string][]byte{"MQ_PASSWORD": []byte(marker)}},
 			kubernetes.Secret{Meta: meta("solmq-stores", "ns")},
 			kubernetes.RegistrySecret{
@@ -487,7 +487,7 @@ func kindManifest(d kubernetes.Doc) kubernetes.Manifest {
 	return kubernetes.Manifest{Owner: brokerIdentity(), Docs: []kubernetes.Doc{d}}
 }
 
-// fullConfigs are the two files of the full Deployment's ConfigMap.
+// fullConfigs are the two files of the full Deployment's config Secret.
 func fullConfigs() []workload.Config {
 	return []workload.Config{
 		{Name: "app", Target: "/app/config/application.yml", Content: "spring:\n  profiles: prod\n"},
@@ -497,7 +497,7 @@ func fullConfigs() []workload.Config {
 
 // fixtureADeployment is shaped like A's Deployment: every pod and container field is set,
 // the credentials volume and the stores volume are projected, the libs claim is mounted,
-// and the ConfigMap its configs mount is in the manifest.
+// and the config Secret its configs mount is in the manifest.
 func fixtureADeployment() kubernetes.Manifest {
 	s := podSpec(connectorIdentity(), "solmq", "solace/connector", "1.2.3")
 	s.Image.Registry = "registry.example.com"
@@ -530,7 +530,7 @@ func fixtureADeployment() kubernetes.Manifest {
 		Spec: libs, Command: []string{"sh", "-c", "cp /dist/*.jar /app/libs/"},
 		Mounts: []kubernetes.VolumeMount{{Volume: "libs", Path: "/app/libs", Writable: true}},
 	}}
-	t.ConfigMap, t.ConfigVolume = "solmq-config", "config"
+	t.ConfigSecret, t.ConfigVolume = "solmq-config", "config"
 	t.Placement.ImagePullSecrets = []string{"solmq-image-pull"}
 	t.Placement.NodeSelector = map[string]string{"zone": "a", "disktype": "ssd"}
 	t.Placement.Tolerations = []kubernetes.Toleration{
@@ -544,7 +544,7 @@ func fixtureADeployment() kubernetes.Manifest {
 	t.Mounts = []kubernetes.VolumeMount{{Volume: "libs", Path: "/app/libs"}, {Volume: "scratch", Path: "/tmp", Writable: true}}
 
 	return deployManifest(
-		kubernetes.ConfigMap{Meta: meta("solmq-config", "ns"), Configs: s.Configs},
+		kubernetes.ConfigSecret{Meta: meta("solmq-config", "ns"), Configs: s.Configs},
 		kubernetes.Deployment{Meta: meta("solmq", "ns"), Replicas: 1, Selector: map[string]string{"app": "solmq"}, Template: t},
 	)
 }
@@ -614,13 +614,13 @@ func fixtureEdges() kubernetes.Manifest {
 		Spec: ini, Command: []string{"sh", "-c", "cp $SRC /dst"},
 		Mounts: []kubernetes.VolumeMount{{Volume: "work", Path: "/work", Writable: true}},
 	}}
-	t.ConfigMap, t.ConfigVolume = "edge-config", "edge-config-vol"
+	t.ConfigSecret, t.ConfigVolume = "edge-config", "edge-config-vol"
 	t.Placement.Volumes = []kubernetes.Volume{{Name: "work"}}
 	t.Extra = []kubernetes.Setting{{Key: "terminationGracePeriodSeconds", Value: writer.Int(30)}}
 	t.ContainerExtra = []kubernetes.Setting{{Key: "workingDir", Value: writer.Str("/opt/app")}}
 
 	return deployManifest(
-		kubernetes.ConfigMap{Meta: meta("edge-config", "ns"), Configs: s.Configs},
+		kubernetes.ConfigSecret{Meta: meta("edge-config", "ns"), Configs: s.Configs},
 		kubernetes.Deployment{Meta: meta("edges", "ns"), Replicas: 1, Selector: map[string]string{"app": "edges"}, Template: t},
 	)
 }

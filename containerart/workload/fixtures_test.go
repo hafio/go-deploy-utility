@@ -33,7 +33,9 @@ func validSpec() Spec {
 		Secrets: []Secret{{
 			Name: "mq-password", Target: "/run/secrets/mq-password", EnvVar: "MQ_PASSWORD", Key: "password", Volume: "secrets",
 		}},
-		Configs: []Config{{Name: "app-config", Target: "/etc/app/app.yml", Key: "app.yml", Content: "port: 8080\n"}},
+		Configs: []Config{{
+			Name: "app-config", Target: "/etc/app/app.yml", EnvVar: "APP_CONFIG", Key: "app.yml", Content: "port: 8080\n",
+		}},
 		Health: &Health{
 			Test:        []string{"curl", "-fs", "http://localhost:5550/health-check/readiness"},
 			Interval:    30 * time.Second,

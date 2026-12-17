@@ -20,7 +20,6 @@ services:
     secrets:
     - source: "edge-secret"
       target: "/etc/edge/secret"
-    configs:
     - source: "edge-strip"
       target: "/etc/edge/strip.txt"
     - source: "edge-clip"
@@ -39,25 +38,14 @@ services:
 networks:
   default:
     driver: bridge
-configs:
-  "edge-strip":
-    content: |-
-      line one
-      line two
-  "edge-clip":
-    content: |
-      alpha
-
-      beta $$HOME
-  "edge-keep":
-    content: |+
-      gamma
-
-
-  "edge-indent":
-    content: |2
-        indented first
-      second
 secrets:
   "edge-secret":
     environment: "EDGE_SECRET"
+  "edge-strip":
+    environment: "EDGE_STRIP"
+  "edge-clip":
+    environment: "EDGE_CLIP"
+  "edge-keep":
+    environment: "EDGE_KEEP"
+  "edge-indent":
+    environment: "EDGE_INDENT"

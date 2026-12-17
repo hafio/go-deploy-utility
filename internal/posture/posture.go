@@ -81,6 +81,7 @@ const (
 	reasonOwn   = "is a key M writes itself"
 	reasonHost  = "reaches the host or another container"
 	reasonFiles = "pulls in files or services"
+	reasonText  = "puts the text of a file in the document, where a Config keeps it in a secret"
 	reasonFlags = "carries any podman flag, including privilege"
 	reasonAuto  = "makes podman replace the image outside the tool and its redeploy question"
 	reasonName  = "renames the service quadlet generates, which the tool reads from the file it was given"
@@ -101,10 +102,11 @@ func composeEntries() []entry {
 	for _, k := range []string{
 		"image", "pull_policy", "container_name", "hostname", "user", "restart", "privileged", "cap_drop",
 		"security_opt", "read_only", "mem_limit", "cpus", "cpuset", "shm_size", "ulimits", "networks", "network_mode",
-		"ports", "extra_hosts", "environment", "secrets", "configs", "volumes", "healthcheck", "labels",
+		"ports", "extra_hosts", "environment", "secrets", "volumes", "healthcheck", "labels",
 	} {
 		list = append(list, entry{k, reasonOwn})
 	}
+	list = append(list, entry{"configs", reasonText})
 	for _, k := range []string{
 		"cap_add", "devices", "device_cgroup_rules", "sysctls", "pid", "ipc", "uts", "userns_mode", "cgroup",
 		"cgroup_parent", "group_add", "runtime", "gpus", "volumes_from", "use_api_socket", "storage_opt",

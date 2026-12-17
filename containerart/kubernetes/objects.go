@@ -18,12 +18,12 @@ type Namespace struct {
 	Meta Meta
 }
 
-// ConfigMap is a ConfigMap of inline files. Each Config is one data key, the key of the
-// Config or else the basename of its Target, written sorted and as a block scalar (the
-// text is kept as given; a text that would need |+ is written as a quoted string
-// instead, P8). Config.Name is checked, since it is a unique name on every sink, and is
-// not written. Data keys must be unique and Configs not empty.
-type ConfigMap struct {
+// ConfigSecret is an Opaque Secret that holds the files of a workload's configs. Each
+// Config is one data key, the key of the Config or else the basename of its Target,
+// written sorted as base64 under data, as a Secret is. Config.Name is checked, since it
+// is a unique name on every sink, and is not written. Data keys must be unique and
+// Configs not empty.
+type ConfigSecret struct {
 	Meta Meta
 
 	// Configs are held to Config.Check for Kubernetes.
@@ -91,12 +91,12 @@ func (n Namespace) doc() docInfo {
 	return typed("Namespace", nameLabel, scopeCluster, n.Meta)
 }
 
-// configData checks configs and returns the data of the ConfigMap they make, by key,
+// configData checks configs and returns the data of the config Secret they make, by key,
 // with every problem found.
 func configData(configs []workload.Config) (map[string]string, []error) {
 	var errs []error
 	if len(configs) == 0 {
-		errs = append(errs, fail("configs", "is empty: a ConfigMap of nothing is a mistake; add at least one config"))
+		errs = append(errs, fail("configs", "is empty: a config Secret of nothing is a mistake; add at least one config"))
 	}
 	data := map[string]string{}
 	first := map[string]int{}
@@ -110,13 +110,13 @@ func configData(configs []workload.Config) (map[string]string, []error) {
 		if key == "" {
 			key = path.Base(c.Target)
 			if !workload.ValidDataKey(key) {
-				errs = append(errs, fail(at+".key", "is empty and the basename of the target is not a ConfigMap key: "+
+				errs = append(errs, fail(at+".key", "is empty and the basename of the target is not a Secret key: "+
 					"name the key (1 to 253 letters, digits, '-', '_' or '.') or rename the target (the value is not shown)"))
 				continue
 			}
 		}
 		if j, dup := first[key]; dup {
-			errs = append(errs, fail(at+".key", "is the same ConfigMap key as "+index("configs", j)+": give one of them "+
+			errs = append(errs, fail(at+".key", "is the same Secret key as "+index("configs", j)+": give one of them "+
 				"its own key (the key is not shown)"))
 			continue
 		}
@@ -126,8 +126,8 @@ func configData(configs []workload.Config) (map[string]string, []error) {
 	return data, errs
 }
 
-func (c ConfigMap) doc() docInfo {
-	d := typed("ConfigMap", nameSubdomain, scopeNamespaced, c.Meta)
+func (c ConfigSecret) doc() docInfo {
+	d := typed("Secret", nameSubdomain, scopeNamespaced, c.Meta)
 	loaded, _ := configData(c.Configs)
 	d.configKeys = sortedKeys(loaded)
 	d.check = func() []error {
@@ -136,16 +136,11 @@ func (c ConfigMap) doc() docInfo {
 	}
 	d.body = func() ([]writer.Entry, error) {
 		data, _ := configData(c.Configs)
-		keys := make([]string, 0, len(data))
-		for k := range data {
-			keys = append(keys, k)
+		raw := make(map[string][]byte, len(data))
+		for k, v := range data {
+			raw[k] = []byte(v)
 		}
-		sort.Strings(keys)
-		es := make([]writer.Entry, len(keys))
-		for i, k := range keys {
-			es[i] = writer.DataKV(k, writer.Block(data[k]))
-		}
-		return []writer.Entry{writer.KV("data", writer.Map(es...))}, nil
+		return secretBody("Opaque", dataEntries(raw)), nil
 	}
 	return d
 }

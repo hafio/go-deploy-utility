@@ -1,75 +1,124 @@
-# Plan AJ: the status account's password moves to a secret
+# Plan AJ: every generated file moves into a secret
 
-A small step of its own after step 4 of [plan AH](2026-12-12-plan-adoption.md). The owner,
-2026-12-17: "ok to move to secret". Drafted the same day. Not approved: three choices are open
-below. A is solmq-conn-util, M is this module. B has no such account.
+A small step of its own after step 4 of [plan AH](2026-12-12-plan-adoption.md). A is
+solmq-conn-util, M is this module. B does not change. Approved 2026-12-17, with the answer on the
+old ConfigMap below.
 
-The owner's copy, with samples, is `erika-fb-tmp/road11-status-password/01-choices.md`.
+It began as "the status account's password moves to a secret" (owner, 2026-12-17: "ok to move to
+secret"). The first draft moved the password alone and asked three choices. The owner answered the
+same day: "everything goes into secret, no need to handle multiple artifacts". Read here as: the
+whole `application.yml` and the files that travel with it go into a secret on every platform, and
+the ConfigMap goes away. The credentials Secret and the stores Secret stay as they are, since the
+human can own either of them (`existing`).
+
+The owner's copy is `erika-fb-tmp/road11-status-password/01-choices.md`.
 
 ## What is there today
 
-Read at A abd465f.
+Read at A 1ecd39b.
 
-- Every generated `application.yml` carries the reserved read-only account `solmq-status`
-  (`internal/consolidate/consolidate.go`, `applyStatusAccess`). Its password is the one credential
-  written as a literal; every other one is a `${NAME}` whose file sits in
-  `/app/external/var/secrets`.
-- Kubernetes: the file is in the ConfigMap. Anyone who may read ConfigMaps can read the password.
-- docker: the file is inline in the compose document, so `generate` prints the password.
-- podman: the whole file is already a podman secret. Nothing is exposed there.
-- The value: `SECURITY_USER_SOLMQ_STATUS_PASSWORD` when set; else derived from the credentials on
-  docker and podman; else random, which is every Kubernetes deploy
-  (`internal/gen/gen.go`, `resolveStatusPassword`).
-- The status script already follows a `${NAME}` to its file
-  (`internal/statusscript/statusscript.go`), so old and new configs both work with it.
+- The tool generates up to four files: `application.yml`, the status script, the logback config
+  (with syslog) and the stores script (docker, with created stores).
+- `application.yml` holds the password of the reserved account `solmq-status` as a literal
+  (`internal/consolidate/consolidate.go`, `applyStatusAccess`).
+- Kubernetes: the files are keys of the ConfigMap `<name>-config`, mounted by `subPath`. Anyone who
+  may read ConfigMaps can read the password.
+- docker: the files are inline `configs:` of the compose document, so `generate` prints the
+  password.
+- podman: each file is already a podman secret. Nothing changes there.
 
-## The trap on Kubernetes
+## Design
 
-M writes Secrets as a projected volume, and Kubernetes refreshes those files in a running pod. The
-connector reads them only at start. With a new password on every deploy, the file would change
-under a connector that still has the old one: the status script, and the readiness probe that runs
-it, would get a 401, and a healthy pod would go not ready. Today that cannot happen, since the
-ConfigMap is mounted with `subPath`, which is never refreshed.
+### M
 
-So the password's file is mounted with `subPath` too. A `subPath` file cannot sit inside the
-projected directory of the credentials, which is mounted read-only, so it gets a directory of its
-own: `/app/external/var/status`. The generated config imports both directories, on every platform,
-since `generate config` takes no platform.
+- `workload.Config` becomes a file held in a secret on every platform. It gains the compose
+  variable its text is read from, as `workload.Secret` has.
+- `containerart/compose`: a config is written under `secrets:` with `environment:`. The `configs:`
+  block is no longer written.
+- `containerart/kubernetes`: the ConfigMap document is replaced by a Secret document made from the
+  same configs (one key for each file, base64, sorted). `Template.ConfigMap` becomes
+  `Template.ConfigSecret`. The volume is a Secret volume with mode 0400, and each file is still
+  mounted by `subPath`. The check that a workload's file source is in the manifest with the same
+  keys stays.
+- A is the only caller of these, so nothing is kept beside them.
 
-## Design (with the recommended answers)
+### A
 
-- **M:** `workload.Secret` gains a way to say that the file keeps the value the pod started with
-  (Kubernetes only: the Secret is mounted by `subPath`). Compose and quadlet already behave so.
-  A golden and the posture checks follow.
-- **A, all platforms:** the account's password is `${SECURITY_USER_SOLMQ_STATUS_PASSWORD}`, the
-  name of the variable that sets it today. Its file is
-  `/app/external/var/status/SECURITY_USER_SOLMQ_STATUS_PASSWORD`. How the value is chosen does not
-  change: the variable, else derived on docker and podman, else random.
-- **A, Kubernetes:** one more Secret, `<name>-status`, with that one key. It is in the list of
-  names `remove` deletes and the namespace gate discounts.
-- **A, docker:** one more compose secret, read from the environment `docker compose` runs with, as
-  the credentials are. The deploy digest already covers secret values.
-- **A, podman:** one more podman secret, `<name>-SECURITY_USER_SOLMQ_STATUS_PASSWORD`.
-- **A, the script:** looks in both directories.
+- **Kubernetes:** one Secret `<name>-config` in place of the ConfigMap of that name. `deploy` asks
+  for `create secrets` and never for `configmaps`; `remove` asks for `delete secrets` and never for
+  `configmaps`.
+- **docker:** each file is a compose secret read from a variable with the reserved prefix `_GEN_`,
+  set only in the environment `docker compose` runs with, as the created stores are. The deploy
+  digest already covers that environment, so a changed file is still noticed.
+- **podman:** no change.
+- **The password:** how it is chosen does not change, it stays a literal inside `application.yml`,
+  and the status script reads it there as today. No placeholder and no second directory.
+- **`generate config`** prints `application.yml` as today, password included.
+- **A finding of 2026-12-17, in the same step:** on Kubernetes `start` and `stop` ask for `patch`
+  on `deployments/scale`, which is what `kubectl scale` needs, in place of `patch` on
+  `deployments`. `restart` keeps `patch` on `deployments`.
+
+### Why the mount stays `subPath`
+
+Kubernetes refreshes a mounted Secret in a running pod unless it is mounted by `subPath`. The
+connector reads its config only at start, and the password is new on every Kubernetes deploy. A
+refreshed file would make the readiness probe log in with a password the connector does not have.
 
 ## What a user sees
 
-- The first deploy after the upgrade restarts each instance once: the docker and podman deploys
-  ask, and Kubernetes rolls the Deployment.
-- No artifact but a Secret holds the password.
-- On Kubernetes `deploy` always writes a Secret, so it always needs `create secrets`. Today a
-  deployment with `secrets.credentials.existing` and no stores does not (choice 2).
+- The first deploy after the upgrade restarts each docker and Kubernetes instance once. docker
+  asks first; Kubernetes rolls the Deployment.
+- `generate` for docker shows the names of the files and not their text; for Kubernetes it shows
+  them as base64. `generate config` is the way to read the config.
+- On Kubernetes `deploy` always needs `create secrets`. Today a deployment with
+  `secrets.credentials.existing`, no stores and no image-pull Secret does not.
+- A compose file from `generate` can no longer be started by hand without the `_GEN_` variables.
+  Today that holds only for one with credentials or created stores.
+- Smaller limits, refused by `validate` and `deploy` with the file named:
+  - Kubernetes: the files together may hold about 189 KiB, in place of 252 KiB, because a Secret is
+    base64.
+  - docker: each file must fit one environment variable, 131072 bytes on Linux and 32767 characters
+    on Windows.
 
-## Choices for the owner
+## The old ConfigMap: nothing is done (owner, 2026-12-17)
 
-1. **What moves.** (a) the password alone (recommended); (b) the whole `application.yml` as a
-   secret on docker and Kubernetes too, as podman has it.
-2. **Where on Kubernetes.** (a) a Secret of its own, `<name>-status` (recommended); (b) a key in
-   the credentials Secret, which the human then adds by hand when that Secret is theirs.
-3. **`generate config`.** (a) prints `${SECURITY_USER_SOLMQ_STATUS_PASSWORD}`, as it does for every
-   other credential (recommended); (b) keeps a literal random password.
+`kubectl apply` does not delete what a manifest no longer holds, so the ConfigMap `<name>-config`
+of an earlier deploy stays in the namespace. The owner: "ignore, old config map. no need for
+migration. will be handled manually". So neither `deploy` nor `remove` looks at it, and
+`docs/migration.md` gets no entry for it.
+
+## Tests and docs
+
+- M: goldens for the compose secret and the Kubernetes Secret volume; the posture checks (mode 0400,
+  no `configMap:` and no `configs:` in what A renders); the cross-document check renamed.
+- A: no file text and no password in the compose document or outside a Secret; the size refusals at
+  and over each limit; the `_GEN_` variables in the child environment only; the probes of `deploy`,
+  `remove`, `start` and `stop`; the names `remove` deletes.
+- A docs: configuration, operations, DESIGN, troubleshooting, commands (regen), test.
+- M docs: developer.md, README.md, test.md, and a smoke row for the Secret mount.
+
+## As built (2026-12-17)
+
+One Sonnet agent for M, then one for A; the session reviewed both and ran regen and the gates.
+Build, vet, test and scan pass in both. Coverage: M 99.9% (158 files, 1350 functions), A 96.5%
+(1134 functions, 1583 case rows). B builds and its tests pass against the changed M.
+
+- **M:** as designed. `kubernetes.ConfigSecret` and `Template.ConfigSecret` replace the two
+  ConfigMap names, and `workload.Config.EnvVar` is new. On compose a config and a secret may not
+  share a name or a variable. A compose extra named `configs` is still refused, with a reason of
+  its own.
+- **M, left over:** no renderer calls `writer.Block` any more. It is in
+  [docs/todo.md](../todo.md) item 21 with the six unused Kubernetes kinds.
+- **A, the size rule:** it is in `GenerateDocker`, so `generate` and `deploy` both refuse, and
+  `validate` runs the same check. `validate` builds with the password `deploy` would use, so the
+  three agree at the limit (`sizingPassword`, `internal/gen/gen.go`).
+- **A, the variables:** `_GEN_APPLICATION_YML`, `_GEN_STATUS_SCRIPT`, `_GEN_LOGBACK` and
+  `_GEN_STORES_INIT` (`internal/dockergen/dockergen.go`).
+- **Found, not built:** an `existing:` Secret named like one the tool writes (`<name>-config`, and
+  `<name>-stores` before this step) is not refused. `deploy` adds its keys to that Secret, and
+  `remove` spares it because the human owns it, so the generated files stay behind in it.
 
 ## Not in this step
 
-- The password is still a file in the container and still derived on docker and podman.
-- A rotated credential still reaches a running pod only through a restart.
+- The password is still derived on docker and podman, and still a file in the container.
+- A changed config still reaches a running pod only through a restart.

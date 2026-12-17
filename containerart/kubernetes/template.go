@@ -12,7 +12,7 @@ import (
 )
 
 // Template is the pod every workload kind shares: one container described by a
-// workload.Spec, its init containers, the ConfigMap its configs mount, its placement and
+// workload.Spec, its init containers, the config Secret its configs mount, its placement and
 // mounts, a liveness probe and the keys M does not model. Each kind is its own Meta, its
 // own fields and a Template. A zero value writes nothing, except where a rule says it is
 // refused: Spec.Root, the Job and CronJob restart word, and the other required fields of
@@ -36,11 +36,16 @@ type Template struct {
 	// Init are the init containers, in order. Every kind has them.
 	Init []Init
 
-	// ConfigMap names the ConfigMap document that holds the configs and ConfigVolume the
-	// volume that mounts it. Both are required when Spec.Configs is not empty and refused
-	// when it is. Manifest.Render refuses a workload whose ConfigMap is not in the
-	// manifest, in the workload's namespace, with the same data keys.
-	ConfigMap    string
+	// ConfigSecret names the ConfigSecret document that holds the configs and ConfigVolume
+	// the volume that mounts it, a Secret volume of mode 0400. Both are required when
+	// Spec.Configs is not empty and refused when it is. Manifest.Render refuses a workload
+	// whose ConfigSecret is not in the manifest, in the workload's namespace, with the same
+	// data keys; an ordinary Secret of that name does not count.
+	//
+	// Each config is mounted by subPath, and the kubelet never refreshes a subPath mount,
+	// so a file keeps the text the pod started with and a changed Secret reaches a pod only
+	// through a restart.
+	ConfigSecret string
 	ConfigVolume string
 
 	// Placement is where the pod runs and the volumes it declares.
@@ -94,7 +99,7 @@ func specProblems(prefix string, s workload.Spec) []error {
 	return out
 }
 
-// configKeyOf returns the ConfigMap key a Config writes: its Key, else the basename of its
+// configKeyOf returns the Secret key a Config writes: its Key, else the basename of its
 // Target.
 func configKeyOf(c workload.Config) string {
 	if c.Key != "" {
@@ -160,14 +165,14 @@ func (t Template) problems(kind templateKind, claims []string) []error {
 	}
 	if len(t.Spec.Configs) > 0 {
 		switch {
-		case t.ConfigMap == "":
-			add(fail("configMap", "is empty: name the ConfigMap that holds the configs, which the manifest must also hold"))
-		case !workload.ValidDNSSubdomain(t.ConfigMap):
-			add(fail("configMap", "must be the name of a ConfigMap, a DNS subdomain (the value is not shown)"))
+		case t.ConfigSecret == "":
+			add(fail("configSecret", "is empty: name the Secret that holds the configs, which the manifest must also hold"))
+		case !workload.ValidDNSSubdomain(t.ConfigSecret):
+			add(fail("configSecret", "must be the name of a Secret, a DNS subdomain (the value is not shown)"))
 		}
 		switch {
 		case t.ConfigVolume == "":
-			add(fail("configVolume", "is empty: name the volume that mounts the ConfigMap"))
+			add(fail("configVolume", "is empty: name the volume that mounts the config Secret"))
 		case !workload.ValidDNSLabel(t.ConfigVolume):
 			add(fail("configVolume", "must be a DNS label: 1 to 63 lower-case letters, digits and '-' (the value is not "+
 				"shown)"))
@@ -180,8 +185,8 @@ func (t Template) problems(kind templateKind, claims []string) []error {
 			}
 		}
 	} else {
-		if t.ConfigMap != "" {
-			add(fail("configMap", "is set but the Spec has no configs to mount: remove it"))
+		if t.ConfigSecret != "" {
+			add(fail("configSecret", "is set but the Spec has no configs to mount: remove it"))
 		}
 		if t.ConfigVolume != "" {
 			add(fail("configVolume", "is set but the Spec has no configs to mount: remove it"))
@@ -289,12 +294,12 @@ func (t Template) problems(kind templateKind, claims []string) []error {
 }
 
 // info starts the docInfo of a workload kind: the kind's apiVersion and name rule, and
-// what the cross-document pass of walk reads (the ConfigMap, its keys and the identity).
+// what the cross-document pass of walk reads (the config Secret, its keys and the identity).
 func (t Template) info(kind templateKind, apiVersion string, rule nameRule, m Meta) docInfo {
 	d := typed(string(kind), rule, scopeNamespaced, m)
 	d.apiVersion = apiVersion
 	data, _ := configData(t.Spec.Configs)
-	d.wl = &workloadRef{configMap: t.ConfigMap, keys: sortedKeys(data), identity: t.Spec.Identity}
+	d.wl = &workloadRef{configSecret: t.ConfigSecret, keys: sortedKeys(data), identity: t.Spec.Identity}
 	return d
 }
 
@@ -574,13 +579,15 @@ func (t Template) containerNode() writer.Node {
 	return writer.Map(append(es, extraEntries(t.ContainerExtra)...)...)
 }
 
-// volumeNodes returns the pod's volumes: the ConfigMap volume, the Secret volumes in
+// volumeNodes returns the pod's volumes: the config Secret volume, the Secret volumes in
 // first-appearance order, then Placement.Volumes in order.
 func (t Template) volumeNodes() []writer.Node {
 	var vs []writer.Node
 	if len(t.Spec.Configs) > 0 {
 		vs = append(vs, writer.Map(writer.KV("name", writer.Str(t.ConfigVolume)),
-			writer.KV("configMap", writer.Map(writer.KV("name", writer.Str(t.ConfigMap))))))
+			writer.KV("secret", writer.Map(
+				writer.KV("secretName", writer.Str(t.ConfigSecret)),
+				writer.KV("defaultMode", writer.Word([]string{"0400"}, "0400"))))))
 	}
 	for _, v := range secretVolumes(t.Spec.Secrets) {
 		sources := make([]writer.Node, len(v.sources))

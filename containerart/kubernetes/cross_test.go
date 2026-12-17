@@ -9,20 +9,21 @@ import (
 	"github.com/hafio/go-deploy-utility/containerart/workload"
 )
 
-// configured is a Deployment whose Spec has one config and the ConfigMap of the same name
+// configured is a Deployment whose Spec has one config and the ConfigSecret of the same name
 // and keys beside it, in one namespace.
-func configured() (kubernetes.ConfigMap, kubernetes.Deployment) {
+func configured() (kubernetes.ConfigSecret, kubernetes.Deployment) {
 	cfgs := []workload.Config{{Name: "c", Target: "/etc/c.conf", Content: "x"}}
 	d := okDeployment()
 	d.Template.Spec.Configs = cfgs
-	d.Template.ConfigMap, d.Template.ConfigVolume = "cm", "cfg"
-	return kubernetes.ConfigMap{Meta: meta("cm", "ns"), Configs: cfgs}, d
+	d.Template.ConfigSecret, d.Template.ConfigVolume = "cm", "cfg"
+	return kubernetes.ConfigSecret{Meta: meta("cm", "ns"), Configs: cfgs}, d
 }
 
-// TestCrossDocumentConfigMap: a workload whose ConfigMap is in the manifest, in its namespace,
-// with its keys, renders; a ConfigMap that is missing, in another namespace or with other keys
-// is refused, and neither a ConfigMap's own problems nor the workload's are reported twice.
-func TestCrossDocumentConfigMap(t *testing.T) {
+// TestCrossDocumentConfigSecret: a workload whose ConfigSecret is in the manifest, in its
+// namespace, with its keys, renders; a ConfigSecret that is missing, in another namespace or with
+// other keys is refused, and an ordinary Secret of the name does not count. Neither a
+// ConfigSecret's own problems nor the workload's are reported twice.
+func TestCrossDocumentConfigSecret(t *testing.T) {
 	cm, d := configured()
 	text(t, deployManifest(cm, d))
 	text(t, deployManifest(d, cm))
@@ -36,28 +37,29 @@ func TestCrossDocumentConfigMap(t *testing.T) {
 	more := cm
 	more.Configs = append([]workload.Config{{Name: "e", Target: "/etc/e.conf", Content: "x"}}, cm.Configs...)
 	for name, m := range map[string]kubernetes.Manifest{
-		"no ConfigMap":         deployManifest(d),
+		"no ConfigSecret":      deployManifest(d),
+		"ordinary Secret":      deployManifest(okSecret(meta("cm", "ns")), d),
 		"other name":           deployManifest(other, d),
 		"other namespace":      deployManifest(elsewhere, d),
 		"other keys":           deployManifest(keys, d),
 		"more keys in the map": deployManifest(more, d),
 	} {
 		err := refuse(t, name, m)
-		if !strings.Contains(err.Error(), `kubernetes: Deployment "app": configMap`) {
+		if !strings.Contains(err.Error(), `kubernetes: Deployment "app": configSecret`) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 
 	bad := cm
 	bad.Configs = nil
-	err := refuse(t, "unclean ConfigMap", deployManifest(bad, d))
-	if strings.Contains(err.Error(), `Deployment "app": configMap`) {
-		t.Errorf("a ConfigMap that failed its own check is reported again through the workload: %v", err)
+	err := refuse(t, "unclean ConfigSecret", deployManifest(bad, d))
+	if strings.Contains(err.Error(), `Deployment "app": configSecret`) {
+		t.Errorf("a ConfigSecret that failed its own check is reported again through the workload: %v", err)
 	}
 
-	d.Template.ConfigMap = ""
+	d.Template.ConfigSecret = ""
 	err = refuse(t, "unclean workload", deployManifest(cm, d))
-	if n := strings.Count(err.Error(), "configMap"); n != 1 {
+	if n := strings.Count(err.Error(), "configSecret"); n != 1 {
 		t.Errorf("an unclean workload is read by the cross-document pass: %d mentions in %v", n, err)
 	}
 }

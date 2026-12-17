@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-158 test files, 1348 test functions. Two are not tests, and both are os/exec
+158 test files, 1350 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -47,10 +47,10 @@ helper-process shims that the tests re-execute as a child:
 | envref | 1 | 10 |
 | runner | 6 | 73 |
 | runner/runnertest | 1 | 22 |
-| containerart/compose | 5 | 34 |
+| containerart/compose | 5 | 35 |
 | containerart/quadlet | 6 | 41 |
 | containerart/artifacttest | 1 | 26 |
-| containerart/kubernetes | 17 | 80 |
+| containerart/kubernetes | 17 | 81 |
 | containerart/workload | 12 | 80 |
 | containerart/writer | 6 | 32 |
 | podman | 9 | 74 |
@@ -75,7 +75,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **158** | **1348** |
+| **Total** | **158** | **1350** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -510,8 +510,9 @@ An external test package (`compose_test`), so it can import `artifacttest`. Each
 | --- | --- | --- |
 | `TestRenderGolden` | The seven fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR | new (R3b); goldens shaped like A `internal/dockergen` and B `internal/render` files |
 | `TestRenderArtifactChecks` | Each golden passes `CheckComposePosture`, `CheckSecretTargets`, `CheckAbsent` over `Widening()` and over `HostNetwork()` (`b_host` asserts its one `network_mode: host` line instead), and holds `posture.ComposeLines` exactly once | new (R3b) |
-| `TestRenderKeyOrder` | With every field set the service keys come in the order of draft 5.3, with `cpus` after `mem_limit` and `extra_hosts` after `ports`, and the document keys in the order `name`, `services`, `networks`, `configs`, `secrets` | new (R3b); plan AG |
-| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value leaves its key out, `cpus` and `extra_hosts` included; no `TZ`, digest label, `start_period`, top-level `secrets:` or `configs:`; an empty `Network` writes the project network | new (R3b); plan AG |
+| `TestRenderConfigsAreSecrets` | Every compose fixture writes each config as a `secrets:` entry read from its variable, after the Spec's secrets, at the top level and in the service; no `configs:` key at either level, no `content:` and no config text in any document | new (plan AJ) |
+| `TestRenderKeyOrder` | With every field set the service keys come in the order of draft 5.3, with `cpus` after `mem_limit` and `extra_hosts` after `ports`, and the document keys in the order `name`, `services`, `networks`, `secrets` | new (R3b); plan AG; changed (plan AJ) |
+| `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value leaves its key out, `cpus` and `extra_hosts` included; no `TZ`, digest label, `start_period`, top-level `secrets:` (which holds the configs too); an empty `Network` writes the project network | new (R3b); plan AG; changed (plan AJ) |
 | `TestRenderPortsLeftOutUnderHostAndNone` | `host` and `none` drop the ports with no error, `bridge` and empty keep them; each writes its network line, and only the empty network writes the project network | new (R3b) |
 | `TestRenderMountOptions` | `ro`, `ro,Z`, `ro,z`, `Z`, `z` and no suffix, joined with a comma after one colon | new (R3b) |
 | `TestRenderUlimits` | Equal soft and hard writes the integer (`-1` included), unequal writes the `soft` and `hard` map, order kept; a soft above a hard is a `*workload.FieldError` at `ulimits[0]` | new (R3b) |
@@ -521,7 +522,7 @@ An external test package (`compose_test`), so it can import `artifacttest`. Each
 | `TestRenderCollectsEveryProblem` | A bad project, image, environment name, denied extra and writer-refused extra come back as five lines of one joined error with nothing partial; `errors.As` reaches a `*workload.FieldError` and a `*writer.Error` | new (R3b) |
 | `TestRenderErrorPrefix` | `compose: service "NAME": ...` for a good name, `compose: service: ...` for a bad one (name not shown), `compose: project: ...` for the project | new (R3b) |
 | `TestRenderRefusesNeverEchoesFreeText` | The marker in an environment value, config text, label value, image part, pull policy, project, an extra's text and an extra's key is refused and absent from every message | new (R3b) |
-| `TestRenderNamesFollowTheComposeSpec` | Secret and config names starting with `_`, `.` or `-` (such as `_GEN_SOLACE_PASSWORD`) render as quoted keys and read as absolute targets; 254 characters, a space, a slash, a colon and an empty name are refused for both with nothing rendered and no name echoed | new (step 2) |
+| `TestRenderNamesFollowTheComposeSpec` | Secret and config names starting with `_`, `.` or `-` (such as `_GEN_SOLACE_PASSWORD`) render as quoted secrets keys and read as absolute targets; 254 characters, a space, a slash, a colon and an empty name are refused for both with nothing rendered and no name echoed | new (step 2) |
 | `TestValidProject` | Lower-case letters, digits, `_` and `-`; empty, a leading `-` or `_`, upper case, a dot, a space, `/`, `$`, a line break and non-ASCII refused | new (R3b) |
 | `TestRenderProjectErrorNotEchoed` | An empty project and one holding the marker are one `*workload.FieldError` at `project` that says the value is not shown | new (R3b) |
 
@@ -681,6 +682,7 @@ each `.golden`. R5b goldens were derived by hand from the plan tables, not from 
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestRenderGolden` | Each of the seventeen manifests matches its golden byte for byte, twice, with the right number of documents | new (R5a); changed (R5b, plan AG) |
+| `TestRenderConfigsAreSecrets` | No golden holds a `configMap` volume or a ConfigMap document; each config volume is a `secret` volume of mode 0400 beside a `subPath` mount | new (plan AJ) |
 | `TestRenderOrderAndJoin` | Documents come out in the order given, joined by `---`, with one final newline | new (R5a) |
 | `TestRenderCollectsEveryProblem` | Problems in several documents are all reported and nothing is rendered | new (R5a) |
 | `TestRenderErrorPrefix` | Each message starts `kubernetes: KIND "NAME": ` | new (R5a) |
@@ -712,7 +714,7 @@ each `.golden`. R5b goldens were derived by hand from the plan tables, not from 
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestNamespace` | Name only, owned labels and annotations | new (R5a) |
-| `TestConfigMap` | Block scalars `|`, `|-` and `|2`, sorted keys, no configs refused | new (R5a) |
+| `TestConfigSecret` | The config Secret is an Opaque Secret with `data` only: sorted keys, base64 values, no text and no `Config.Name` in the clear; duplicate keys, an unusable basename, a bad config and no config refused | new (R5a); changed (plan AJ) |
 | `TestPersistentVolume` | Cluster scope, Retain, NFS and its refusals | new (R5a) |
 | `TestPersistentVolumeClaim` | `storageClassName: ""`, volume name, access modes, quantity | new (R5a) |
 | `TestService` | Type words, selector, ports, and no name line when none is set | new (R5a) |
@@ -765,13 +767,13 @@ each `.golden`. R5b goldens were derived by hand from the plan tables, not from 
 | `TestDeploymentReplicasAndSelector` | Replicas below 1, an empty selector, a bad selector key or value and a label repeating a selector key | new (R5b) |
 | `TestDeploymentErrorPrefix` | `kubernetes: Deployment "NAME": field` and `errors.As` reaches the `*workload.FieldError` and the `*writer.Error` | new (R5b) |
 | `TestDeploymentCollectsEveryProblem` | Replicas, selector, a Spec problem and the CPU are reported together | new (R5b) |
-| `TestDeploymentRefusesNeverEchoesFreeText` | The marker in an env value, label, image tag, selector, node selector, init command, health token, extra key, toleration, pull secret and ConfigMap name is refused and never shown | new (R5b) |
+| `TestDeploymentRefusesNeverEchoesFreeText` | The marker in an env value, label, image tag, selector, node selector, init command, health token, extra key, toleration, pull secret and config Secret name is refused and never shown | new (R5b) |
 
 #### pod_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestTemplateConfigRefusals` | ConfigMap and volume required with configs and refused without; each name checked; the volume name unique | new (R5b) |
+| `TestTemplateConfigRefusals` | Config Secret and volume required with configs and refused without; each name checked; the volume name unique | new (R5b) |
 | `TestTemplateVolumeRefusals` | A volume name that is no label, repeats or equals a Secret volume; a bad claim | new (R5b) |
 | `TestTemplateMountRefusals` | Unknown volume, relative path, repeated path, a Secret directory and a config target | new (R5b) |
 | `TestTemplateCPUAndLiveness` | The CPU quantity of `Spec.CPU` and each liveness bound; a valid probe is written and a zero delay writes no line | new (R5b); changed (plan AG) |
@@ -819,7 +821,7 @@ each `.golden`. R5b goldens were derived by hand from the plan tables, not from 
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestCrossDocumentConfigMap` | A workload's ConfigMap must be in the manifest, in its namespace, with its keys; neither an unclean ConfigMap nor an unclean workload is reported twice | new (R5b) |
+| `TestCrossDocumentConfigSecret` | A workload's config Secret must be a `ConfigSecret` in the manifest, in its namespace, with its keys, and an ordinary Secret of that name does not count; neither an unclean `ConfigSecret` nor an unclean workload is reported twice | new (R5b); changed (plan AJ) |
 | `TestCrossDocumentIdentity` | A Spec identity that differs from the owner is refused; a failed owner adds no second report | new (R5b) |
 | `TestWorkloadPodLabelsInMetadata` | A controller's Spec labels sit in the template, not in its metadata | new (R5b) |
 
@@ -957,10 +959,10 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | --- | --- | --- |
 | `TestMountCheck` | Source per sink, a drive root on compose only, a target that is relative, unclean, has a trailing or doubled slash or a `:`, a relabel outside the three, Kubernetes refusing every mount, no path echoed | new (R3a) |
 | `TestSecretCheck` | The name grammar at 253 and 254 characters (a compose name may start with `_`, `.` or `-`, a quadlet or Kubernetes name may not), the Kubernetes DNS parts, the target, the compose `EnvVar` required and vetted, the Kubernetes `Key` and `Volume`, and the fields each other sink ignores (D2) | new (R3a) |
-| `TestConfigCheck` | Name (a compose name may start with `_`) and target as for a secret, empty content refused, each `CheckInlineText` character refused with the offset only, `Key` on Kubernetes alone | new (R3a) |
+| `TestConfigCheck` | Name (a compose name may start with `_`) and target as for a secret, empty content refused, each `CheckInlineText` character refused with the offset only, `EnvVar` required on compose alone, `Key` on Kubernetes alone | new (R3a); changed (plan AJ) |
 | `TestCheckTargets` | Equal targets across the three lists, a secret or config under a mount, a mount under a secret or config, the root mount, a mount inside a mount allowed, `/data` against `/database`, every problem collected and each error naming both fields by index | new (R3a) |
 | `TestCheckTargetsNoPathEchoed` | No error holds a path | new (R3a) |
-| `TestValidDataKey` | The Secret and ConfigMap data key grammar, exported in R5a; `.`, `..`, a slash, a space and 254 characters refused | new (R5a) |
+| `TestValidDataKey` | The Secret data key grammar, exported in R5a; `.`, `..`, a slash, a space and 254 characters refused | new (R5a) |
 | `TestCheckSecretName` | The store name rule per sink (253 characters, letters, digits, `.`, `_`, `-`; a letter or digit first on quadlet and Kubernetes, any of them first on compose, as the compose spec's key pattern allows; Kubernetes also a DNS subdomain); an unset sink is refused naming the field; the name is never echoed | new (T4); changed (step 2) |
 | `TestCheckObjectNameMessagePerSink` | The compose refusal names no first-character or Kubernetes rule; the quadlet and Kubernetes refusals of `_a` name the letter-or-digit rule | new (step 2) |
 | `TestQuadletTargets` | A container path with whitespace, a quote, a backtick, a backslash (also trailing), `$` or `,` is refused on quadlet for a mount, a secret and a config at its `.target` field with the path not echoed, and taken on compose and Kubernetes; plain paths, `%` and `@` pass | new (R4) |
@@ -973,7 +975,7 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 | `TestSpecCheckValid` | The fixture passes on compose, quadlet and Kubernetes | new (R3a) |
 | `TestSpecCheckRequired` | An empty identity, name, image, an unset or out-of-range root, each refused on every sink; both root values pass | new (R3a) |
 | `TestSpecCheckField` | One row per field and sink, each changing one field of the fixture and naming the one field refused: the Kubernetes refusals of host name, CPU list, shared memory, ulimits, mounts, network, `Var` and digest, the sink-specific words, and a label key that passes compose and quadlet and is refused on Kubernetes; plan AG adds rows for env names with `-` and `.`, a port name on each sink, `cpu` on each sink and beside a CPU list, and extra hosts on each sink (`host-gateway` refused on Kubernetes) | new (R3a); changed (plan AG) |
-| `TestSpecCheckDuplicates` | Environment names, `TZ` against `Timezone`, ulimit names, label keys against the digest key and the reserved identity keys, secret and config names (on Kubernetes one Secret with two keys passes and one key twice is refused), a Secret and a Config of one name (refused on quadlet at `configs[N].name` naming the secret by index, accepted on compose and Kubernetes), and the compose variable namespace; plan AG adds an env name with `.` twice, a port name used twice on Kubernetes, and a host name listed twice across entries or within one (an address may repeat) | new (R3a); changed (R4, plan AG) |
+| `TestSpecCheckDuplicates` | Environment names, `TZ` against `Timezone`, ulimit names, label keys against the digest key and the reserved identity keys, secret and config names (on Kubernetes one Secret with two keys passes and one key twice is refused), a Secret and a Config of one name (refused on quadlet and compose at `configs[N].name` naming the secret by index, accepted on Kubernetes), and the compose variable namespace, which a config variable shares with the secret, digest and label variables; plan AG adds an env name with `.` twice, a port name used twice on Kubernetes, and a host name listed twice across entries or within one (an address may repeat) | new (R3a); changed (R4, plan AG, plan AJ) |
 | `TestSpecCheckCollectsEveryProblem` | Several bad fields give one `errors.Join` in order, `errors.As` reaches a `*FieldError`, and no message holds the marker | new (R3a) |
 | `TestSpecCheckNoTypedNil` | A good spec returns a nil error interface on every sink | new (R3a) |
 | `TestSpecCheckInvalidSink` | A zero, unknown or negative sink is one error and nothing else is checked | new (R3a) |
@@ -2002,7 +2004,7 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 | --- | --- | --- |
 | `TestComposeLinesMatchRenderer` | The posture text is the five lines both tools write, and `compose.Posture` is that text | `compose_test.go` `TestPostureBytes` (inline copy) |
 | `TestQuadletLinesMatchRenderer` | The posture text is the two lines both tools write, and `quadlet.Posture` is that text | `quadlet_test.go` `TestPostureBytes` (inline copy) |
-| `TestComposeExtraDenied` | Every listed compose key is denied with the sentence of its group, and the exported list holds exactly those keys; `shm_size` and `ulimits` joined the "keys M writes" group in R3b | new; changed (R3b) |
+| `TestComposeExtraDenied` | Every listed compose key is denied with the sentence of its group, and the exported list holds exactly those keys; `shm_size` and `ulimits` joined the "keys M writes" group in R3b, and `configs` has a sentence of its own since M writes no config text | new; changed (R3b, plan AJ) |
 | `TestComposeExtraAllowed` | A's `entrypoint`, `command` and `tmpfs` (P4) and other keys not on the list pass; the match is exact and lower case; `shm_size` and `ulimits` left this test in R3b | new; changed (R3b) |
 | `TestQuadletExtraDenied` | Every listed quadlet key is denied with the sentence of its group, `shmsize`, `ulimit` and `addhost` in the "keys M writes" group and `servicename` in its own, `remapusers`, `remapuid`, `remapgid` and `remapuidsize` in the host group; `Tmpfs`, `Exec`, `Entrypoint` and `Notify` pass | new; changed (R4) |
 | `TestQuadletExtraCase` | Quadlet keys are matched without regard to case, `ShmSize`, `ULIMIT`, `ServiceName`, `AddHost` and `ADDHOST` included | new; changed (R4, plan AG) |

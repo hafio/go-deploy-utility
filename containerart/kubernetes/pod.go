@@ -33,7 +33,7 @@ type Placement struct {
 	// (P11). Build one with workload.RunAsIDs. The zero value writes no identity line.
 	RunAs workload.RunAs
 
-	// Volumes are the volumes the pod declares besides the ConfigMap and the Secret
+	// Volumes are the volumes the pod declares besides the config Secret and the Secret
 	// volumes: a claim, or an emptyDir. A mount names one.
 	Volumes []Volume
 }

@@ -38,7 +38,7 @@ func refKinds(out string) []string {
 func TestRefsReverseOrder(t *testing.T) {
 	got := refKinds(refs(t, fixtureRefs()))
 	want := []string{"ServiceAccount", "PubSubPlusEventBroker", "Service", "PersistentVolumeClaim", "PersistentVolume",
-		"Secret", "Secret", "Secret", "ConfigMap"}
+		"Secret", "Secret", "Secret", "Secret"}
 	if !slices.Equal(got, want) {
 		t.Errorf("kinds = %v, want %v", got, want)
 	}

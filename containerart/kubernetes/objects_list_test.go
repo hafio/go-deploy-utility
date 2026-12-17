@@ -19,7 +19,7 @@ func TestObjects(t *testing.T) {
 	}
 	want := []kubernetes.Object{
 		{Kind: "Namespace", Name: "ns", ClusterWide: true},
-		{Kind: "ConfigMap", Name: "solmq-config", Namespace: "ns"},
+		{Kind: "Secret", Name: "solmq-config", Namespace: "ns"},
 		{Kind: "PersistentVolume", Name: "solmq-libs-ns", ClusterWide: true},
 		{Kind: "PersistentVolumeClaim", Name: "solmq-libs", Namespace: "ns"},
 		{Kind: "Service", Name: "solmq", Namespace: "ns"},

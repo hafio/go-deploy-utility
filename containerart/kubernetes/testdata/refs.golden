@@ -46,7 +46,7 @@ metadata:
   namespace: "ns"
 ---
 apiVersion: v1
-kind: ConfigMap
+kind: Secret
 metadata:
   name: "solmq-config"
   namespace: "ns"

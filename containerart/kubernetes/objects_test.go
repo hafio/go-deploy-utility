@@ -1,6 +1,7 @@
 package kubernetes_test
 
 import (
+	"encoding/base64"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,33 +22,36 @@ func TestNamespace(t *testing.T) {
 	}
 }
 
-// TestConfigMap: a data key is the Config's Key or else the basename of its Target, the
-// keys are written sorted, text is kept as given in a block scalar (|, |- or |2), a text
-// that would need |+ is a quoted string (P8), '$' is left alone, and Config.Name is not
-// written. Duplicate keys, an unusable basename, a bad config and no config are refused.
-func TestConfigMap(t *testing.T) {
+// TestConfigSecret: the document is an Opaque Secret; a data key is the Config's Key or
+// else the basename of its Target, the keys are written sorted as base64 under data, the
+// text is not in the clear, and Config.Name is not written. Duplicate keys, an unusable
+// basename, a bad config and no config are refused.
+func TestConfigSecret(t *testing.T) {
 	cfg := func(name, target, key, content string) workload.Config {
 		return workload.Config{Name: name, Target: target, Key: key, Content: content}
 	}
-	out := text(t, one(kubernetes.ConfigMap{Meta: meta("cm", "ns"), Configs: []workload.Config{
+	out := text(t, one(kubernetes.ConfigSecret{Meta: meta("cm", "ns"), Configs: []workload.Config{
 		cfg("second-name", "/etc/x/other.conf", "custom", "y\n"),
 		cfg("first-name", "/etc/x/app.yml", "", "x"),
 		cfg("kept", "/etc/x/keep", "", "a\n\n"),
-		cfg("indent", "/etc/x/indent", "", " a\nb\n"),
 		cfg("dollar", "/etc/x/dollar", "", "PATH=$HOME:$$\n"),
 	}}))
-	want := "data:\n" +
-		"  \"app.yml\": |-\n    x\n" +
-		"  \"custom\": |\n    y\n" +
-		"  \"dollar\": |\n    PATH=$HOME:$$\n" +
-		"  \"indent\": |2\n     a\n    b\n" +
-		"  \"keep\": " + strconv.Quote("a\n\n") + "\n"
+	b64 := base64.StdEncoding.EncodeToString
+	want := "type: Opaque\n" +
+		"data:\n" +
+		"  \"app.yml\": " + strconv.Quote(b64([]byte("x"))) + "\n" +
+		"  \"custom\": " + strconv.Quote(b64([]byte("y\n"))) + "\n" +
+		"  \"dollar\": " + strconv.Quote(b64([]byte("PATH=$HOME:$$\n"))) + "\n" +
+		"  \"keep\": " + strconv.Quote(b64([]byte("a\n\n"))) + "\n"
 	if !strings.HasSuffix(out, want) {
-		t.Errorf("the data is not the sorted keys with their blocks:\n%s\nwant it to end with:\n%s", out, want)
+		t.Errorf("the data is not the sorted keys in base64:\n%s\nwant it to end with:\n%s", out, want)
 	}
-	for _, name := range []string{"second-name", "first-name", "kept"} {
+	if !strings.Contains(out, "kind: Secret\n") || strings.Contains(out, "stringData") {
+		t.Errorf("the document is not a Secret with data only:\n%s", out)
+	}
+	for _, name := range []string{"second-name", "first-name", "kept", "PATH="} {
 		if strings.Contains(out, name) {
-			t.Errorf("Config.Name %s was written:\n%s", name, out)
+			t.Errorf("%s was written in the clear:\n%s", name, out)
 		}
 	}
 
@@ -58,8 +62,8 @@ func TestConfigMap(t *testing.T) {
 		want    string
 	}{
 		{"no config", nil, "configs: is empty"},
-		{"same basename", []workload.Config{c, cfg("d", "/opt/app.yml", "", "y")}, "configs[1].key: is the same ConfigMap key as configs[0]"},
-		{"key against basename", []workload.Config{c, cfg("d", "/opt/z", "app.yml", "y")}, "configs[1].key: is the same ConfigMap key"},
+		{"same basename", []workload.Config{c, cfg("d", "/opt/app.yml", "", "y")}, "configs[1].key: is the same Secret key as configs[0]"},
+		{"key against basename", []workload.Config{c, cfg("d", "/opt/z", "app.yml", "y")}, "configs[1].key: is the same Secret key"},
 		{"basename is not a key", []workload.Config{cfg("c", "/etc/a b", "", "x")}, "configs[0].key: is empty and the basename"},
 		{"root target", []workload.Config{cfg("c", "/", "", "x")}, "configs[0].key: is empty and the basename"},
 		{"relative target", []workload.Config{cfg("c", "etc/x", "", "x")}, "configs[0].target: "},
@@ -68,7 +72,7 @@ func TestConfigMap(t *testing.T) {
 		{"bad name", []workload.Config{cfg("A_b", "/etc/x", "", "x")}, "configs[0].name: "},
 		{"control character", []workload.Config{cfg("c", "/etc/x", "", "a\rb")}, "configs[0].content: "},
 	} {
-		err := refuse(t, r.name, one(kubernetes.ConfigMap{Meta: meta("cm", "ns"), Configs: r.configs}))
+		err := refuse(t, r.name, one(kubernetes.ConfigSecret{Meta: meta("cm", "ns"), Configs: r.configs}))
 		if !strings.Contains(err.Error(), r.want) {
 			t.Errorf("%s: err = %v, want it to contain %q", r.name, err, r.want)
 		}

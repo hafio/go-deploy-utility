@@ -221,9 +221,10 @@ func TestSecretCheck(t *testing.T) {
 }
 
 // TestConfigCheck: name and target as for a secret, a content that is not empty and
-// passes CheckInlineText with an offset only, and Key on Kubernetes alone.
+// passes CheckInlineText with an offset only, EnvVar on compose alone and Key on
+// Kubernetes alone.
 func TestConfigCheck(t *testing.T) {
-	base := Config{Name: "app-config", Target: "/etc/app/app.yml", Key: "app.yml", Content: "port: 8080\n"}
+	base := Config{Name: "app-config", Target: "/etc/app/app.yml", EnvVar: "APP_CONFIG", Key: "app.yml", Content: "port: 8080\n"}
 	tests := []struct {
 		name   string
 		sink   Sink
@@ -244,6 +245,10 @@ func TestConfigCheck(t *testing.T) {
 		{"empty content", SinkCompose, func(c *Config) { c.Content = "" }, "config.content"},
 		{"empty content on kubernetes", SinkKubernetes, func(c *Config) { c.Content = "" }, "config.content"},
 		{"carriage return", SinkCompose, func(c *Config) { c.Content = "ab\rcd " + marker }, "config.content"},
+		{"env var empty on compose", SinkCompose, func(c *Config) { c.EnvVar = "" }, "config.envVar"},
+		{"env var with a space on compose", SinkCompose, func(c *Config) { c.EnvVar = "A B " + marker }, "config.envVar"},
+		{"env var empty on quadlet is ignored", SinkQuadlet, func(c *Config) { c.EnvVar = "" }, ""},
+		{"env var empty on kubernetes is ignored", SinkKubernetes, func(c *Config) { c.EnvVar = "" }, ""},
 		{"key on compose is ignored", SinkCompose, func(c *Config) { c.Key = "a b" }, ""},
 		{"key on quadlet is ignored", SinkQuadlet, func(c *Config) { c.Key = "a b" }, ""},
 		{"empty key on kubernetes", SinkKubernetes, func(c *Config) { c.Key = "" }, ""},
@@ -347,7 +352,7 @@ func TestQuadletTargets(t *testing.T) {
 		target := "/app/" + marker + c.tail
 		mount := Mount{Source: "/opt/libs", Target: target}
 		secret := Secret{Name: "mq-password", Target: target, EnvVar: "MQ_PASSWORD", Key: "password", Volume: "secrets"}
-		config := Config{Name: "app-config", Target: target, Key: "app.yml", Content: "x"}
+		config := Config{Name: "app-config", Target: target, EnvVar: "APP_CONFIG", Key: "app.yml", Content: "x"}
 		wantField(t, c.name+" mount", mount.Check(SinkQuadlet), "mount.target")
 		wantField(t, c.name+" secret", secret.Check(SinkQuadlet), "secret.target")
 		wantField(t, c.name+" config", config.Check(SinkQuadlet), "config.target")

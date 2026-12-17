@@ -67,12 +67,13 @@ func ValidProject(s string) bool {
 // service keys come in the order of draft 5.3: image, pull_policy, container_name,
 // hostname, user, restart, the posture block, read_only, mem_limit, cpus, cpuset,
 // shm_size, ulimits, the extras, networks or network_mode, ports, extra_hosts,
-// environment, secrets, configs, volumes, healthcheck and labels. The top level is
-// name, services, networks (only when Network is empty), configs and secrets, each
-// left out when empty. Ports are left out under the host and none networks, which
-// publish nothing; extra_hosts is written under every network. A stated RunAs writes
-// user, a stated 0:0 included. cpus is a bare number, and each extra host is one
-// "name:ip" item per host name.
+// environment, secrets, volumes, healthcheck and labels. A config is written as a
+// secret after the Spec's secrets, read from its EnvVar like them, and the text of a
+// config is never in the document. The top level is name, services, networks (only
+// when Network is empty) and secrets, each left out when empty. Ports are left out
+// under the host and none networks, which publish nothing; extra_hosts is written under
+// every network. A stated RunAs writes user, a stated 0:0 included. cpus is a bare
+// number, and each extra host is one "name:ip" item per host name.
 func (f File) Render() ([]byte, error) {
 	s := f.Service
 	prefix := "compose: service: "
@@ -168,8 +169,8 @@ func plainKey(key string) bool {
 	return err == nil
 }
 
-// topNodes returns the entries of the document: name, services, networks, configs and
-// secrets, the last three only when they hold something.
+// topNodes returns the entries of the document: name, services, networks and secrets,
+// the last two only when they hold something. A config is a secret after the Spec's.
 func topNodes(f File) []writer.Entry {
 	s := f.Service
 	top := []writer.Entry{
@@ -181,17 +182,13 @@ func topNodes(f File) []writer.Entry {
 		top = append(top, writer.KV("networks", writer.Map(writer.KV("default",
 			writer.Map(writer.KV("driver", writer.Word([]string{"bridge"}, "bridge")))))))
 	}
-	if len(s.Configs) > 0 {
-		configs := make([]writer.Entry, len(s.Configs))
-		for i, c := range s.Configs {
-			configs[i] = writer.DataKV(c.Name, writer.Map(writer.KV("content", writer.Block(c.Content))))
+	if len(s.Secrets)+len(s.Configs) > 0 {
+		secrets := make([]writer.Entry, 0, len(s.Secrets)+len(s.Configs))
+		for _, sec := range s.Secrets {
+			secrets = append(secrets, writer.DataKV(sec.Name, writer.Map(writer.KV("environment", writer.Str(sec.EnvVar)))))
 		}
-		top = append(top, writer.KV("configs", writer.Map(configs...)))
-	}
-	if len(s.Secrets) > 0 {
-		secrets := make([]writer.Entry, len(s.Secrets))
-		for i, sec := range s.Secrets {
-			secrets[i] = writer.DataKV(sec.Name, writer.Map(writer.KV("environment", writer.Str(sec.EnvVar))))
+		for _, c := range s.Configs {
+			secrets = append(secrets, writer.DataKV(c.Name, writer.Map(writer.KV("environment", writer.Str(c.EnvVar)))))
 		}
 		top = append(top, writer.KV("secrets", writer.Map(secrets...)))
 	}
@@ -291,19 +288,15 @@ func serviceNode(s workload.Spec, extra []Setting) writer.Node {
 		add("environment", writer.Map(env...))
 	}
 
-	if len(s.Secrets) > 0 {
-		items := make([]writer.Node, len(s.Secrets))
-		for i, sec := range s.Secrets {
-			items[i] = writer.Map(writer.KV("source", writer.Str(sec.Name)), writer.KV("target", writer.Str(sec.Target)))
+	if len(s.Secrets)+len(s.Configs) > 0 {
+		items := make([]writer.Node, 0, len(s.Secrets)+len(s.Configs))
+		for _, sec := range s.Secrets {
+			items = append(items, writer.Map(writer.KV("source", writer.Str(sec.Name)), writer.KV("target", writer.Str(sec.Target))))
+		}
+		for _, c := range s.Configs {
+			items = append(items, writer.Map(writer.KV("source", writer.Str(c.Name)), writer.KV("target", writer.Str(c.Target))))
 		}
 		add("secrets", writer.Seq(items...))
-	}
-	if len(s.Configs) > 0 {
-		items := make([]writer.Node, len(s.Configs))
-		for i, c := range s.Configs {
-			items[i] = writer.Map(writer.KV("source", writer.Str(c.Name)), writer.KV("target", writer.Str(c.Target)))
-		}
-		add("configs", writer.Seq(items...))
 	}
 	if len(s.Mounts) > 0 {
 		items := make([]writer.Node, len(s.Mounts))

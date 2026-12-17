@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -138,22 +139,56 @@ func TestRenderArtifactChecks(t *testing.T) {
 	}
 }
 
+// TestRenderConfigsAreSecrets: a config is a compose secret read from its variable, after the
+// Spec's secrets, at the top level and in the service. No golden holds a configs key at
+// either level, and the text of a config is in no document.
+func TestRenderConfigsAreSecrets(t *testing.T) {
+	for _, g := range goldens() {
+		out := render(t, g.file)
+		for _, key := range []string{"\nconfigs:", "    configs:", "content:"} {
+			if strings.Contains("\n"+out, key) {
+				t.Errorf("%s: the document holds %q:\n%s", g.name, key, out)
+			}
+		}
+		for _, c := range g.file.Service.Configs {
+			if strings.Contains(out, strings.TrimSpace(c.Content)) {
+				t.Errorf("%s: the text of config %s is in the document", g.name, c.Name)
+			}
+			for _, want := range []string{
+				"  " + strconv.Quote(c.Name) + ":\n    environment: " + strconv.Quote(c.EnvVar) + "\n",
+				"    - source: " + strconv.Quote(c.Name) + "\n      target: " + strconv.Quote(c.Target) + "\n",
+			} {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s: want %q in\n%s", g.name, want, out)
+				}
+			}
+		}
+	}
+	f := fixtureAFull()
+	out := render(t, f)
+	first := strings.Index(out, strconv.Quote(f.Service.Secrets[1].Name)+":")
+	next := strings.Index(out, strconv.Quote(f.Service.Configs[0].Name)+":\n    environment")
+	if first < 0 || next < first {
+		t.Errorf("the configs are not written after the secrets:\n%s", out)
+	}
+}
+
 // TestRenderKeyOrder: with every field set, the service keys come in the order of the
 // draft 5.3 table with cpus after mem_limit and extra_hosts after ports (the posture block
 // is three keys, the extras three more), and the document keys in the order name,
-// services, networks, configs, secrets.
+// services, networks, secrets.
 func TestRenderKeyOrder(t *testing.T) {
 	out := render(t, allFields())
 	want := []string{
 		"image", "pull_policy", "container_name", "hostname", "user", "restart",
 		"privileged", "cap_drop", "security_opt", "read_only", "mem_limit", "cpus", "cpuset", "shm_size", "ulimits",
-		"entrypoint", "command", "tmpfs", "networks", "ports", "extra_hosts", "environment", "secrets", "configs",
+		"entrypoint", "command", "tmpfs", "networks", "ports", "extra_hosts", "environment", "secrets",
 		"volumes", "healthcheck", "labels",
 	}
 	if got := serviceKeys(out); !slices.Equal(got, want) {
 		t.Errorf("service keys = %v, want %v", got, want)
 	}
-	if got, want := topKeys(out), []string{"name", "services", "networks", "configs", "secrets"}; !slices.Equal(got, want) {
+	if got, want := topKeys(out), []string{"name", "services", "networks", "secrets"}; !slices.Equal(got, want) {
 		t.Errorf("document keys = %v, want %v", got, want)
 	}
 }
@@ -180,8 +215,7 @@ func TestRenderZeroValuesWriteNothing(t *testing.T) {
 		{"Extra", func(f *compose.File) { f.Extra = nil }, []string{"entrypoint", "command", "tmpfs"}},
 		{"Ports", func(f *compose.File) { f.Service.Ports = nil }, []string{"ports"}},
 		{"Env and Timezone", func(f *compose.File) { f.Service.Env, f.Service.Timezone = nil, "" }, []string{"environment"}},
-		{"Secrets", func(f *compose.File) { f.Service.Secrets = nil }, []string{"secrets"}},
-		{"Configs", func(f *compose.File) { f.Service.Configs = nil }, []string{"configs"}},
+		{"Secrets and Configs", func(f *compose.File) { f.Service.Secrets, f.Service.Configs = nil, nil }, []string{"secrets"}},
 		{"Mounts", func(f *compose.File) { f.Service.Mounts = nil }, []string{"volumes"}},
 		{"Health", func(f *compose.File) { f.Service.Health = nil }, []string{"healthcheck"}},
 		{"Network", func(f *compose.File) { f.Service.Network = "none" }, []string{"networks", "ports"}},
@@ -204,7 +238,7 @@ func TestRenderZeroValuesWriteNothing(t *testing.T) {
 	f.Service.Health.StartPeriod = 0
 	f.Service.Secrets, f.Service.Configs = nil, nil
 	out := render(t, f)
-	for _, gone := range []string{`"TZ"`, "deploy-sha256", "start_period", "\nsecrets:", "\nconfigs:"} {
+	for _, gone := range []string{`"TZ"`, "deploy-sha256", "start_period", "\nsecrets:"} {
 		if strings.Contains(out, gone) {
 			t.Errorf("%s written for a zero value:\n%s", gone, out)
 		}
@@ -478,7 +512,7 @@ func TestRenderRefusesNeverEchoesFreeText(t *testing.T) {
 			f.Service.Env = []workload.EnvVar{{Name: "K", Value: marker + "\x01"}}
 		}},
 		{"config content", func(f *compose.File) {
-			f.Service.Configs = []workload.Config{{Name: "c", Target: "/etc/c", Content: "a\r" + marker}}
+			f.Service.Configs = []workload.Config{{Name: "c", Target: "/etc/c", EnvVar: "C_CONFIG", Content: "a\r" + marker}}
 		}},
 		{"label value", func(f *compose.File) {
 			f.Service.Labels = []workload.Label{{Key: "k", Value: marker + "\x00"}}
@@ -510,7 +544,7 @@ func TestRenderNamesFollowTheComposeSpec(t *testing.T) {
 		{Name: ".dot", Target: "/run/secrets/dot", EnvVar: "DOT_PASSWORD"},
 		{Name: "-dash", Target: "/run/secrets/dash", EnvVar: "DASH_PASSWORD"},
 	}
-	f.Service.Configs = []workload.Config{{Name: "_GEN_SOLACE_CONFIG", Target: "/etc/app.yml", Content: "a: b\n"}}
+	f.Service.Configs = []workload.Config{{Name: "_GEN_SOLACE_CONFIG", Target: "/etc/app.yml", EnvVar: "SOLACE_CONFIG", Content: "a: b\n"}}
 	out := render(t, f)
 	for _, want := range []string{
 		`  "_GEN_SOLACE_PASSWORD":` + "\n", `  ".dot":` + "\n", `  "-dash":` + "\n", `  "_GEN_SOLACE_CONFIG":` + "\n",
@@ -534,7 +568,7 @@ func TestRenderNamesFollowTheComposeSpec(t *testing.T) {
 		s.Service.Secrets = []workload.Secret{{Name: c.bad, Target: "/run/secrets/x", EnvVar: "X_PASSWORD"}}
 		refuse(t, "secret "+c.name, s)
 		s = fixtureBridgeLean()
-		s.Service.Configs = []workload.Config{{Name: c.bad, Target: "/etc/x", Content: "x\n"}}
+		s.Service.Configs = []workload.Config{{Name: c.bad, Target: "/etc/x", EnvVar: "X_CONFIG", Content: "x\n"}}
 		refuse(t, "config "+c.name, s)
 	}
 }

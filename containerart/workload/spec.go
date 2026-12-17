@@ -189,10 +189,10 @@ func index(list string, i int) string { return list + "[" + strconv.Itoa(i) + "]
 // The order is: identity, name, image, pull policy, host name, restart, root and time
 // zone; the environment; ports and their names; network, memory, CPU count, CPU list,
 // shared memory, ulimits and extra hosts; secrets, configs and mounts, then their
-// targets and, on quadlet, a Secret and a Config
-// of one name; the health probe, labels and digest, then label keys and, on compose,
-// variable names; and last, on Kubernetes, the container port, ConfigMap key and secret
-// volume layout rules (kubernetesProblems).
+// targets and, on quadlet and compose, a Secret and a Config of one name; the health
+// probe, labels and digest, then label keys and, on compose, variable names; and last, on
+// Kubernetes, the container port, config Secret key and secret volume layout rules
+// (kubernetesProblems).
 func (s Spec) Check(sink Sink) error {
 	if f := checkSink("sink", sink); f != nil {
 		return f
@@ -337,14 +337,14 @@ func (s Spec) Check(sink Sink) error {
 	for _, f := range targetProblems(s.Secrets, s.Configs, s.Mounts) {
 		add(f)
 	}
-	// On quadlet a Config is a podman secret beside the Secrets, in one store, so a
-	// shared name would be one secret with two payloads. Compose and Kubernetes keep
-	// two namespaces.
-	if sink == SinkQuadlet {
+	// On quadlet a Config is a podman secret beside the Secrets, in one store, and on
+	// compose both are entries of the one top-level secrets map, so a shared name would
+	// be one secret with two payloads. Kubernetes keeps two namespaces.
+	if sink == SinkQuadlet || sink == SinkCompose {
 		for i, c := range s.Configs {
 			if j := slices.Index(secretNames, c.Name); j >= 0 {
-				add(failf(index("configs", i)+".name", "has the same name as %s: on quadlet both are podman secrets in "+
-					"one store, so give each its own name (the name is not shown)", index("secrets", j)))
+				add(failf(index("configs", i)+".name", "has the same name as %s: on %s both are secrets in "+
+					"one store, so give each its own name (the name is not shown)", index("secrets", j), sink))
 			}
 		}
 	}
@@ -388,6 +388,9 @@ func (s Spec) Check(sink Sink) error {
 		for i, sec := range s.Secrets {
 			variable(index("secrets", i)+".envVar", sec.EnvVar)
 		}
+		for i, c := range s.Configs {
+			variable(index("configs", i)+".envVar", c.EnvVar)
+		}
 		if s.Digest.Key != "" {
 			variable("digest.envVar", s.Digest.EnvVar)
 		}
@@ -403,7 +406,7 @@ func (s Spec) Check(sink Sink) error {
 	return errors.Join(errs...)
 }
 
-// configKey returns the ConfigMap key a Config writes: its Key, else the basename of its
+// configKey returns the Secret key a Config writes: its Key, else the basename of its
 // Target.
 func configKey(c Config) string {
 	if c.Key != "" {
@@ -413,7 +416,7 @@ func configKey(c Config) string {
 }
 
 // kubernetesProblems finds the cross-field problems only a Kubernetes pod has: a container
-// port is one number with no bind address; each ConfigMap key is written once; the
+// port is one number with no bind address; each config Secret key is written once; the
 // Secrets of one volume share one directory, and no two volumes or a volume and a config
 // file share a path (settled point 18). Two Secrets of one volume with one file name have
 // one target, which targetProblems already refuses, so that case is not repeated here. It
@@ -442,12 +445,12 @@ func kubernetesProblems(s Spec) []*FieldError {
 		at := index("configs", i) + ".key"
 		key := configKey(c)
 		if !ValidDataKey(key) {
-			out = append(out, fail(at, "is empty and the basename of the target is not a ConfigMap key: name the key "+
+			out = append(out, fail(at, "is empty and the basename of the target is not a Secret key: name the key "+
 				"(1 to 253 letters, digits, '-', '_' or '.') or rename the target (the value is not shown)"))
 			continue
 		}
 		if j, dup := keys[key]; dup {
-			out = append(out, failf(at, "is the same ConfigMap key as %s: give one of them its own key (the key is not "+
+			out = append(out, failf(at, "is the same Secret key as %s: give one of them its own key (the key is not "+
 				"shown)", index("configs", j)))
 			continue
 		}

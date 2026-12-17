@@ -210,9 +210,9 @@ func TestDeploymentRefusesNeverEchoesFreeText(t *testing.T) {
 		{"pull secret", func(d *kubernetes.Deployment) {
 			d.Template.Placement.ImagePullSecrets = []string{marker + "_"}
 		}},
-		{"config map", func(d *kubernetes.Deployment) {
+		{"config secret", func(d *kubernetes.Deployment) {
 			d.Template.Spec.Configs = []workload.Config{{Name: "c", Target: "/etc/c", Content: "x"}}
-			d.Template.ConfigMap, d.Template.ConfigVolume = marker+"_", "cfg"
+			d.Template.ConfigSecret, d.Template.ConfigVolume = marker+"_", "cfg"
 		}},
 	}
 	for _, r := range rows {

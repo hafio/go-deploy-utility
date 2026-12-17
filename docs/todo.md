@@ -1311,7 +1311,9 @@ Decide, before v1.0.0, whether the module keeps the six kinds no tool writes.
 (R5c of [the Kubernetes plan](design/2026-12-05-plan-r5-kubernetes.md)). solmq-conn-util
 writes a Deployment and solace-util the operator's custom resource, so neither tool calls
 any of the six. The standing rule of 2026-12-09 is that v1 holds only what the two tools
-need.
+need. `writer.Block` (a block scalar) is in the same place since
+[plan AJ](design/2026-12-17-plan-status-password.md): no renderer writes a file's text in
+clear any more, so only its tests call it.
 
 ### Decided
 

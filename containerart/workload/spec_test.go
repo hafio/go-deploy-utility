@@ -281,7 +281,19 @@ func TestSpecCheckDuplicates(t *testing.T) {
 		{"config name twice", SinkKubernetes, func(s *Spec) {
 			s.Configs = append(s.Configs, Config{Name: "app-config", Target: "/etc/app/two.yml", Content: "x"})
 		}, []string{"configs[1].name"}},
-		{"secret and config share a name", SinkCompose, func(s *Spec) { s.Configs[0].Name = "mq-password" }, nil},
+		{"secret and config share a name", SinkCompose, func(s *Spec) { s.Configs[0].Name = "mq-password" },
+			[]string{"configs[0].name"}},
+		{"config name twice on compose", SinkCompose, func(s *Spec) {
+			s.Configs = append(s.Configs, Config{Name: "app-config", Target: "/etc/app/two.yml", EnvVar: "TWO_CONFIG", Content: "x"})
+		}, []string{"configs[1].name"}},
+		{"config variable as a secret variable", SinkCompose, func(s *Spec) { s.Configs[0].EnvVar = "MQ_PASSWORD" },
+			[]string{"configs[0].envVar"}},
+		{"config variable twice", SinkCompose, func(s *Spec) {
+			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/etc/app/two.yml", EnvVar: "APP_CONFIG", Content: "x"})
+		}, []string{"configs[1].envVar"}},
+		{"config variable as the digest variable", SinkCompose, func(s *Spec) {
+			s.Digest = DigestLabel{Key: "solace-util.deploy-sha256", EnvVar: "APP_CONFIG"}
+		}, []string{"digest.envVar"}},
 		{"secret and config share a name on kubernetes", SinkKubernetes, func(s *Spec) { s.Configs[0].Name = "mq-password" }, nil},
 		{"secret and config share a name on quadlet", SinkQuadlet, func(s *Spec) { s.Configs[0].Name = "mq-password" },
 			[]string{"configs[0].name"}},
@@ -496,13 +508,13 @@ func TestSpecCheckKubernetesFiles(t *testing.T) {
 			[]string{"ports[0]"}, nil},
 		{"port range", func(s *Spec) { s.Ports = []Port{{Host: "8000-8010", Container: "8000-8010"}} }, []string{"ports[0]"}, nil},
 		{"config key written twice", func(s *Spec) {
-			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/etc/app/other.yml", Key: "app.yml", Content: "x"})
+			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/etc/app/other.yml", EnvVar: "APP_TWO", Key: "app.yml", Content: "x"})
 		}, []string{"configs[1].key"}, nil},
 		{"config basename equals a key", func(s *Spec) {
-			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/opt/app.yml", Content: "x"})
+			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/opt/app.yml", EnvVar: "APP_TWO", Content: "x"})
 		}, []string{"configs[1].key"}, nil},
 		{"config basename is no key", func(s *Spec) {
-			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/opt/b+c", Content: "x"})
+			s.Configs = append(s.Configs, Config{Name: "app-two", Target: "/opt/b+c", EnvVar: "APP_TWO", Content: "x"})
 		}, []string{"configs[1].key"}, nil},
 		{"secrets of one volume in two directories", func(s *Spec) {
 			two := second

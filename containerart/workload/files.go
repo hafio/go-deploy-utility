@@ -63,20 +63,26 @@ type Secret struct {
 	Volume string
 }
 
-// Config is inline text written into a container file. Compose: a configs entry
-// with content. Kubernetes: a key of the Deployment's ConfigMap, mounted by
-// subPath. Quadlet: a Secret= line named Name, with the podman secret created by
-// the tool from Content. Key is read on Kubernetes only; the other sinks ignore it.
+// Config is a file whose text is held in a secret on every platform. Compose: a
+// secrets: entry read from EnvVar, and the tool hands Content over in the environment
+// compose runs with. Kubernetes: a key of the workload's config Secret, mounted by
+// subPath. Quadlet: a Secret= line named Name, with the podman secret created by the
+// tool from Content. EnvVar is read on compose only and Key on Kubernetes only; the
+// other sinks ignore them.
 type Config struct {
-	// Name is the compose config name or the podman secret name, held to the same
+	// Name is the compose secret name or the podman secret name, held to the same
 	// rule as a Secret's.
 	Name string
 
 	// Target is the absolute file path in the container, as for a mount.
 	Target string
 
-	// Key is read on Kubernetes only: the ConfigMap key. Empty means the basename of
-	// Target.
+	// EnvVar is read on compose only: the variable compose reads the text from. It
+	// is required there and held to CheckComposeVar, as a Secret's EnvVar is.
+	EnvVar string
+
+	// Key is read on Kubernetes only: the key in the config Secret. Empty means the
+	// basename of Target.
 	Key string
 
 	// Content is the text, held to CheckInlineText, kept as given and never echoed.
@@ -154,9 +160,9 @@ func CheckSecretName(sink Sink, name string) *FieldError {
 	return checkObjectName("secret name", sink, name)
 }
 
-// ValidDataKey reports whether s is a Secret or ConfigMap key: 1 to 253 letters,
-// digits, '-', '_' and '.', and not "." or "..". Secret.Check and Config.Check hold
-// their Kubernetes key to it, and the Kubernetes documents hold every data key to it.
+// ValidDataKey reports whether s is a Secret key: 1 to 253 letters, digits, '-', '_' and
+// '.', and not "." or "..". Secret.Check and Config.Check hold their Kubernetes key to it,
+// and the Kubernetes documents hold every data key to it.
 func ValidDataKey(s string) bool {
 	if s == "" || len(s) > 253 || s == "." || s == ".." {
 		return false
@@ -234,9 +240,10 @@ func (s Secret) Check(sink Sink) *FieldError {
 
 // Check applies the config rules for a sink and returns the first problem. The name
 // and target are checked as for a secret, Content must not be empty and passes
-// CheckInlineText, and on Kubernetes a set Key is a ConfigMap key. The other sinks
-// ignore Key. No message carries a name, a path or the content; the content is
-// described by a byte offset.
+// CheckInlineText, on compose EnvVar is required and passes CheckComposeVar, and on
+// Kubernetes a set Key is a Secret key. The other sinks ignore EnvVar and Key. No
+// message carries a name, a path or the content; the content is described by a byte
+// offset.
 func (c Config) Check(sink Sink) *FieldError {
 	if f := checkSink("config", sink); f != nil {
 		return f
@@ -258,8 +265,14 @@ func (c Config) Check(sink Sink) *FieldError {
 	if f := CheckInlineText(c.Content); f != nil {
 		return f.At("config.content")
 	}
+	if sink == SinkCompose {
+		if c.EnvVar == "" {
+			return fail("config.envVar", "is empty: compose reads the config from this environment variable; name it")
+		}
+		return CheckComposeVar(c.EnvVar).At("config.envVar")
+	}
 	if sink == SinkKubernetes && c.Key != "" && !ValidDataKey(c.Key) {
-		return fail("config.key", "must be a ConfigMap key: 1 to 253 letters, digits, '-', '_' or '.' (the value is "+
+		return fail("config.key", "must be a Secret key: 1 to 253 letters, digits, '-', '_' or '.' (the value is "+
 			"not shown); leave it empty to use the basename of the target")
 	}
 	return nil

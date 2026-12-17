@@ -337,7 +337,7 @@ the value in the Spec (`identity.tool`, `pullPolicy`, `env["NAME"]`,
 `secrets[1].target`). A direct call to a check keeps the check's own name
 (`pull-policy`). The rule for a sink (D2): an input that only one sink reads
 (`Identity.Version`, `Secret.EnvVar`, `Secret.Key`, `Secret.Volume`,
-`Config.Key`, `DigestLabel.EnvVar`) is ignored on the other sinks, so a tool
+`Config.EnvVar`, `Config.Key`, `DigestLabel.EnvVar`) is ignored on the other sinks, so a tool
 fills one `Spec` for any sink; a feature a sink cannot express (host name, CPU
 list, shared memory, ulimits, mounts, network, `Label.Var` and the digest on
 Kubernetes, `Label.Var` on quadlet, `host-gateway` as an extra host address on
@@ -374,8 +374,12 @@ wraps its cause with `%w`), and only then builds a `writer` tree and marshals it
 writes no file and runs nothing. The service keys come in the order of draft 5.3
 (docs/design/2026-11-17-container-description.md), with `cpus` (a bare number) after
 `mem_limit` and `extra_hosts` (one quoted `"name:ip"` per host name) after `ports`; the top level is `name`,
-`services`, `networks`, `configs`, `secrets`. A key M does not model goes through
-`File.Extra` as a `Setting`, written after `ulimits` and before the network: A passes
+`services`, `networks`, `secrets`. A `workload.Config` is written as a secret after the Spec's
+secrets, in the service and at the top level, read from `Config.EnvVar`: the document never holds
+the text of a file, and the tool hands the text over in the environment compose runs with. Config
+and secret names share the one `secrets:` map and their variables share the one environment, so
+`Spec.Check` refuses a repeated name or variable across the lists. A key M does not model goes
+through `File.Extra` as a `Setting`, written after `ulimits` and before the network: A passes
 `entrypoint`, `command` and `tmpfs` that way (P4), B passes none. A key M writes itself
 (`image`, `shm_size`, `ulimits`, ...) or that reaches the host is refused by name from
 `internal/posture`, and a value that holds a `writer.Interp` is refused, since an extra
@@ -443,6 +447,16 @@ with `writer.Join`. It writes no file and runs nothing. To add a Kubernetes docu
    the shape is new, a golden in `containerart/kubernetes/testdata`: the goldens are
    written by hand and reviewed in the diff, there is no update switch. Give it to
    `TestGoldenArtifactChecks`, which runs `artifacttest.CheckKubernetesOwnership`.
+
+The files a tool generates (`workload.Config`) are held in a secret on every platform. On
+Kubernetes they are the keys of one `ConfigSecret` document (an Opaque Secret written through the
+same `secretBody` and `dataEntries` as `Secret`, so `data:` is base64 and sorted), named by
+`Template.ConfigSecret`; the pod mounts each key by `subPath`, readOnly, from a `secret:` volume
+(`Template.ConfigVolume`) of `defaultMode: 0400`, and the manifest must hold a `ConfigSecret` of
+that namespace and name with the same keys (an ordinary `Secret` of the name does not count). The
+mount is by `subPath` because the kubelet never refreshes a `subPath` mount, so a file keeps the
+text the pod started with. `ConfigMap` stays in `typedKinds()` so `Custom` still refuses it, but M
+no longer builds one.
 
 The pod spec carries `hostAliases` (from `Spec.ExtraHosts`) between `imagePullSecrets` and
 `nodeSelector`; a container port with a `Name` writes `name` as its first line; and

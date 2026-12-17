@@ -5,7 +5,7 @@
 //
 // The package writes nothing to disk and runs nothing. Every check is made before any
 // byte is written, every problem is collected, and no message holds free text: not a
-// Secret value, a registry login, ConfigMap or Raw text, an annotation, or a scalar of
+// Secret value, a registry login, Secret or Raw text, an annotation, or a scalar of
 // a custom body (S8). It imports workload, writer and the module's internal packages
 // only.
 package kubernetes
@@ -89,8 +89,8 @@ type docInfo struct {
 	// no other kind sets any.
 	podLabels []workload.Label
 
-	// wl is set by a workload kind and configKeys by a ConfigMap: what the cross-document
-	// pass of walk compares, the ConfigMap a pod mounts and the identity it was built for.
+	// wl is set by a workload kind and configKeys by a ConfigSecret: what the cross-document
+	// pass of walk compares, the config Secret a pod mounts and the identity it was built for.
 	wl         *workloadRef
 	configKeys []string
 
@@ -104,10 +104,10 @@ type docInfo struct {
 
 // workloadRef is what a workload kind tells the cross-document pass of walk.
 type workloadRef struct {
-	// configMap is the name of the ConfigMap its configs mount, empty when it has none.
-	configMap string
+	// configSecret is the name of the config Secret its configs mount, empty when it has none.
+	configSecret string
 
-	// keys are the ConfigMap data keys its configs mount, in byte order.
+	// keys are the config Secret data keys its configs mount, in byte order.
 	keys []string
 
 	// identity is the Identity of its Spec.
@@ -246,20 +246,20 @@ func (m Manifest) walk(full bool) ([]docInfo, []error) {
 // crossProblems is the cross-document pass of a full walk. It reads only the documents that
 // had no problem of their own (clean), and compares a workload's identity with the owner
 // only when the owner passed, so nothing is reported twice. A workload that mounts configs
-// must have a ConfigMap document of its namespace and name in the manifest, holding the
-// same data keys, so a mount cannot name a key the map lacks.
+// must have a ConfigSecret document of its namespace and name in the manifest, holding the
+// same data keys, so a mount cannot name a key the Secret lacks.
 func (m Manifest) crossProblems(es []docInfo, clean []bool, ownerPassed bool) []error {
 	var errs []error
-	// A ConfigMap that failed its own check is still found, so a workload is not told it is
-	// missing, but its keys are not compared.
-	type configMapRef struct {
+	// A ConfigSecret that failed its own check is still found, so a workload is not told it is
+	// missing, but its keys are not compared. An ordinary Secret of the name is not one.
+	type configSecretRef struct {
 		keys  []string
 		clean bool
 	}
-	maps := map[string]configMapRef{}
+	maps := map[string]configSecretRef{}
 	for i, d := range es {
 		if d.configKeys != nil {
-			maps[d.meta.Namespace+"\x00"+d.meta.Name] = configMapRef{keys: d.configKeys, clean: clean[i]}
+			maps[d.meta.Namespace+"\x00"+d.meta.Name] = configSecretRef{keys: d.configKeys, clean: clean[i]}
 		}
 	}
 	for i, d := range es {
@@ -270,15 +270,15 @@ func (m Manifest) crossProblems(es []docInfo, clean []bool, ownerPassed bool) []
 		if ownerPassed && d.wl.identity != m.Owner {
 			found = append(found, fail("identity", "differs from the manifest owner: build both from one Identity"))
 		}
-		if d.wl.configMap != "" {
-			ref, ok := maps[d.meta.Namespace+"\x00"+d.wl.configMap]
+		if d.wl.configSecret != "" {
+			ref, ok := maps[d.meta.Namespace+"\x00"+d.wl.configSecret]
 			switch {
 			case !ok:
-				found = append(found, fail("configMap", "names no ConfigMap document of this namespace in the manifest: "+
-					"add the ConfigMap, or name the one the manifest holds (the name is not shown)"))
+				found = append(found, fail("configSecret", "names no ConfigSecret document of this namespace in the manifest: "+
+					"add the ConfigSecret, or name the one the manifest holds (the name is not shown)"))
 			case ref.clean && !slices.Equal(ref.keys, d.wl.keys):
-				found = append(found, fail("configMap", "holds other data keys than the configs this workload mounts: "+
-					"build the ConfigMap from the same configs (the keys are not shown)"))
+				found = append(found, fail("configSecret", "holds other data keys than the configs this workload mounts: "+
+					"build the ConfigSecret from the same configs (the keys are not shown)"))
 			}
 		}
 		errs = append(errs, prefixed(d.prefix(), errors.Join(found...))...)
