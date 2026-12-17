@@ -313,7 +313,10 @@ choices, answered 2026-12-14 and 2026-12-15; approved 2026-12-15. The third is
 answered and approved the same day ("start all if possible"); built, gated and committed in M
 (31ddff7), A (6493a6b) and B (5d863ab). The fourth is
 [step 4](2026-12-15-plan-adoption-step-4.md), drafted 2026-12-15 with six choices, answered
-and approved 2026-12-17; built and gated the same day in all three repos.
+and approved 2026-12-17; built, gated and committed the same day in M (b6f8b42), A (abd465f)
+and B (cd97368), with a follow-up (G1 to G6 and `--no-prompt`) built and gated the same day. The
+status account's password moves to a secret in a small step of its own,
+[plan AJ](2026-12-17-plan-status-password.md), drafted 2026-12-17 with three choices open.
 
 ## Corrections to earlier records
 

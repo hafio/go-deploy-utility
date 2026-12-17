@@ -202,7 +202,8 @@ B only:
 
 Found 2026-12-17 by holding plan AD's "Handed to road piece 11"
 ([plan AD](2026-12-11-plan-edit-lists.md)) against the notes of steps 1 to 4 and the code. The
-owner was asked to add all five to this step; not answered yet, so no agent builds them.
+owner was asked to add all five to this step, and answered "yes to all" the same day: G1, G2, G4,
+G5, G6 and `--no-prompt` are built as the section "Follow-up" below says, and G3 is dropped.
 
 | # | Tool | Item | Source | Where in the code |
 | --- | --- | --- | --- | --- |
@@ -212,7 +213,7 @@ owner was asked to add all five to this step; not answered yet, so no agent buil
 | G4 | A | no restart count when systemd cannot answer | D1 d, ruled d1 | cmd/solmq-conn-util/status.go:694-722 keeps the container's own count, always 0 |
 | G5 | A | `validate` checks the engine before it asks `podman info` for facts | plan AD, finding | cmd/solmq-conn-util/runas.go:183-196, called from `hostChecks` |
 
-One more, found while B was built (2026-12-17), also waiting for the owner:
+One more, found while B was built (2026-12-17):
 
 - **G6, B:** `broker deploy` on docker and podman asks its redeploy question after the host
   preparation (internal/cli/ops_container.go:76-87), which has by then run `mkdir -p`, `chmod`
@@ -226,14 +227,63 @@ Answered the same day, beside them:
   ("ok to move to secret"). Its own small step after this one, with its own note: it changes
   artifacts and the status script, which reads the password back from `application.yml`.
 - **`--no-prompt` where nothing is asked** ("standardize is my preference, so completely ignore
-  or?"). Open: the recommendation is yes, accept it everywhere and ignore it where nothing is
-  asked. Today it is refused with exit 2 on a Kubernetes deploy in both tools and on B's
+  or?"; "yes to all" to the recommendation): accept it everywhere and ignore it where nothing is
+  asked. Before this it was refused with exit 2 on a Kubernetes deploy in both tools and on B's
   `broker perform assert-leader` there. B's refusal on deploy is also wrong on its own terms:
   that deploy asks one question, the restart for a renewed server certificate
   (internal/cli/ops_k8s.go:128), and only `--restart` can answer it without a terminal. With
   the recommendation `--no-prompt` answers it yes; with no terminal and no flag the deploy
   still leaves the broker running and warns. The exit table's row "a flag that has no effect"
   then names `--no-prompt` as its exception.
+
+## Follow-up: G1 to G6 and `--no-prompt`
+
+Approved 2026-12-17 ("yes to all") on the explainer `erika-fb-tmp/road11-step4/02-g1-to-g6.md`.
+One more commit per tool. M changes only the parity body and this note.
+
+- **G1, B.** On Kubernetes `ReplicasStart` and `ReplicasStop` probe `patch` on `statefulsets` with
+  the subresource `scale`, which is what `kubectl scale` sends. `RestartPod` and `RestartRolling`
+  probe `delete` on `pods`. Each is asked once, before the first change and after the question,
+  the order `broker remove` uses.
+- **G2, B.** `<engine> info` runs first on every docker and podman command: `status`, `logs`,
+  `cli`, `shell`, `describe`, the copies, and the `configure` and `perform` commands that go
+  through the exec transport. Once per command, and once per refresh under `--watch`, as A does.
+  `validate` drops its `version` call, since `info` answers more; the compose check stays.
+- **G3, B.** Dropped. M's `LoopFrames` ends at once on a usage error and draws nothing, so a wrong
+  `--pod` under `--watch` already exits 2 before the first refresh.
+- **G4, A.** When systemd gives no answer for an instance of the deployment, the restart count is
+  unknown: `unknown` in the table, `(unknown: systemd did not report NRestarts)` in a detail row,
+  no `restarts` field in the JSON. An unknown count is never `[warn]`. The JSON contract in
+  `internal/statusreport/statusreport.go` asks for a new version when a field is removed, so
+  `SchemaVersion` becomes 2.
+- **G5, A.** `validate` runs `podman info` through the client's engine check before its first
+  question to podman, and only when it has one to ask. No answer is one warning with the hint, in
+  place of one per question; the questions are then skipped. What does not ask podman still runs.
+- **G6, B.** `broker deploy` on docker and podman: the engine check, what only reads, the compare,
+  the question, and only then the host checks that may repair, `mkdir`, `chmod`, `chown`, the DNS
+  check, the registry login and the writes. A "no", and a run with no terminal and no flag, leave
+  the host as it was.
+- **`--no-prompt`.** A command that takes the flag takes it on every platform. A's `deploy` and B's
+  `broker perform assert-leader` on Kubernetes ignore it. On B's `broker deploy` there it answers
+  yes to the restart for a renewed server certificate. A command that asks nothing on any platform
+  does not gain the flag. Unchanged: alone it never deletes a namespace or data, and it never
+  approves the operator watching more namespaces.
+
+### As built (2026-12-17)
+
+One Sonnet agent per tool; the session reviewed both, ran regen and the gates. Gates: build, vet,
+test and scan in all three; cov A 96.4% (1127 functions), B 98.1% (100 files, 1819 functions), the
+new floor of B. M has no code change.
+
+- **G1, G2, G4, G5, `--no-prompt`:** as above. In B the commands that go through the exec transport
+  call `engineUp` (`internal/cli/ops_container.go`) after their own input is checked and before
+  their question. A standalone `assert-leader` or `redundancy-test`, and one on the monitor, reach
+  no engine and check none. The replication commands check the engine first.
+- **G4:** a container that `--all` lists and the env file does not name keeps the engine's count.
+- **G5:** a `podman.runAs` that needs a subordinate id range was an error in `validate` when podman
+  did not answer. It is now part of the one warning.
+- **G6:** the preparation (`PrepHost`) runs inside `Deploy`, after the answer. A step of it that
+  fails ends the deploy before its first write.
 
 ## Settled here without a question
 
