@@ -132,6 +132,19 @@ By rules 2 and 3 only the package starts a line of a marked or key and value row
 cannot forge a tag. A value or a body cell that is empty or white space only prints `-`. The
 tools move their printing to it in their adoption round.
 
+`Group(title)` prints the heading of a set of report rows (the width of a tag in spaces, the
+current indent, then the title, escaped as a section title is) and returns a sink whose
+`KVRowAt` rows (`LevelNone` too) and `TaggedTable` rows and header start two columns further in.
+The tag stays in its column, the further lines of a value keep `>` in its own column and follow
+the moved value column, and groups nest, two more columns each. Every other method prints as
+before, and the returned sink shares the emitter and the tally:
+
+```
+[ ok ] health                : UP
+       connections
+[warn]   solace : DOWN
+```
+
 A list of checks (`validate`) and a report (`status`) end with `Summary`, two lines in one
 write: a line of dashes headed `summary`, 60 columns wide, then the tallies, tagged `[ ok ]`:
 
@@ -150,7 +163,7 @@ A tool declares `var t output.Tally`, prints the rows through `sink.Counting(&t)
 | a `TaggedTable` row with one of those four levels | yes, one per row |
 | `Info`, and `KVRowAt` or `TaggedTable` rows at `LevelInfo` or `LevelNone` | no |
 | `Line`, `Step`, `Section`, `KVBlock`, `KVRow`, `Table` | no |
-| `Result`, and the closing line of `Summary` | no |
+| `Result`, the closing line of `Summary`, and the heading of a `Group` | no |
 
 A message with further lines is one row, and a level the package does not know prints as
 `[info]` and is not counted. Several sinks may count into one tally (a progress sink and a
@@ -744,7 +757,8 @@ Notes on the available packages:
   `Client.UnitProgram` is a `Show` of that property (unanswered when none can be read).
   `podman.CheckSameProgram(cli, unitProgram, resolve)` refuses a `podman.cli` that is not
   the same real file as the unit's program, naming both; `podman.OSResolver()` is the real
-  `Resolver` (PATH, then links), in `podman` because it reads the host and runs nothing.
+  `Resolver` (`runner.Resolve`, so a match in the current directory is refused in its words,
+  then links), in `podman` because it reads the host and runs nothing.
 - `podman.QuadletDir` is the directory a unit is written to, resolved the way
   `os.UserConfigDir`, and so podman's generator, resolves it. The generator reads
   the user manager's environment, so an `XDG_CONFIG_HOME` set only in a shell

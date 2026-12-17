@@ -16,12 +16,18 @@
 //	     > this can take a few minutes the first time
 //
 // A row of a report may have no tag (LevelNone): it is indented by the width of one, so the
-// text of every row of a report starts in the same column.
+// text of every row of a report starts in the same column. Group prints the heading of a set
+// of rows and returns a Sink whose KVRowAt and TaggedTable rows start two columns further in;
+// the tag stays in its column:
+//
+//	[ ok ] health                : UP
+//	       connections
+//	[warn]   solace : DOWN
 //
 // The rules, for every line the package prints:
 //
-//  1. One message, one write. Line, Step, a leveled line, Result, Section, KVRow and KVRowAt
-//     make one write each, further lines included. KVBlock, Table and TaggedTable make one
+//  1. One message, one write. Line, Step, a leveled line, Result, Section, Group, KVRow and
+//     KVRowAt make one write each, further lines included. KVBlock, Table and TaggedTable make one
 //     write per row. The package holds no lock: it is safe for several goroutines when the
 //     writer is.
 //  2. A line break in a message (\n or \r\n), for a row with a mark: the first line follows
@@ -34,7 +40,8 @@
 //     removed.
 //  4. Line prints a tool's own text: a line break starts a new line at the left edge and
 //     leading spaces are kept. A value from outside the tool belongs in a marked row.
-//  5. A line break in a key, a table cell or a section title is shown as \n (or \r).
+//  5. A line break in a key, a table cell, a section title or a group title is shown as \n
+//     (or \r).
 //  6. A control character other than a line break (charset.IsControl), an invisible format
 //     character (charset.IsInvisible) and a byte that is not valid UTF-8 are shown escaped
 //     (\t, \r, \x1b, \x7f, \u0085, \u202e; an invalid byte as \xNN). A backslash in the text
@@ -48,9 +55,9 @@
 // The summary. A Tally counts the tagged rows a list of checks or a report printed, and a Sink
 // made with Counting adds each row it prints to it: OK, Warn, Skip and Fail by their tag, and
 // KVRowAt and TaggedTable rows by their level. [info] rows, untagged rows, steps, plain lines,
-// section lines and the closing lines (Result and the summary's own) are not counted. A Sink
-// that discards (a nil *Sink, a nil writer, a nil function) still counts, so a tool that runs
-// silent still fails on a failed row. The counters are atomic and the package still holds no
+// section lines, group headings and the closing lines (Result and the summary's own) are not
+// counted. A Sink that discards (a nil *Sink, a nil writer, a nil function) still counts, so a
+// tool that runs silent still fails on a failed row. The counters are atomic and the package still holds no
 // lock. Summary ends the list with a line of dashes headed "summary" and one closing line that
 // carries every tally, in one write, and returns a *FailedError when a row failed. That
 // closing line already says what failed, so a tool does not print the returned error again:
@@ -96,8 +103,9 @@ const (
 // SectionWidth is the total width of a Section header line, borders included.
 const SectionWidth = 60
 
-// Sink formats messages and hands each to one emitter. It holds nothing else, so
-// constructing one is free and a caller never needs to cache it.
+// Sink formats messages and hands each to one emitter. It holds nothing else but its tally and
+// the indent of a group (Group), so constructing one is free and a caller never needs to
+// cache it.
 //
 // The emitter is either a writer (New) or a line function (NewFunc). The second form exists
 // for a tool whose clients take their progress channel as a `func(string, ...any)`: wrapping
@@ -106,8 +114,9 @@ const SectionWidth = 60
 // A nil *Sink, a Sink over a nil writer and a Sink over a nil function discard everything. One
 // made with Counting still counts what it discards.
 type Sink struct {
-	emit  func(lines []string)
-	tally *Tally
+	emit   func(lines []string)
+	tally  *Tally
+	indent int // columns a group moves KVRowAt and TaggedTable rows in; the tag never moves
 }
 
 // Tally counts the tagged rows a list or a report printed. It is used through a pointer, and
@@ -138,8 +147,8 @@ func (t *Tally) add(l Level) {
 func (t *Tally) Failed() bool { return t != nil && t.fail.Load() > 0 }
 
 // Counting returns a Sink that prints as s does and counts each tagged row into t. The emitter
-// is shared, so both print to the same place. A nil t returns s unchanged; a nil s returns a
-// Sink that discards and still counts.
+// is shared, so both print to the same place, and the indent of a group is kept. A nil t
+// returns s unchanged; a nil s returns a Sink that discards and still counts.
 func (s *Sink) Counting(t *Tally) *Sink {
 	if t == nil {
 		return s
@@ -147,7 +156,7 @@ func (s *Sink) Counting(t *Tally) *Sink {
 	if s == nil {
 		return &Sink{tally: t}
 	}
-	return &Sink{emit: s.emit, tally: t}
+	return &Sink{emit: s.emit, tally: t, indent: s.indent}
 }
 
 // count adds one row of level l to the sink's tally, if it has one.
@@ -156,6 +165,28 @@ func (s *Sink) count(l Level) {
 		return
 	}
 	s.tally.add(l)
+}
+
+// pad is the indent of a group as spaces; a nil Sink has none.
+func (s *Sink) pad() string {
+	if s == nil {
+		return ""
+	}
+	return strings.Repeat(" ", s.indent)
+}
+
+// Group prints title as the heading of a group of report rows: the width of a tag in spaces,
+// the indent s already has, then the title, escaped as a section title is (rule 5). It is one
+// write and is not counted. The Sink it returns shares the emitter and the tally of s, and
+// its KVRowAt and TaggedTable rows (LevelNone too, and the header) start two columns further
+// in, the tag staying in its column. Groups nest, each two columns further. Every other
+// method prints as on s. A nil s returns nil, which discards.
+func (s *Sink) Group(title string) *Sink {
+	if s == nil {
+		return nil
+	}
+	s.put([]string{trim(tagNone + s.pad() + esc(title))})
+	return &Sink{emit: s.emit, tally: s.tally, indent: s.indent + 2}
 }
 
 // New builds a Sink that writes to w. Each message is one Write of its lines, each ended by
@@ -409,14 +440,15 @@ func (s *Sink) KVRow(width int, key, value string) {
 //
 // It is KVRow with the tag column, for the reports where the distinction between "checked"
 // and "echoed" is the point. With LevelNone the row has no tag and is indented by the width of
-// one. The value column is the tag column plus the key width plus three.
+// one. The value column is the tag column plus the key width plus three, and moves in with a
+// Group.
 func (s *Sink) KVRowAt(l Level, width int, key, value string) {
 	more := moreMark
 	if l == LevelNone {
 		more = ""
 	}
 	s.count(l)
-	s.put(kvRow(lead(l), more, width, key, value))
+	s.put(kvRow(lead(l)+s.pad(), more, width, key, value))
 }
 
 // kvRow builds a key and value row. head is the text before the key, more the text before
@@ -460,11 +492,11 @@ func (s *Sink) TaggedTable(header []string, rows []Row) {
 	}
 	head, body := table(header, cells)
 	if len(header) > 0 {
-		s.put([]string{trim(tagNone + head)})
+		s.put([]string{trim(tagNone + s.pad() + head)})
 	}
 	for i, b := range body {
 		s.count(rows[i].Level)
-		s.put([]string{trim(lead(rows[i].Level) + b)})
+		s.put([]string{trim(lead(rows[i].Level) + s.pad() + b)})
 	}
 }
 

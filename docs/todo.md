@@ -1039,6 +1039,13 @@ stay and a warning names them. A failed delete follows item 16.
 - Parity rule 5 says both tools remove stale secrets today, and solace-util does not. The
   rule is reworded or made true with that answer.
 
+### Closed 2026-12-17
+
+Built in step 3 of the adoption round, and not by labels: a redeploy reads the unit the last
+deploy wrote and removes every secret it mounted that the new unit does not
+(`quadlet.StaleSecrets`, `podman.Client.RemoveStaleSecrets`), in both tools. The wording of
+parity rule 5 follows in step 6.
+
 Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
 ## 17. A readiness wait for OnDelete StatefulSets
@@ -1278,10 +1285,17 @@ Each bug is fixed in its tool, with a test, when the tool adopts the module.
   ([plan AG](design/2026-12-12-plan-module-gaps.md), "What was checked"). solace-util's own
   sample uses `solace-primary`.
 
-### Undecided
+### Closed 2026-12-17
 
-- The host names of solace-util's `redundancy` section: whether the tool lower-cases them,
-  refuses upper case, or leaves them as given (the bullet above).
+All four are settled in the adoption round; "Today" above is how they stood before it.
+
+- The port protocol: `envblock` takes an empty value, `TCP` or `UDP` and refuses the rest
+  (step 1).
+- The docker remove: it runs on a compose file that names only the project and the service
+  (`compose.Teardown`) and reads no credential (step 3).
+- The stale podman secret: item 16 (step 3).
+- The `redundancy` host names: an upper-case letter is refused, never lower-cased (U1,
+  2026-12-13; step 1).
 
 ## 21. The six Kubernetes kinds neither tool writes
 

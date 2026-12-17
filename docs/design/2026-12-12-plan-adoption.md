@@ -309,7 +309,11 @@ The first of these notes is [steps 0 and 1](2026-12-12-plan-adoption-step-1.md),
 day with one addition to step 0 in A. The second is [step 2](2026-12-14-plan-adoption-step-2.md),
 drafted 2026-12-14: it settles the digest questions from earlier rulings and puts six
 choices, answered 2026-12-14 and 2026-12-15; approved 2026-12-15. The third is
-[step 3](2026-12-15-plan-adoption-step-3.md), drafted 2026-12-15, with seven choices open.
+[step 3](2026-12-15-plan-adoption-step-3.md), drafted 2026-12-15 with eight choices, all
+answered and approved the same day ("start all if possible"); built, gated and committed in M
+(31ddff7), A (6493a6b) and B (5d863ab). The fourth is
+[step 4](2026-12-15-plan-adoption-step-4.md), drafted 2026-12-15 with six choices, answered
+and approved 2026-12-17; built and gated the same day in all three repos.
 
 ## Corrections to earlier records
 

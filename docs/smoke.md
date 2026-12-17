@@ -599,8 +599,45 @@ edit the values).
 - [ ] After adoption, an env file with `resources.cpu: 1.5` and an `extraHosts` entry at
       `host-gateway` on docker and on podman: the container has the CPU limit and the
       `/etc/hosts` line.
-- [ ] After adoption, the same `extraHosts` list on Kubernetes: the tool warns for the
-      `host-gateway` entry and the pod's `hostAliases` hold only the other entries.
+- [ ] After adoption, the same `extraHosts` list on Kubernetes in solmq-conn-util: `validate`
+      fails on the `host-gateway` entry, `deploy` leaves it out without a word, and the pod's
+      `hostAliases` hold only the other entries. solace-util refuses `extraHosts` on Kubernetes
+      at load.
+
+## AH: the adoption round, steps 2 and 3 (not yet run)
+
+Plan AH (docs/design/2026-12-12-plan-adoption.md) moves both tools onto the module. Step 2
+(docs/design/2026-12-14-plan-adoption-step-2.md) changed every artifact; step 3
+(docs/design/2026-12-15-plan-adoption-step-3.md) every engine call. Run each row with both
+tools from the `adopt/go-deploy-utility` branch; step 1 (the env file) has no engine row.
+
+- [ ] Step 2, solmq-conn-util: the connector starts under a read-only root filesystem on
+      docker, podman and Kubernetes.
+- [ ] Step 2, solmq-conn-util on Kubernetes: the init container's `wget` writes only to its
+      mounted volume and the connector starts.
+- [ ] Step 2, solace-util: the ownership labels and the digest are on a running broker
+      (`docker inspect`, `podman inspect`).
+- [ ] Step 2, solace-util on Kubernetes: whether the operator copies the broker resource's
+      labels onto the pods and the StatefulSet. Record what it copies.
+- [ ] Step 3, podman: `podman.Changed` against a real store. A redeploy with nothing changed
+      restarts nothing; replacing one secret by hand (`podman secret rm` and `create`) is
+      reported as "secret NAME replaced" and asks before the restart.
+- [ ] Step 3, podman: `podman.cli` set to a program other than the one systemd runs (a second
+      podman, or a symlink to it under another name): deploy refuses after writing the unit and
+      before any secret, and names both programs. With the same program under a symlink it
+      passes.
+- [ ] Step 3, podman: a redeploy whose env file drops a TLS store or a credential removes that
+      secret (`podman secret ls`) and the container starts; `remove` deletes every secret the
+      deployed unit names.
+- [ ] Step 3, Kubernetes: `remove` on a namespace holding only the release: with a terminal it
+      asks a yes and then the namespace's name; `--no-prompt` alone keeps it;
+      `--no-prompt --delete-namespace` removes it. `--delete-namespace` on docker or podman is
+      exit 2.
+- [ ] Step 3, `status --all` on each platform finds an instance by its label, one renamed to
+      hold the name part only, and one found only by its image name; on Kubernetes with a user
+      allowed one namespace only, it falls back to the env file's namespace with a note.
+- [ ] Step 3, a `cli` key naming a program other than the standard one (`podman-remote`, an
+      absolute path): the info line names it, and every command runs through it.
 
 ## Runs
 

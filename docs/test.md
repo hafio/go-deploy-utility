@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-158 test files, 1340 test functions. Two are not tests, and both are os/exec
+158 test files, 1348 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -67,7 +67,7 @@ helper-process shims that the tests re-execute as a child:
 | atomicfile | 2 | 31 |
 | goldentest | 1 | 9 |
 | cataloguetest | 1 | 37 |
-| output | 3 | 43 |
+| output | 3 | 51 |
 | internal/build | 1 | 4 |
 | internal/clientcore | 6 | 48 |
 | envblock | 7 | 38 |
@@ -75,7 +75,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **158** | **1340** |
+| **Total** | **158** | **1348** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -1135,7 +1135,7 @@ command no longer reaches the module.
 | `TestChanged` | Every branch of the running-container compare with its reason: no store read, no unit digest, the digest label missing or different, a secret missing or replaced (sorted), unchanged | new (step 3) |
 | `TestCheckSameProgram` | The same path, a link to the same file, a bare name on PATH and an empty `cli` pass; different files and a wrapper are refused with both paths and the fix; a resolve failure on either side names that side | new (step 3) |
 | `TestCheckSameProgramWrapsCause` | A resolve failure keeps its cause for `errors.Is` | new (step 3) |
-| `TestOSResolver` | A real file and a link resolve to the same file; a bare name is found on PATH; a missing file and a program found only in the current directory are refused | new (step 3) |
+| `TestOSResolver` | A real file and a link resolve to the same file; a bare name is found on PATH; a missing file and a program found only in the current directory are refused, the last with `runner.Resolve`'s own words | new (step 3); row added (step 4) |
 
 ### systemd, systemd_test.go, client_test.go, state_test.go, show_test.go, linger_test.go, grammar_test.go
 
@@ -1825,6 +1825,14 @@ Built on unix only.
 | `TestNoHeaderMeansNoHeaderLine` | `Table` and `TaggedTable` print no header line for a nil or an empty header | new (AC) |
 | `TestAnUntaggedRowIsIndentedByTheWidthOfATag` | `LevelNone` in `KVRowAt` and `TaggedTable` prints no tag and indents the row by the width of one | new (AC) |
 | `TestAnUnknownLevelPrintsAsInfo` | `Level(99)` prints as `[info]`, never as a pass | new (AC) |
+| `TestGroupPrintsTheExample` | A report of a plain row and two groups, byte for byte: the heading a tag wide, the tags in their column, the rows two columns further in | new (step 4) |
+| `TestGroupsNestTwoColumnsEach` | A group of a group moves its heading by the first indent and its rows by both, an untagged row too; the outer sink does not move | new (step 4) |
+| `TestTaggedTableInAGroup` | The header, a tagged row and a `LevelNone` row of a tagged table start two columns further in, the tags staying put | new (step 4) |
+| `TestFurtherLinesOfAValueInAGroup` | The `>` of a tagged row stays in its column and the value continues in the moved value column; an untagged row has no `>` | new (step 4) |
+| `TestOtherMethodsAreUnchangedOnAGroupedSink` | `Line`, `Step`, the five tags, `Section`, `KVRow`, `KVBlock`, `Table`, `Result` and `Summary` print on a grouped sink what they print on a plain one | new (step 4) |
+| `TestGroupCounting` | The heading is not counted, the rows count into the shared tally, `Counting` after `Group` keeps the indent, and a discarding sink (writer, nil sink) still counts through `Group` | new (step 4) |
+| `TestGroupTitleIsShownEscaped` | A line break, a control character and a trailing space in a title: shown escaped, one line, no trailing space | new (step 4) |
+| `TestNilSinkGroup` | A nil sink and a sink over a nil writer discard a group and its rows, including a nested one and a table, without panicking | new (step 4) |
 | `TestTheFiveScreensRenderAsPlanned` | The five screens of the plan, a command's own lines written between the calls, equal the screen text held in the test, byte for byte, and pass `goldentest.CheckASCII`; screens 3 and 4 now end with the two summary lines through a counting sink and `Summary` | new (AC); changed (AE) |
 | `TestTheModulesOwnMultiLineErrorsComeOutEven` | The errors of `rootless.SubIDRefusal` and `kube.MissingNamespace` through `Fail` give further lines that each start with `>` and a non-space | new (AC) |
 | `TestSummaryPrintsTheDashedLineAndEveryTally` | Both lines, the dashed one 60 columns wide, the four tallies in the order ok, warn, skip, fail | new (AE) |

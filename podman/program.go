@@ -2,8 +2,9 @@ package podman
 
 import (
 	"fmt"
-	"os/exec"
 	"path/filepath"
+
+	"github.com/hafio/go-deploy-utility/runner"
 )
 
 // Resolver turns a program as written (a bare name, or a path) into the real file it runs:
@@ -11,13 +12,13 @@ import (
 // gives its own so the comparison needs no files.
 type Resolver func(program string) (string, error)
 
-// OSResolver is the real Resolver: exec.LookPath (a bare name on PATH, a match in the
-// current directory refused as Go does since 1.19, a path checked to be an executable
-// file) and then filepath.EvalSymlinks. It lives here, beside the check that uses it,
+// OSResolver is the real Resolver: runner.Resolve (a bare name on PATH, a match in the
+// current directory and a relative result refused in its words, so a program is found by
+// one rule) and then filepath.EvalSymlinks. It lives here, beside the check that uses it,
 // because it reads the host and runs nothing, and both tools must resolve alike.
 func OSResolver() Resolver {
 	return func(program string) (string, error) {
-		found, err := exec.LookPath(program)
+		found, err := runner.Resolve(program)
 		if err != nil {
 			return "", err
 		}

@@ -764,3 +764,168 @@ func TestAnUnknownLevelPrintsAsInfo(t *testing.T) {
 		t.Errorf("unknown level =\n%q\nwant\n%q", got, want)
 	}
 }
+
+// TestGroupPrintsTheExample pins a report with two groups, byte for byte: the heading, the
+// tags in their own column and the rows two columns further in.
+func TestGroupPrintsTheExample(t *testing.T) {
+	s, buf := newSink()
+	s.KVRowAt(output.LevelOK, 21, "health", "UP")
+	g := s.Group("connections")
+	g.KVRowAt(output.LevelWarn, 6, "solace", "DOWN")
+	g = s.Group("workflows")
+	g.KVRowAt(output.LevelOK, 1, "0", "running")
+	g.KVRowAt(output.LevelFail, 1, "1", "running (binder solace: DOWN)")
+	want := text(
+		"[ ok ] health                : UP",
+		"       connections",
+		"[warn]   solace : DOWN",
+		"       workflows",
+		"[ ok ]   0 : running",
+		"[fail]   1 : running (binder solace: DOWN)",
+	)
+	if buf.String() != want {
+		t.Errorf("got:\n%s\nwant:\n%s", buf.String(), want)
+	}
+}
+
+// TestGroupsNestTwoColumnsEach: a group of a group moves its heading by the first indent and
+// its rows by both, and the outer sink is not moved by either.
+func TestGroupsNestTwoColumnsEach(t *testing.T) {
+	s, buf := newSink()
+	a := s.Group("a")
+	b := a.Group("b")
+	b.KVRowAt(output.LevelNone, 1, "k", "v")
+	a.KVRowAt(output.LevelOK, 1, "k", "v")
+	s.KVRowAt(output.LevelOK, 1, "k", "v")
+	want := text(
+		spaces(7)+"a",
+		spaces(9)+"b",
+		spaces(7)+spaces(4)+"k : v",
+		"[ ok ]   k : v",
+		"[ ok ] k : v",
+	)
+	if buf.String() != want {
+		t.Errorf("got:\n%s\nwant:\n%s", buf.String(), want)
+	}
+}
+
+// TestTaggedTableInAGroup: the header and every row of a tagged table start two columns
+// further in, a LevelNone row too, and the tags stay in their column.
+func TestTaggedTableInAGroup(t *testing.T) {
+	s, buf := newSink()
+	g := s.Group("workflows")
+	g.TaggedTable([]string{"ID", "STATE"}, []output.Row{
+		{Level: output.LevelOK, Cells: []string{"0", "running"}},
+		{Level: output.LevelNone, Cells: []string{"10", "stopped"}},
+	})
+	want := text(
+		spaces(7)+"workflows",
+		spaces(9)+"ID  STATE",
+		"[ ok ]   0   running",
+		spaces(9)+"10  stopped",
+	)
+	if buf.String() != want {
+		t.Errorf("got:\n%s\nwant:\n%s", buf.String(), want)
+	}
+}
+
+// TestFurtherLinesOfAValueInAGroup: in a group the ">" of a tagged row stays in its column
+// and the value continues in the value column, two columns further in; an untagged row has no
+// ">".
+func TestFurtherLinesOfAValueInAGroup(t *testing.T) {
+	s, buf := newSink()
+	g := s.Group("g")
+	g.KVRowAt(output.LevelFail, 3, "key", "one\ntwo")
+	g.KVRowAt(output.LevelNone, 3, "key", "one\ntwo")
+	want := text(
+		spaces(7)+"g",
+		"[fail]   key : one",
+		spaces(5)+"> "+spaces(8)+"two",
+		spaces(9)+"key : one",
+		spaces(15)+"two",
+	)
+	if buf.String() != want {
+		t.Errorf("got:\n%s\nwant:\n%s", buf.String(), want)
+	}
+}
+
+// TestOtherMethodsAreUnchangedOnAGroupedSink: every method but KVRowAt and TaggedTable prints
+// on a grouped sink what it prints on the sink it came from.
+func TestOtherMethodsAreUnchangedOnAGroupedSink(t *testing.T) {
+	run := func(s *output.Sink) {
+		s.Line("line")
+		s.Step("step")
+		s.OK("ok")
+		s.Warn("warn")
+		s.Fail("fail")
+		s.Info("info")
+		s.Skip("skip")
+		s.Section("section")
+		s.KVRow(3, "k", "v")
+		s.KVBlock([]output.KV{{Key: "key", Value: "v"}})
+		s.Table([]string{"A", "B"}, [][]string{{"1", "2"}})
+		s.Result("what", errors.New("e"))
+		_ = s.Summary("what", nil)
+	}
+	plain, pbuf := newSink()
+	run(plain)
+	base, gbuf := newSink()
+	run(base.Group("g").Group("h"))
+	want := text(spaces(7)+"g", spaces(9)+"h") + pbuf.String()
+	if gbuf.String() != want {
+		t.Errorf("grouped:\n%s\nwant:\n%s", gbuf.String(), want)
+	}
+}
+
+// TestGroupCounting: the heading is not counted, the rows of a group count into the shared
+// tally, Counting after Group keeps the indent, and a sink that discards still counts.
+func TestGroupCounting(t *testing.T) {
+	var tally output.Tally
+	s, buf := newSink()
+	c := s.Counting(&tally)
+	g := c.Group("g")
+	if tally.Failed() {
+		t.Error("the heading was counted")
+	}
+	g.KVRowAt(output.LevelFail, 1, "k", "v")
+	if !tally.Failed() {
+		t.Error("a row of a group was not counted")
+	}
+	if err := s.Summary("x", &tally); err == nil {
+		t.Error("the shared tally lost the row")
+	}
+	var t2 output.Tally
+	late := s.Group("h").Counting(&t2)
+	late.KVRowAt(output.LevelWarn, 1, "k", "v")
+	if !strings.HasSuffix(buf.String(), "[warn]   k : v\n") {
+		t.Errorf("Counting after Group lost the indent: %q", buf.String())
+	}
+	var t3 output.Tally
+	d := output.New(nil).Counting(&t3).Group("g")
+	d.KVRowAt(output.LevelFail, 1, "k", "v")
+	var nilSink *output.Sink
+	nilSink.Counting(&t3).Group("g").TaggedTable(nil, []output.Row{{Level: output.LevelFail, Cells: []string{"1"}}})
+	if got := output.New(nil).Summary("x", &t3); got == nil || !strings.Contains(got.Error(), "2 rows failed") {
+		t.Errorf("a discarding sink did not count through Group: %v", got)
+	}
+}
+
+// TestGroupTitleIsShownEscaped: rule 5 and 6 for a group title; the heading stays one line
+// and ends in no space.
+func TestGroupTitleIsShownEscaped(t *testing.T) {
+	s, buf := newSink()
+	s.Group("a\nb\x1b[31m ")
+	want := spaces(7) + "a\\nb\\x1b[31m\n"
+	if buf.String() != want {
+		t.Errorf("got %q, want %q", buf.String(), want)
+	}
+}
+
+// TestNilSinkGroup: a nil sink and a sink over a nil writer discard a group without panicking.
+func TestNilSinkGroup(t *testing.T) {
+	var s *output.Sink
+	g := s.Group("g")
+	g.KVRowAt(output.LevelOK, 1, "k", "v")
+	g.Group("h").TaggedTable([]string{"A"}, nil)
+	output.New(nil).Group("g").KVRowAt(output.LevelOK, 1, "k", "v")
+}

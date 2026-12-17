@@ -119,4 +119,10 @@ func TestOSResolver(t *testing.T) {
 	if _, err := resolve("podman"); err == nil {
 		t.Error("resolve(podman found only in the current directory): no error")
 	}
+	t.Setenv("PATH", ".")
+	_, err = resolve("podman")
+	if err == nil || !strings.Contains(err.Error(), "refusing to run") ||
+		!strings.Contains(err.Error(), "current directory") {
+		t.Errorf("resolve(podman found only in the current directory) = %v, want runner.Resolve's refusal", err)
+	}
 }
