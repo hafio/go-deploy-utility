@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-158 test files, 1350 test functions. Two are not tests, and both are os/exec
+160 test files, 1366 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -46,7 +46,7 @@ helper-process shims that the tests re-execute as a child:
 | execguard | 2 | 27 |
 | envref | 1 | 10 |
 | runner | 6 | 73 |
-| runner/runnertest | 1 | 22 |
+| runner/runnertest | 1 | 28 |
 | containerart/compose | 5 | 35 |
 | containerart/quadlet | 6 | 41 |
 | containerart/artifacttest | 1 | 26 |
@@ -54,7 +54,9 @@ helper-process shims that the tests re-execute as a child:
 | containerart/workload | 12 | 80 |
 | containerart/writer | 6 | 32 |
 | podman | 9 | 74 |
+| podman/podmantest | 1 | 3 |
 | systemd | 6 | 45 |
+| systemd/systemdtest | 1 | 2 |
 | rootless | 3 | 44 |
 | containercli | 12 | 116 |
 | containercli/inspect | 1 | 14 |
@@ -63,7 +65,7 @@ helper-process shims that the tests re-execute as a child:
 | kube | 16 | 139 |
 | kube/rbac | 2 | 18 |
 | kube/nsgate | 5 | 44 |
-| kube/kubetest | 1 | 5 |
+| kube/kubetest | 1 | 10 |
 | atomicfile | 2 | 31 |
 | goldentest | 1 | 9 |
 | cataloguetest | 1 | 37 |
@@ -75,7 +77,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **158** | **1350** |
+| **Total** | **160** | **1366** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -480,6 +482,12 @@ is where the command runs.
 | `TestFakeRunReplyCodeIsExitStatus` | A `Run` reply with a `Code` and no `Err` fails with an error carrying `ExitCode()`, read by `exitcode.ChildStatus`; `Err` wins over `Code`; a zero `Code` succeeds | new (T1) |
 | `TestFakeSetup` | `Setup` passes the fake and the two writers through unchanged, passes `Check`, and the call records the same writers | new (T1) |
 | `TestAssertResult` | A matching `Result` passes; a different argv fails once and shows both | new (T1) |
+| `TestSeqThen` | Call n gets `replies[n]`; a call past the end goes to `rest` with the same n and call; a nil `rest`, or no replies, gives the zero `Reply`; the replies are copied | new (step 5, Part M) |
+| `TestCallStreamed` | A call recorded with `os.Stdout` is streamed, also when read after `os.Stdout` was swapped for a pipe and back; a buffer, no writer, `os.Stderr`, an attached call and a hand-built `Call` are not | new (step 5, Part M) |
+| `TestByKind` | Captured, streamed and attached calls go to their own script, each counting from zero whatever n the caller passes; a nil script gives the zero `Reply` | new (step 5, Part M) |
+| `TestByKindOnAFake` | A `Fake` sends `Run` with a buffer, `Run` with `os.Stdout` and `Attach` to the three scripts, and `Call.Streamed` reads the record the same way | new (step 5, Part M) |
+| `TestByKindConcurrent` | Concurrent calls of one kind each get a distinct count; meaningful under `DEV_RACE=1` | new (step 5, Part M) |
+| `TestFakeCallsWith` | The recorded calls that hold every token in order, in arrival order; no match gives none and no tokens gives every call; the result is a copy | new (step 5, Part M) |
 
 ### containerart/compose
 
@@ -1693,6 +1701,30 @@ External package.
 | `TestCanIPassesOtherCallsToRest` | A call that is no probe, `auth can-i` with too few tokens after it included, goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (AB) |
 | `TestCanICopiesRefuse` | Editing the `refuse` slice after the call does not change the script | new (AB) |
 | `TestCanIThroughRbacRun` | The answers are the ones `rbac.Run` reads: an allowed probe is nil and a refused one is a `*rbac.RefusedError` that answers `runner.ErrRefused` | new (AB) |
+| `TestVersionThroughServerVersion` | The answer is the one `kube.Client.ServerVersion` reads: `v1.30.0` on both sides, with and without a context flag in front of the command | new (step 5, Part M) |
+| `TestVersionPassesOtherCallsToRest` | A call that is no `version -o json`, `version` with other words included, goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
+| `TestNamespacesThroughNamespaceState` | The answer is the one `kube.Client.NamespaceState` reads as `NamespaceExists`, with and without a context flag in front of the command | new (step 5, Part M) |
+| `TestNamespacesPassesOtherCallsToRest` | A call that is no namespace read (another kind, no `--ignore-not-found`, another output, no name, a delete) goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
+| `TestScriptsChain` | `CanI`, `Namespaces` and `Version` chained answer each their own command through the real client, and any other call reaches the last `rest` | new (step 5, Part M) |
+
+### podman/podmantest, podmantest_test.go
+
+External package.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestVersionThroughClient` | The answer is the one `podman.Client.Version` returns: the default `5.8.2`, and a named version as given | new (step 5, Part M) |
+| `TestVersionDefaultClearsTheFloor` | The default version passes `podman.CheckFloor` against `podman.Floor` | new (step 5, Part M) |
+| `TestVersionPassesOtherCallsToRest` | A call that is no read of the client version goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
+
+### systemd/systemdtest, systemdtest_test.go
+
+External package.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestUnitProgramThroughClient` | The answer is the one `systemd.Client.UnitProgram` reads back as the program: the default, a named program and one with a space, on the configured, user and system managers | new (step 5, Part M) |
+| `TestUnitProgramPassesOtherCallsToRest` | A call that is no read of `ExecStart` alone (another property, two properties, no unit, another verb) goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
 
 ### atomicfile, atomicfile_test.go
 

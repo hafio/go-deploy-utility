@@ -558,3 +558,205 @@ func TestAssertResult(t *testing.T) {
 		t.Errorf("a different argv reported %q, want one failure showing both", r.errs)
 	}
 }
+
+// TestSeqThen: call n gets replies[n]; a call past the end goes to rest with the same n and
+// call; a nil rest gives the zero Reply; the replies are copied.
+func TestSeqThen(t *testing.T) {
+	rest := func(n int, c Call) Reply { return Reply{Stdout: c.String(), Code: n} }
+	replies := []Reply{{Stdout: "one"}, {Stdout: "two", Code: 7}}
+	s := SeqThen(rest, replies...)
+	replies[0].Stdout = "changed"
+	c := Call{Argv: []string{"kubectl", "get", "pods"}}
+	for n, want := range []Reply{{Stdout: "one"}, {Stdout: "two", Code: 7}, {Stdout: c.String(), Code: 2},
+		{Stdout: c.String(), Code: 3}} {
+		if got := s(n, c); got != want {
+			t.Errorf("call %d answered %+v, want %+v", n, got, want)
+		}
+	}
+	nilRest := SeqThen(nil, Reply{Stdout: "only"})
+	if got := nilRest(0, c); got != (Reply{Stdout: "only"}) {
+		t.Errorf("call 0 answered %+v, want the queued reply", got)
+	}
+	if got := nilRest(1, c); got != (Reply{}) {
+		t.Errorf("call 1 with a nil rest answered %+v, want the zero Reply", got)
+	}
+	if got := SeqThen(nil)(0, c); got != (Reply{}) {
+		t.Errorf("no replies and a nil rest answered %+v, want the zero Reply", got)
+	}
+}
+
+// TestCallStreamed: a call a Fake recorded with os.Stdout as its stdout is streamed, and
+// stays so after os.Stdout is swapped for a pipe and back; a captured call, one with no
+// writer, one with os.Stderr and an attached one are not, and neither is a Call built by
+// hand. It must not run in parallel, as it swaps os.Stdout.
+func TestCallStreamed(t *testing.T) {
+	f := &Fake{}
+	ctx := context.Background()
+	orig := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	t.Cleanup(func() {
+		os.Stdout = orig
+		_ = r.Close()
+		_ = w.Close()
+	})
+	os.Stdout = w
+	if err := f.Run(ctx, cmd("tool", "swapped"), os.Stdout, nil); err != nil {
+		t.Fatalf("Run with the swapped os.Stdout: %v", err)
+	}
+	os.Stdout = orig
+	for _, c := range []struct {
+		name   string
+		stdout io.Writer
+	}{
+		{"a buffer", &bytes.Buffer{}},
+		{"no writer", nil},
+		{"os.Stderr", os.Stderr},
+		{"the restored os.Stdout", os.Stdout},
+	} {
+		if err := f.Run(ctx, cmd("tool", c.name), c.stdout, nil); err != nil {
+			t.Fatalf("Run with %s: %v", c.name, err)
+		}
+	}
+	stdin, stdout, stderr := files(t)
+	if _, err := f.Attach(cmd("tool", "attached"), stdin, stdout, stderr); err != nil {
+		t.Fatalf("Attach: %v", err)
+	}
+	for i, want := range []bool{true, false, false, false, true, false} {
+		if got := f.Calls()[i].Streamed(); got != want {
+			t.Errorf("call %d (%s): Streamed() = %v, want %v", i, f.Calls()[i], got, want)
+		}
+	}
+	if (Call{Stdout: os.Stdout}).Streamed() {
+		t.Error("a hand-built Call with Stdout os.Stdout reports Streamed() true, want false")
+	}
+}
+
+// TestByKind: attached, streamed and captured calls go to their own script, each counting
+// its own calls from zero; a nil script gives the zero Reply.
+func TestByKind(t *testing.T) {
+	named := func(name string) Script {
+		return func(n int, _ Call) Reply { return Reply{Stdout: name, Code: n} }
+	}
+	s := ByKind(named("captured"), named("streamed"), named("attached"))
+	captured := Call{Stdout: &bytes.Buffer{}}
+	streamed := Call{Stdout: os.Stdout, streamed: true}
+	attached := Call{Attach: true}
+	for i, c := range []struct {
+		call Call
+		want Reply
+	}{
+		{captured, Reply{Stdout: "captured", Code: 0}},
+		{streamed, Reply{Stdout: "streamed", Code: 0}},
+		{attached, Reply{Stdout: "attached", Code: 0}},
+		{captured, Reply{Stdout: "captured", Code: 1}},
+		{captured, Reply{Stdout: "captured", Code: 2}},
+		{attached, Reply{Stdout: "attached", Code: 1}},
+		{streamed, Reply{Stdout: "streamed", Code: 1}},
+	} {
+		// The first argument is the Fake's own count, which ByKind ignores.
+		if got := s(100+i, c.call); got != c.want {
+			t.Errorf("call %d answered %+v, want %+v", i, got, c.want)
+		}
+	}
+	nils := ByKind(nil, nil, nil)
+	for _, c := range []Call{captured, streamed, attached} {
+		if got := nils(0, c); got != (Reply{}) {
+			t.Errorf("nil script answered %+v, want the zero Reply", got)
+		}
+	}
+}
+
+// TestByKindOnAFake: a Fake sends Run with a buffer, Run with os.Stdout and Attach to the
+// three scripts, as Call.Streamed and Call.Attach record them.
+func TestByKindOnAFake(t *testing.T) {
+	f := &Fake{Script: ByKind(
+		Seq(Reply{Stdout: "captured\n"}),
+		Seq(Reply{Err: errors.New("streamed script")}),
+		Seq(Reply{Code: 5}),
+	)}
+	var buf bytes.Buffer
+	if err := f.Run(context.Background(), runner.Cmd{Argv: []string{"tool", "a"}}, &buf, nil); err != nil {
+		t.Fatalf("captured Run: %v", err)
+	}
+	if buf.String() != "captured\n" {
+		t.Errorf("captured Run wrote %q, want the captured reply", buf.String())
+	}
+	stdin, stdout, stderr := files(t)
+	code, err := f.Attach(cmd("tool", "b"), stdin, stdout, stderr)
+	if err != nil || code != 5 {
+		t.Errorf("Attach = %d, %v, want 5 and nil", code, err)
+	}
+	// os.Stdout takes the streamed script, which answers with an error so nothing is written
+	// to the real stream.
+	err = f.Run(context.Background(), runner.Cmd{Argv: []string{"tool", "c"}}, os.Stdout, nil)
+	if err == nil || err.Error() != "streamed script" {
+		t.Errorf("streamed Run = %v, want the error of the streamed script", err)
+	}
+	calls := f.Calls()
+	if len(calls) != 3 || calls[0].Streamed() || calls[1].Streamed() || !calls[2].Streamed() {
+		t.Errorf("Streamed() over the record = %v, want false, false, true", calls)
+	}
+}
+
+// TestByKindConcurrent: concurrent calls of one kind each get a distinct count, so the
+// script is safe for concurrent use; meaningful under DEV_RACE=1.
+func TestByKindConcurrent(t *testing.T) {
+	s := ByKind(func(n int, _ Call) Reply { return Reply{Code: n} }, nil, nil)
+	const calls = 50
+	seen := make([]bool, calls)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for range calls {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := s(0, Call{Stdout: &bytes.Buffer{}})
+			mu.Lock()
+			seen[r.Code] = true
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	for n, ok := range seen {
+		if !ok {
+			t.Errorf("count %d was never handed out", n)
+		}
+	}
+}
+
+// TestFakeCallsWith: the recorded calls that hold every token in order, as copies, in
+// arrival order; no match gives an empty result and no tokens gives every call.
+func TestFakeCallsWith(t *testing.T) {
+	f := &Fake{}
+	for _, argv := range [][]string{
+		{"kubectl", "get", "pods"},
+		{"kubectl", "delete", "pods", "x"},
+		{"kubectl", "get", "namespace", "prod"},
+		{"kubectl", "pods", "get"},
+	} {
+		if err := f.Run(context.Background(), runner.Cmd{Argv: argv}, nil, nil); err != nil {
+			t.Fatalf("Run %q: %v", argv, err)
+		}
+	}
+	got := f.CallsWith("get", "pods")
+	if len(got) != 1 || got[0].String() != "kubectl get pods" {
+		t.Errorf("CallsWith(get, pods) = %v, want the one call in that order", got)
+	}
+	if got := f.CallsWith("pods"); len(got) != 3 {
+		t.Errorf("CallsWith(pods) = %d calls, want 3", len(got))
+	}
+	if got := f.CallsWith("apply"); len(got) != 0 {
+		t.Errorf("CallsWith(apply) = %v, want none", got)
+	}
+	if got := f.CallsWith(); len(got) != 4 {
+		t.Errorf("CallsWith() = %d calls, want every call", len(got))
+	}
+	got = f.CallsWith("delete")
+	got[0].Argv[0] = "changed"
+	if f.Calls()[1].Argv[0] != "kubectl" {
+		t.Error("editing a returned call changed the record")
+	}
+}

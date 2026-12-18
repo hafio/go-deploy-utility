@@ -39,6 +39,10 @@ type Call struct {
 
 	// Attach is true for a call made through Attach.
 	Attach bool
+
+	// streamed is set by Fake.Run when the stdout it was handed was the process's os.Stdout
+	// at that moment. It is kept on the record, so it holds after a test swaps os.Stdout.
+	streamed bool
 }
 
 // Has reports whether any argv token contains sub, so "rm" is found in "--format". Use
@@ -68,6 +72,12 @@ func (c Call) HasTokens(tokens ...string) bool {
 	}
 	return i == len(tokens)
 }
+
+// Streamed reports whether the call's stdout was the process's os.Stdout when a Fake
+// recorded the call, as a call that streams has it. It is fixed at that moment, so it holds
+// after a test swaps os.Stdout back. A captured call, an attached one and a Call built by
+// hand (not recorded by a Fake) report false. It is the test ByKind uses.
+func (c Call) Streamed() bool { return c.streamed }
 
 // String renders the argv for a failure message, quoted as Echo prints it.
 func (c Call) String() string {
@@ -158,7 +168,8 @@ func (f *Fake) Run(ctx context.Context, c runner.Cmd, stdout, stderr io.Writer) 
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("%s: not started: %w", c.Argv[0], err)
 	}
-	call := Call{Argv: c.Argv, Stdin: c.Stdin, Env: c.Env, Stdout: stdout, Stderr: stderr}
+	call := Call{Argv: c.Argv, Stdin: c.Stdin, Env: c.Env, Stdout: stdout, Stderr: stderr,
+		streamed: stdout == io.Writer(os.Stdout)}
 	n := f.record(call)
 	var r Reply
 	if f.ContextScript != nil {
@@ -212,6 +223,18 @@ func (f *Fake) Calls() []Call {
 	return out
 }
 
+// CallsWith returns a copy of every recorded call that holds tokens by the rule of
+// Call.HasTokens (whole tokens, in the given order), in arrival order.
+func (f *Fake) CallsWith(tokens ...string) []Call {
+	var out []Call
+	for _, c := range f.Calls() {
+		if c.HasTokens(tokens...) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // Seq answers call n with replies[n], and every call past the end with the zero Reply.
 func Seq(replies ...Reply) Script {
 	replies = append([]Reply{}, replies...)
@@ -220,6 +243,51 @@ func Seq(replies ...Reply) Script {
 			return replies[n]
 		}
 		return Reply{}
+	}
+}
+
+// SeqThen answers call n with replies[n], and every call past the end with rest, handed
+// the same n and the call. With a nil rest a call past the end gets the zero Reply. The
+// replies are copied. It is how a test queues the answers it cares about ahead of the
+// default answers of the clients' test packages.
+func SeqThen(rest Script, replies ...Reply) Script {
+	replies = append([]Reply{}, replies...)
+	return func(n int, c Call) Reply {
+		if n < len(replies) {
+			return replies[n]
+		}
+		if rest == nil {
+			return Reply{}
+		}
+		return rest(n, c)
+	}
+}
+
+// ByKind sends an attached call to attached, a streamed call (Call.Streamed) to streamed,
+// and every other call to captured. Each script counts its own calls from zero, so a test
+// queues the answers of each kind apart from the others. A nil script answers the zero
+// Reply. It is safe for concurrent calls.
+func ByKind(captured, streamed, attached Script) Script {
+	var (
+		mu     sync.Mutex
+		counts [3]int
+	)
+	return func(_ int, c Call) Reply {
+		kind, s := 0, captured
+		switch {
+		case c.Attach:
+			kind, s = 2, attached
+		case c.Streamed():
+			kind, s = 1, streamed
+		}
+		mu.Lock()
+		n := counts[kind]
+		counts[kind]++
+		mu.Unlock()
+		if s == nil {
+			return Reply{}
+		}
+		return s(n, c)
 	}
 }
 

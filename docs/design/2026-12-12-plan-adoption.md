@@ -299,7 +299,9 @@ Asked at a step's go-ahead, with that step's note (each is listed in the readers
   environment; the new gate form's signature.
 - Step 4: A's spinner and `--verbose`; which status conditions are `[fail]` and which
   `[warn]`; B's banner as `[warn]` lines.
-- Step 5: whether A asks before `-o` overwrites; B's unused `keepYAML` write.
+- Step 5: whether A asks before `-o` overwrites; B's unused `keepYAML` write; how far the fake
+  runners move. Drafted 2026-12-17 in [step 5](2026-12-17-plan-adoption-step-5.md); answered
+  2026-12-18 (1A, 2A, 3B with M's fake and M's default answers; one commit, gates per stage).
 - Last step: N35 (drop it, or apply it to every `Check` twin); the names N19, N66 and N32
   left open.
 

@@ -1,17 +1,22 @@
-// Package kubetest is the script a kubectl test needs for the permission probe. CanI
-// answers every `auth can-i` call the way a cluster that allows everything would, and
-// refuses the probes a test names, so a tool's tests can exercise both paths of
-// rbac.Run without writing the reply twice.
+// Package kubetest holds the scripts a kubectl test needs for the commands the kube
+// clients send on their own. CanI answers every `auth can-i` call the way a cluster that
+// allows everything would, and refuses the probes a test names, so a tool's tests can
+// exercise both paths of rbac.Run without writing the reply twice. Version answers
+// `version -o json` as a healthy cluster, and Namespaces answers the namespace read as a
+// namespace that exists.
 //
-// It reads the shape rbac writes: `auth can-i <verb> <resource>[/<name>] ...`, the verb
-// and the resource being the two tokens after `auth can-i`.
+// Each script reads the command by whole tokens and ignores the flags the client puts in
+// front of it (a kubeconfig, a context). CanI reads the shape rbac writes: `auth can-i
+// <verb> <resource>[/<name>] ...`, the verb and the resource being the two tokens after
+// `auth can-i`.
 //
-// The package imports runner/runnertest and the standard library only. It does not
-// answer any other call (those go to the script the caller passes), and it adds no rule
-// of its own for `get namespace <name>`: a tool adds that with runnertest.Match.
+// The package imports runner/runnertest and the standard library only. A script does not
+// answer any other call: those go to the script the caller passes as rest. A tool chains
+// the scripts it needs, for example CanI(Namespaces(Version(nil))).
 package kubetest
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/hafio/go-deploy-utility/runner/runnertest"
@@ -54,4 +59,66 @@ func probeOf(argv []string) (verb, resource string, ok bool) {
 		}
 	}
 	return "", "", false
+}
+
+// serverVersion is the answer of a healthy cluster to `version -o json`, in the shape
+// kube.Client.ServerVersion reads.
+const serverVersion = `{"clientVersion":{"gitVersion":"v1.30.0"},"serverVersion":{"gitVersion":"v1.30.0"}}` + "\n"
+
+// Version answers a call whose argv holds the adjacent tokens `version -o json` with a
+// healthy cluster: exit 0 and a JSON answer with the client and server gitVersion
+// v1.30.0, which kube.Client.ServerVersion accepts. Every other call goes to rest, and
+// with a nil rest gets the zero Reply.
+func Version(rest runnertest.Script) runnertest.Script {
+	return func(n int, c runnertest.Call) runnertest.Reply {
+		if hasRun(c.Argv, "version", "-o", "json") {
+			return runnertest.Reply{Stdout: serverVersion}
+		}
+		return other(rest, n, c)
+	}
+}
+
+// Namespaces answers the namespace read, a call whose argv holds the adjacent tokens `get
+// namespace <ns>` and, after the name, `--ignore-not-found` and the adjacent `-o name`,
+// with `namespace/<ns>` and exit 0, so the namespace exists. Every other call, a read of
+// anything else included, goes to rest, and with a nil rest gets the zero Reply.
+func Namespaces(rest runnertest.Script) runnertest.Script {
+	return func(n int, c runnertest.Call) runnertest.Reply {
+		if ns, ok := namespaceRead(c.Argv); ok {
+			return runnertest.Reply{Stdout: "namespace/" + ns + "\n"}
+		}
+		return other(rest, n, c)
+	}
+}
+
+// namespaceRead finds `get namespace <ns> ... --ignore-not-found ... -o name` in argv and
+// returns the name; ok is false when argv holds no such read.
+func namespaceRead(argv []string) (ns string, ok bool) {
+	for i := 0; i+2 < len(argv); i++ {
+		if argv[i] == "get" && argv[i+1] == "namespace" {
+			tail := argv[i+3:]
+			if hasRun(tail, "--ignore-not-found") && hasRun(tail, "-o", "name") {
+				return argv[i+2], true
+			}
+		}
+	}
+	return "", false
+}
+
+// other hands a call a script does not answer to rest.
+func other(rest runnertest.Script, n int, c runnertest.Call) runnertest.Reply {
+	if rest == nil {
+		return runnertest.Reply{}
+	}
+	return rest(n, c)
+}
+
+// hasRun reports whether argv holds words as adjacent tokens, in order.
+func hasRun(argv []string, words ...string) bool {
+	for i := 0; i+len(words) <= len(argv); i++ {
+		if slices.Equal(argv[i:i+len(words)], words) {
+			return true
+		}
+	}
+	return false
 }
