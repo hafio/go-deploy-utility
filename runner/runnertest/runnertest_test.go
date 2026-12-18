@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -758,5 +759,251 @@ func TestFakeCallsWith(t *testing.T) {
 	got[0].Argv[0] = "changed"
 	if f.Calls()[1].Argv[0] != "kubectl" {
 		t.Error("editing a returned call changed the record")
+	}
+}
+
+// TestCallNameAndArgs: the program and its arguments, with none for a call with no argv and
+// nothing for a call with only a program.
+func TestCallNameAndArgs(t *testing.T) {
+	for _, c := range []struct {
+		argv     []string
+		wantName string
+		wantArgs []string
+	}{
+		{[]string{"kubectl", "get", "pods"}, "kubectl", []string{"get", "pods"}},
+		{[]string{"kubectl"}, "kubectl", nil},
+		{nil, "", nil},
+	} {
+		call := Call{Argv: c.argv}
+		if got := call.Name(); got != c.wantName {
+			t.Errorf("Name() of %q = %q, want %q", c.argv, got, c.wantName)
+		}
+		if got := call.Args(); !slices.Equal(got, c.wantArgs) || (got == nil) != (c.wantArgs == nil) {
+			t.Errorf("Args() of %q = %q, want %q", c.argv, got, c.wantArgs)
+		}
+	}
+}
+
+// TestCallKindAndCaptured: a Fake records each way a call can run, and Kind names it with
+// "+stdin" and then "+env" when it carried them (an empty stdin counts); Captured is true
+// only for a Run that was neither streamed nor attached; a hand-built Call is captured.
+func TestCallKindAndCaptured(t *testing.T) {
+	f := &Fake{}
+	ctx := context.Background()
+	var buf bytes.Buffer
+	env := []string{"A=1"}
+	for _, c := range []struct {
+		cmd runner.Cmd
+		out io.Writer
+	}{
+		{runner.Cmd{Argv: []string{"t", "0"}}, &buf},
+		{runner.Cmd{Argv: []string{"t", "1"}, Stdin: []byte{}}, &buf},
+		{runner.Cmd{Argv: []string{"t", "2"}}, os.Stdout},
+		{runner.Cmd{Argv: []string{"t", "3"}, Stdin: []byte("x")}, os.Stdout},
+		{runner.Cmd{Argv: []string{"t", "4"}, Env: env}, os.Stdout},
+		{runner.Cmd{Argv: []string{"t", "5"}, Stdin: []byte("x"), Env: env}, os.Stdout},
+		{runner.Cmd{Argv: []string{"t", "6"}, Env: env}, &buf},
+	} {
+		if err := f.Run(ctx, c.cmd, c.out, nil); err != nil {
+			t.Fatalf("Run %q: %v", c.cmd.Argv, err)
+		}
+	}
+	stdin, stdout, stderr := files(t)
+	if _, err := f.Attach(runner.Cmd{Argv: []string{"t", "7"}}, stdin, stdout, stderr); err != nil {
+		t.Fatalf("Attach: %v", err)
+	}
+	if _, err := f.Attach(runner.Cmd{Argv: []string{"t", "8"}, Env: env}, stdin, stdout, stderr); err != nil {
+		t.Fatalf("Attach with env: %v", err)
+	}
+	wantKinds := []string{"captured", "captured+stdin", "streamed", "streamed+stdin", "streamed+env",
+		"streamed+stdin+env", "captured+env", "attached", "attached+env"}
+	wantCaptured := []bool{true, true, false, false, false, false, true, false, false}
+	calls := f.Calls()
+	for i, c := range calls {
+		if got := c.Kind(); got != wantKinds[i] {
+			t.Errorf("call %d Kind() = %q, want %q", i, got, wantKinds[i])
+		}
+		if got := c.Captured(); got != wantCaptured[i] {
+			t.Errorf("call %d Captured() = %v, want %v", i, got, wantCaptured[i])
+		}
+	}
+	if got := (Call{Stdout: os.Stdout}).Kind(); got != "captured" {
+		t.Errorf("a hand-built Call has Kind() = %q, want captured", got)
+	}
+}
+
+// TestCallHasPrefix: the argv must start with the tokens, whole tokens only; no tokens is
+// true; more tokens than the argv is false.
+func TestCallHasPrefix(t *testing.T) {
+	c := Call{Argv: []string{"kubectl", "get", "pods"}}
+	for _, p := range []struct {
+		prefix []string
+		want   bool
+	}{
+		{nil, true},
+		{[]string{"kubectl"}, true},
+		{[]string{"kubectl", "get"}, true},
+		{[]string{"kubectl", "get", "pods"}, true},
+		{[]string{"kubect"}, false},
+		{[]string{"get"}, false},
+		{[]string{"kubectl", "get", "pods", "-n"}, false},
+	} {
+		if got := c.HasPrefix(p.prefix...); got != p.want {
+			t.Errorf("HasPrefix(%q) = %v, want %v", p.prefix, got, p.want)
+		}
+	}
+	if (Call{}).HasPrefix("kubectl") || !(Call{}).HasPrefix() {
+		t.Error("a Call with no argv must hold no prefix but the empty one")
+	}
+}
+
+// TestFakeLast: the last recorded call as a copy, and the zero Call when there is none.
+func TestFakeLast(t *testing.T) {
+	f := &Fake{}
+	if got := f.Last(); !SameCalls([]Call{got}, []Call{{}}) || got.Argv != nil {
+		t.Errorf("Last() of no calls = %+v, want the zero Call", got)
+	}
+	for _, argv := range [][]string{{"a"}, {"b", "x"}} {
+		if err := f.Run(context.Background(), runner.Cmd{Argv: argv}, nil, nil); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	}
+	got := f.Last()
+	if got.Name() != "b" {
+		t.Errorf("Last() = %q, want the call of b", got)
+	}
+	got.Argv[0] = "changed"
+	if f.Last().Name() != "b" {
+		t.Error("editing the returned call changed the record")
+	}
+}
+
+// TestFakeDump: one numbered line per call from 0, with its kind and quoted argv; stdin and
+// env are never shown; no calls give an empty text.
+func TestFakeDump(t *testing.T) {
+	f := &Fake{}
+	if got := f.Dump(); got != "" {
+		t.Errorf("Dump() of no calls = %q, want empty", got)
+	}
+	var buf bytes.Buffer
+	ctx := context.Background()
+	_ = f.Run(ctx, runner.Cmd{Argv: []string{"podman", "run", "a b"}}, &buf, nil)
+	_ = f.Run(ctx, runner.Cmd{Argv: []string{"podman", "secret", "create"}, Stdin: []byte("hunter2"),
+		Env: []string{"TOKEN=hunter3"}}, os.Stdout, nil)
+	want := "0. captured podman run 'a b'\n1. streamed+stdin+env podman secret create\n"
+	if got := f.Dump(); got != want {
+		t.Errorf("Dump() = %q, want %q", got, want)
+	}
+	if strings.Contains(f.Dump(), "hunter") {
+		t.Error("Dump shows stdin or env")
+	}
+}
+
+// TestSameCalls: Argv, Stdin and Env are compared in order; the writers and the kind are
+// not; lists of another length or order differ; nil and empty are alike.
+func TestSameCalls(t *testing.T) {
+	a := []Call{{Argv: []string{"x", "1"}, Stdin: []byte("s"), Env: []string{"K=V"}}, {Argv: []string{"y"}}}
+	same := []Call{{Argv: []string{"x", "1"}, Stdin: []byte("s"), Env: []string{"K=V"}, Stdout: os.Stdout,
+		streamed: true}, {Argv: []string{"y"}, Attach: true}}
+	for _, c := range []struct {
+		name string
+		b    []Call
+		want bool
+	}{
+		{"the same calls with other writers and kinds", same, true},
+		{"a shorter list", a[:1], false},
+		{"another order", []Call{a[1], a[0]}, false},
+		{"another argv", []Call{{Argv: []string{"x", "2"}, Stdin: []byte("s"), Env: []string{"K=V"}}, a[1]}, false},
+		{"another stdin", []Call{{Argv: []string{"x", "1"}, Env: []string{"K=V"}}, a[1]}, false},
+		{"another env", []Call{{Argv: []string{"x", "1"}, Stdin: []byte("s")}, a[1]}, false},
+	} {
+		if got := SameCalls(a, c.b); got != c.want {
+			t.Errorf("%s: SameCalls = %v, want %v", c.name, got, c.want)
+		}
+	}
+	if !SameCalls(nil, []Call{}) || !SameCalls(nil, nil) {
+		t.Error("no calls and an empty list must be alike")
+	}
+}
+
+// TestExit: the error has the test's message and the status, read by exitcode.ChildStatus
+// once marked and by errors.As through a wrapper.
+func TestExit(t *testing.T) {
+	err := Exit("engine said no", 3)
+	if err.Error() != "engine said no" {
+		t.Errorf("Error() = %q, want the test's message", err.Error())
+	}
+	if code, ok := exitcode.ChildStatus(exitcode.ChildExit(fmt.Errorf("wrapped: %w", err))); !ok || code != 3 {
+		t.Errorf("ChildStatus = %d, %v, want 3, true", code, ok)
+	}
+	var st interface{ ExitCode() int }
+	if !errors.As(fmt.Errorf("wrapped: %w", err), &st) || st.ExitCode() != 3 {
+		t.Error("the status is not found through a wrapper")
+	}
+}
+
+// TestAsExit: nil stays nil, an error that carries a status is returned as it is (one from
+// Exit or exitcode.Exited, wrapped or not), and any other is exit 1 with its text.
+func TestAsExit(t *testing.T) {
+	if AsExit(nil) != nil {
+		t.Error("AsExit(nil) is not nil")
+	}
+	own := Exit("own", 4)
+	if got := AsExit(own); got != own {
+		t.Errorf("AsExit(Exit) = %v, want it unchanged", got)
+	}
+	wrapped := fmt.Errorf("wrapped: %w", exitcode.Exited("tool", 9))
+	if got := AsExit(wrapped); got != wrapped {
+		t.Errorf("AsExit(wrapped Exited) = %v, want it unchanged", got)
+	}
+	cause := errors.New("plain")
+	got := AsExit(cause)
+	var st interface{ ExitCode() int }
+	if !errors.As(got, &st) || st.ExitCode() != 1 || got.Error() != "plain" {
+		t.Errorf("AsExit(plain) = %v, want exit 1 with the text plain", got)
+	}
+	if !errors.Is(got, cause) || errors.Unwrap(got) != cause {
+		t.Errorf("AsExit(plain) = %v, want the cause kept for errors.Is and Unwrap", got)
+	}
+	if errors.Unwrap(Exit("own", 2)) != nil {
+		t.Error("Exit wraps a cause, want none")
+	}
+}
+
+// TestFail: the text goes to both streams and the error carries a status; a nil error is a
+// failure by Code 1.
+func TestFail(t *testing.T) {
+	r := Fail("no such container\n", Exit("boom", 125))
+	var st interface{ ExitCode() int }
+	if r.Stdout != "no such container\n" || r.Stderr != "no such container\n" ||
+		!errors.As(r.Err, &st) || st.ExitCode() != 125 || r.Code != 0 {
+		t.Errorf("Fail = %+v, want the text on both streams and exit 125", r)
+	}
+	cause := errors.New("plain")
+	if r := Fail("x", cause); !errors.As(r.Err, &st) || st.ExitCode() != 1 || !errors.Is(r.Err, cause) {
+		t.Errorf("Fail with a plain error = %+v, want exit 1 that keeps the cause", r)
+	}
+	if r := Fail("x", nil); r.Err != nil || r.Code != 1 || r.Stderr != "x" {
+		t.Errorf("Fail with a nil error = %+v, want Code 1", r)
+	}
+}
+
+// TestFailFrom: calls before from answer as rest does (the zero Reply with a nil rest), and
+// every call from index from on fails with the text of err on both streams.
+func TestFailFrom(t *testing.T) {
+	boom := Exit("boom", 2)
+	rest := Seq(Reply{Stdout: "ok0"}, Reply{Stdout: "ok1"})
+	s := FailFrom(rest, 1, boom)
+	c := Call{}
+	if got := s(0, c); got != (Reply{Stdout: "ok0"}) {
+		t.Errorf("call 0 answered %+v, want rest's answer", got)
+	}
+	for _, n := range []int{1, 2, 9} {
+		if got := s(n, c); got != Fail("boom", boom) {
+			t.Errorf("call %d answered %+v, want the failure", n, got)
+		}
+	}
+	if got := FailFrom(nil, 1, boom)(0, c); got != (Reply{}) {
+		t.Errorf("a nil rest answered %+v before from, want the zero Reply", got)
 	}
 }

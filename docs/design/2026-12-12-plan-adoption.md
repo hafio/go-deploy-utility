@@ -301,7 +301,11 @@ Asked at a step's go-ahead, with that step's note (each is listed in the readers
   `[warn]`; B's banner as `[warn]` lines.
 - Step 5: whether A asks before `-o` overwrites; B's unused `keepYAML` write; how far the fake
   runners move. Drafted 2026-12-17 in [step 5](2026-12-17-plan-adoption-step-5.md); answered
-  2026-12-18 (1A, 2A, 3B with M's fake and M's default answers; one commit, gates per stage).
+  2026-12-18 (1A, 2A, 3B with M's fake and M's default answers; one commit, gates per stage);
+  built and committed 2026-12-18 (M 9a30e73, A 079a52e, B 8a10693). Its follow-up, the common
+  test support into M ("consolidate all common stuff into library"), is drafted in
+  [step 5, test support](2026-12-18-plan-adoption-step-5-test-support.md); answered (all A),
+  approved, built and gated 2026-12-18.
 - Last step: N35 (drop it, or apply it to every `Check` twin); the names N19, N66 and N32
   left open.
 

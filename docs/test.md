@@ -21,7 +21,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-160 test files, 1366 test functions. Two are not tests, and both are os/exec
+162 test files, 1395 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -46,7 +46,7 @@ helper-process shims that the tests re-execute as a child:
 | execguard | 2 | 27 |
 | envref | 1 | 10 |
 | runner | 6 | 73 |
-| runner/runnertest | 1 | 28 |
+| runner/runnertest | 1 | 38 |
 | containerart/compose | 5 | 35 |
 | containerart/quadlet | 6 | 41 |
 | containerart/artifacttest | 1 | 26 |
@@ -54,7 +54,7 @@ helper-process shims that the tests re-execute as a child:
 | containerart/workload | 12 | 80 |
 | containerart/writer | 6 | 32 |
 | podman | 9 | 74 |
-| podman/podmantest | 1 | 3 |
+| podman/podmantest | 1 | 6 |
 | systemd | 6 | 45 |
 | systemd/systemdtest | 1 | 2 |
 | rootless | 3 | 44 |
@@ -65,9 +65,11 @@ helper-process shims that the tests re-execute as a child:
 | kube | 16 | 139 |
 | kube/rbac | 2 | 18 |
 | kube/nsgate | 5 | 44 |
-| kube/kubetest | 1 | 10 |
+| kube/kubetest | 1 | 15 |
 | atomicfile | 2 | 31 |
 | goldentest | 1 | 9 |
+| capturetest | 1 | 6 |
+| filetest | 1 | 5 |
 | cataloguetest | 1 | 37 |
 | output | 3 | 51 |
 | internal/build | 1 | 4 |
@@ -77,7 +79,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **160** | **1366** |
+| **Total** | **162** | **1395** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -487,6 +489,16 @@ is where the command runs.
 | `TestByKind` | Captured, streamed and attached calls go to their own script, each counting from zero whatever n the caller passes; a nil script gives the zero `Reply` | new (step 5, Part M) |
 | `TestByKindOnAFake` | A `Fake` sends `Run` with a buffer, `Run` with `os.Stdout` and `Attach` to the three scripts, and `Call.Streamed` reads the record the same way | new (step 5, Part M) |
 | `TestByKindConcurrent` | Concurrent calls of one kind each get a distinct count; meaningful under `DEV_RACE=1` | new (step 5, Part M) |
+| `TestCallNameAndArgs` | The program and its arguments; nothing for a call with no argv, and no arguments for a call with only a program | new (step 5 follow-up, Part M) |
+| `TestCallKindAndCaptured` | A `Fake` records every way a call can run, and `Kind` names it (`captured`, `captured+stdin`, `streamed`, `streamed+stdin`, `streamed+env`, `streamed+stdin+env`, `captured+env`, `attached`, `attached+env`; an empty stdin counts); `Captured` is true for a `Run` neither streamed nor attached; a hand-built `Call` is captured | new (step 5 follow-up, Part M) |
+| `TestCallHasPrefix` | The argv starts with the tokens, whole tokens only; no tokens is true; more tokens than the argv is false | new (step 5 follow-up, Part M) |
+| `TestFakeLast` | The last recorded call as a copy, the zero `Call` when none | new (step 5 follow-up, Part M) |
+| `TestFakeDump` | One numbered line per call from 0 with its kind and quoted argv; stdin and env are never shown; no calls give an empty text | new (step 5 follow-up, Part M) |
+| `TestSameCalls` | `Argv`, `Stdin` and `Env` are compared in order, the writers and the kind are not; another length, order, argv, stdin or env differs; nil and empty are alike | new (step 5 follow-up, Part M) |
+| `TestExit` | The error has the test's message and the status, read by `exitcode.ChildStatus` once marked and by `errors.As` through a wrapper | new (step 5 follow-up, Part M) |
+| `TestAsExit` | nil stays nil; an error that carries a status, from `Exit` or `exitcode.Exited`, wrapped or not, is returned as it is; any other is exit 1 with its text that wraps it, so `errors.Is` and `Unwrap` reach the cause, and `Exit` wraps nothing | new (step 5 follow-up, Part M) |
+| `TestFail` | The text goes to both streams and the error carries a status; a plain error is exit 1 and keeps its cause for `errors.Is`; a nil error is a failure by `Code` 1 | new (step 5 follow-up, Part M) |
+| `TestFailFrom` | Calls before `from` answer as `rest` does (the zero `Reply` with a nil `rest`), every call from `from` on fails with the text of `err` | new (step 5 follow-up, Part M) |
 | `TestFakeCallsWith` | The recorded calls that hold every token in order, in arrival order; no match gives none and no tokens gives every call; the result is a copy | new (step 5, Part M) |
 
 ### containerart/compose
@@ -1705,7 +1717,37 @@ External package.
 | `TestVersionPassesOtherCallsToRest` | A call that is no `version -o json`, `version` with other words included, goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
 | `TestNamespacesThroughNamespaceState` | The answer is the one `kube.Client.NamespaceState` reads as `NamespaceExists`, with and without a context flag in front of the command | new (step 5, Part M) |
 | `TestNamespacesPassesOtherCallsToRest` | A call that is no namespace read (another kind, no `--ignore-not-found`, another output, no name, a delete) goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
+| `TestAskedByThroughRbacRun` | The probes `rbac.Run` sends are read back in the order made: verb, resource before a slash, the name after it (empty when none), the namespace of `-n` and the cluster-wide flag | new (step 5 follow-up, Part M) |
+| `TestAskedBySkipsOtherCalls` | A call that is no probe is skipped wherever it stands, a trailing `-n` gives no namespace, and no probes give nil | new (step 5 follow-up, Part M) |
+| `TestAfterThroughRbacRun` | The calls after the leading probes `rbac.Run` made are the ones that came next, a late probe stays, and the result is a copy | new (step 5 follow-up, Part M) |
+| `TestAfterEdges` | Only probes give none, no leading probe gives every call, and no calls give none | new (step 5 follow-up, Part M) |
+| `TestFailThroughClient` | A `Fail` reply is a command that ran and failed to the kube client: `ServerVersion` answers `ErrUnanswered` and keeps the exit code and the text | new (step 5 follow-up, Part M) |
 | `TestScriptsChain` | `CanI`, `Namespaces` and `Version` chained answer each their own command through the real client, and any other call reaches the last `rest` | new (step 5, Part M) |
+
+### capturetest, capturetest_test.go
+
+External package. The streams are process-wide, so none of these tests runs in parallel.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestStdout` | What the function writes to `os.Stdout` comes back | new (step 5 follow-up, Part M) |
+| `TestStderr` | What the function writes to `os.Stderr` comes back | new (step 5 follow-up, Part M) |
+| `TestBoth` | The two streams come back apart, and a stream nothing was written to is empty | new (step 5 follow-up, Part M) |
+| `TestRestoresTheStreams` | Both streams are replaced while the function runs and are the same files after it | new (step 5 follow-up, Part M) |
+| `TestLargeOutputDoesNotBlock` | More output than a pipe holds is drained as it is written | new (step 5 follow-up, Part M) |
+| `TestRestoresOnPanic` | A panic in the function goes on, and both streams are put back first | new (step 5 follow-up, Part M) |
+
+### filetest, filetest_test.go
+
+External package; a recording `testing.TB` stands in for a test so a failure can be read.
+
+| Test | What it covers | Source |
+| --- | --- | --- |
+| `TestWrite` | The file is made in the directory with the body and mode 0600, the path is returned, and a second write replaces it | new (step 5 follow-up, Part M) |
+| `TestWriteFileModeAndFailure` | The mode asked for is set (under the umask), an empty body is written, and a missing directory fails the test at once with the path | new (step 5 follow-up, Part M) |
+| `TestAssertMode` | A matching mode passes, a different one fails once and shows both, a missing file fails the test at once; nothing is checked on Windows | new (step 5 follow-up, Part M) |
+| `TestUmaskMode` | The mode is that of a 0666 file made here, holds no bit 0666 lacks, and is the same on a second call | new (step 5 follow-up, Part M) |
+| `TestUmaskModeFailure` | A directory that cannot be written fails the test at once | new (step 5 follow-up, Part M) |
 
 ### podman/podmantest, podmantest_test.go
 
@@ -1716,6 +1758,9 @@ External package.
 | `TestVersionThroughClient` | The answer is the one `podman.Client.Version` returns: the default `5.8.2`, and a named version as given | new (step 5, Part M) |
 | `TestVersionDefaultClearsTheFloor` | The default version passes `podman.CheckFloor` against `podman.Floor` | new (step 5, Part M) |
 | `TestVersionPassesOtherCallsToRest` | A call that is no read of the client version goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
+| `TestResolverAnswers` | A listed program resolves to its value, one listed with "" is not found (an error naming it that wraps `exec.ErrNotFound`), any other resolves to itself | new (step 5 follow-up, Part M) |
+| `TestResolverCopiesLinks` | Editing the map after the call does not change the resolver | new (step 5 follow-up, Part M) |
+| `TestResolverThroughCheckSameProgram` | The stand-in is a `podman.Resolver`: `CheckSameProgram` accepts two names of one file, refuses two files with both paths, and names the side that is not found | new (step 5 follow-up, Part M) |
 
 ### systemd/systemdtest, systemdtest_test.go
 
@@ -1724,7 +1769,7 @@ External package.
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestUnitProgramThroughClient` | The answer is the one `systemd.Client.UnitProgram` reads back as the program: the default, a named program and one with a space, on the configured, user and system managers | new (step 5, Part M) |
-| `TestUnitProgramPassesOtherCallsToRest` | A call that is no read of `ExecStart` alone (another property, two properties, no unit, another verb) goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
+| `TestUnitProgramPassesOtherCallsToRest` | A call that is no read of `ExecStart` alone (another property, two properties, no unit, another verb, another program with the same words) goes to `rest`, or gets the zero `Reply` with a nil `rest` | new (step 5, Part M) |
 
 ### atomicfile, atomicfile_test.go
 

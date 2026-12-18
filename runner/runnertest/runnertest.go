@@ -14,6 +14,7 @@ package runnertest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -78,6 +79,54 @@ func (c Call) HasTokens(tokens ...string) bool {
 // after a test swaps os.Stdout back. A captured call, an attached one and a Call built by
 // hand (not recorded by a Fake) report false. It is the test ByKind uses.
 func (c Call) Streamed() bool { return c.streamed }
+
+// Name is the program, Argv[0], or "" for a call with no argv.
+func (c Call) Name() string {
+	if len(c.Argv) == 0 {
+		return ""
+	}
+	return c.Argv[0]
+}
+
+// Args is the arguments, Argv[1:], or nil for a call with fewer than two tokens.
+func (c Call) Args() []string {
+	if len(c.Argv) < 2 {
+		return nil
+	}
+	return c.Argv[1:]
+}
+
+// Captured reports whether the call was a Run that was neither streamed nor attached: its
+// stdout went to a writer that is not the process's os.Stdout.
+func (c Call) Captured() bool { return !c.Attach && !c.streamed }
+
+// Kind names how the call ran, for a failure message and for Fake.Dump: "captured",
+// "streamed" or "attached", followed by "+stdin" when the call carried stdin (a non-nil
+// Stdin, empty included) and then "+env" when it carried environment entries, so
+// "captured+stdin", "streamed+env" and "streamed+stdin+env" are all words it can give. The
+// stdin and env themselves are never part of it.
+func (c Call) Kind() string {
+	kind := "captured"
+	switch {
+	case c.Attach:
+		kind = "attached"
+	case c.streamed:
+		kind = "streamed"
+	}
+	if c.Stdin != nil {
+		kind += "+stdin"
+	}
+	if len(c.Env) > 0 {
+		kind += "+env"
+	}
+	return kind
+}
+
+// HasPrefix reports whether the argv starts with the given tokens, each a whole token. No
+// tokens is true.
+func (c Call) HasPrefix(argv ...string) bool {
+	return len(c.Argv) >= len(argv) && slices.Equal(c.Argv[:len(argv)], argv)
+}
 
 // String renders the argv for a failure message, quoted as Echo prints it.
 func (c Call) String() string {
@@ -223,6 +272,28 @@ func (f *Fake) Calls() []Call {
 	return out
 }
 
+// Last returns a copy of the last recorded call, or the zero Call when there is none.
+func (f *Fake) Last() Call {
+	calls := f.Calls()
+	if len(calls) == 0 {
+		return Call{}
+	}
+	return calls[len(calls)-1]
+}
+
+// Dump renders every recorded call for a failure message: one line per call, ending in a
+// newline, as "N. <kind> <argv>", with N counted from 0 as the Script's n and the index
+// into Calls are, the kind from Call.Kind and the argv quoted as Call.String quotes it.
+// Stdin is never shown, since it may hold a secret, and neither is the environment. No
+// calls give "".
+func (f *Fake) Dump() string {
+	var b strings.Builder
+	for i, c := range f.Calls() {
+		fmt.Fprintf(&b, "%d. %s %s\n", i, c.Kind(), c)
+	}
+	return b.String()
+}
+
 // CallsWith returns a copy of every recorded call that holds tokens by the rule of
 // Call.HasTokens (whole tokens, in the given order), in arrival order.
 func (f *Fake) CallsWith(tokens ...string) []Call {
@@ -299,6 +370,78 @@ func FailOn(token string, err error) Script {
 			return Reply{Err: err}
 		}
 		return Reply{}
+	}
+}
+
+// SameCalls reports whether a and b hold the same calls in the same order, comparing each
+// call's Argv, Stdin and Env. The writers and the Attach and streamed marks are not
+// compared, and a nil and an empty slice are the same.
+func SameCalls(a, b []Call) bool {
+	return slices.EqualFunc(a, b, func(x, y Call) bool {
+		return slices.Equal(x.Argv, y.Argv) && slices.Equal(x.Stdin, y.Stdin) && slices.Equal(x.Env, y.Env)
+	})
+}
+
+// exitError is a command that ran and failed: it carries the test's message and a status,
+// through the ExitCode method a real *exec.ExitError and exitcode.Exited have too, which is
+// what the clients read to tell a command that ran and failed from one that never started.
+type exitError struct {
+	msg   string
+	code  int
+	cause error // nil for Exit; AsExit sets it, so errors.Is and errors.As reach the cause
+}
+
+func (e exitError) Error() string { return e.msg }
+
+// Unwrap is the cause AsExit kept, nil for an error made by Exit.
+func (e exitError) Unwrap() error { return e.cause }
+
+// ExitCode is the method the clients read the status through.
+func (e exitError) ExitCode() int { return e.code }
+
+// Exit returns an error with the test's own message that carries the exit status code, as
+// a command that ran and failed does. A code below 1 is read by the clients as 1. It wraps
+// nothing; AsExit is the one that keeps a cause.
+func Exit(msg string, code int) error { return exitError{msg: msg, code: code} }
+
+// AsExit makes err a command's failure: nil stays nil, an error that already carries an
+// exit status (an ExitCode method anywhere in its chain) is returned as it is, and any
+// other becomes an exit status 1 with its text that wraps it, so errors.Is and errors.As
+// still reach the cause.
+func AsExit(err error) error {
+	if err == nil {
+		return nil
+	}
+	var st interface{ ExitCode() int }
+	if errors.As(err, &st) {
+		return err
+	}
+	return exitError{msg: err.Error(), code: 1, cause: err}
+}
+
+// Fail is the Reply of a command that failed and said why, as a real engine does: out on
+// both streams and AsExit(err) as the error, so the cause of a plain err is kept. A nil err gives exit status 1 in Code, so the
+// Reply is a failure all the same.
+func Fail(out string, err error) Reply {
+	r := Reply{Stdout: out, Stderr: out, Err: AsExit(err)}
+	if r.Err == nil {
+		r.Code = 1
+	}
+	return r
+}
+
+// FailFrom answers like rest, except that every call from index from on (the Script's n)
+// fails with Fail, its output the text of err. err must not be nil. A nil rest answers
+// the zero Reply before from.
+func FailFrom(rest Script, from int, err error) Script {
+	return func(n int, c Call) Reply {
+		if n >= from {
+			return Fail(err.Error(), err)
+		}
+		if rest == nil {
+			return Reply{}
+		}
+		return rest(n, c)
 	}
 }
 

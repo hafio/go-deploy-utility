@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/kube"
@@ -227,5 +229,130 @@ func TestScriptsChain(t *testing.T) {
 	}
 	if got := s(0, runnertest.Call{Argv: []string{"kubectl", "get", "pods"}}); got != last {
 		t.Errorf("another call answered %+v, want the last rest's reply", got)
+	}
+}
+
+// runProbes makes each probe through rbac.Run on a client over a Fake and returns the calls
+// the Fake recorded.
+func runProbes(t *testing.T, probes ...rbac.Probe) []runnertest.Call {
+	t.Helper()
+	f := &runnertest.Fake{Script: kubetest.CanI(nil)}
+	c, err := kube.New(f.Setup(io.Discard, io.Discard), kube.Config{Context: "prod"})
+	if err != nil {
+		t.Fatalf("kube.New: %v", err)
+	}
+	for _, p := range probes {
+		if _, err := rbac.Run(context.Background(), c, p); err != nil {
+			t.Fatalf("rbac.Run(%v): %v", p, err)
+		}
+	}
+	return f.Calls()
+}
+
+// TestAskedByThroughRbacRun: the probes rbac.Run sends are read back in the order made, with
+// the verb, the resource before a slash, the name after it (empty when none), the namespace
+// of `-n` and the cluster-wide flag.
+func TestAskedByThroughRbacRun(t *testing.T) {
+	calls := runProbes(t,
+		rbac.Probe{Verb: "get", Resource: "pods", Namespace: "prod"},
+		rbac.Probe{Verb: "create", Resource: "namespaces"},
+		rbac.Probe{Verb: "get", Resource: "pods", Subresource: "log", Name: "web-0", Namespace: "prod"},
+		rbac.Probe{Verb: "list", Resource: "pods", AllNamespaces: true},
+		rbac.Probe{Verb: "delete", Resource: "namespaces", Name: "team-a"},
+		rbac.Probe{Verb: "get", Resource: "pods"},
+	)
+	want := []kubetest.Asked{
+		{Verb: "get", Resource: "pods", Namespace: "prod"},
+		{Verb: "create", Resource: "namespaces", AllNamespaces: true},
+		{Verb: "get", Resource: "pods", Name: "web-0", Namespace: "prod"},
+		{Verb: "list", Resource: "pods", AllNamespaces: true},
+		{Verb: "delete", Resource: "namespaces", Name: "team-a", Namespace: "team-a"},
+		{Verb: "get", Resource: "pods"},
+	}
+	if got := kubetest.AskedBy(calls); !slices.Equal(got, want) {
+		t.Errorf("AskedBy = %+v, want %+v", got, want)
+	}
+}
+
+// TestAskedBySkipsOtherCalls: a call that is no probe is skipped wherever it stands, a
+// trailing `-n` with no name gives no namespace, and no probes give nil.
+func TestAskedBySkipsOtherCalls(t *testing.T) {
+	calls := []runnertest.Call{
+		{Argv: []string{"kubectl", "get", "pods"}},
+		{Argv: []string{"kubectl", "auth", "can-i", "get", "pods", "-n"}},
+		{Argv: []string{"kubectl", "apply", "-f", "-"}},
+		{Argv: []string{"kubectl", "auth", "can-i", "get"}},
+		{Argv: []string{"kubectl", "auth", "can-i", "list", "secrets/db", "-n", "a", "--all-namespaces"}},
+	}
+	want := []kubetest.Asked{
+		{Verb: "get", Resource: "pods"},
+		{Verb: "list", Resource: "secrets", Name: "db", Namespace: "a", AllNamespaces: true},
+	}
+	if got := kubetest.AskedBy(calls); !slices.Equal(got, want) {
+		t.Errorf("AskedBy = %+v, want %+v", got, want)
+	}
+	if got := kubetest.AskedBy(calls[:1]); got != nil {
+		t.Errorf("AskedBy of no probes = %+v, want nil", got)
+	}
+	if got := kubetest.AskedBy(nil); got != nil {
+		t.Errorf("AskedBy(nil) = %+v, want nil", got)
+	}
+}
+
+// TestAfterThroughRbacRun: the calls after the leading probes rbac.Run made are the ones
+// that came next, a probe after another call stays, and the result is a copy.
+func TestAfterThroughRbacRun(t *testing.T) {
+	f := &runnertest.Fake{Script: kubetest.CanI(kubetest.Namespaces(nil))}
+	c, err := kube.New(f.Setup(io.Discard, io.Discard), kube.Config{})
+	if err != nil {
+		t.Fatalf("kube.New: %v", err)
+	}
+	ctx := context.Background()
+	for _, p := range []rbac.Probe{{Verb: "get", Resource: "pods"}, {Verb: "create", Resource: "pods"}} {
+		if _, err := rbac.Run(ctx, c, p); err != nil {
+			t.Fatalf("rbac.Run: %v", err)
+		}
+	}
+	if _, _, err := c.NamespaceState(ctx, "prod"); err != nil {
+		t.Fatalf("NamespaceState: %v", err)
+	}
+	if _, err := rbac.Run(ctx, c, rbac.Probe{Verb: "delete", Resource: "pods"}); err != nil {
+		t.Fatalf("rbac.Run: %v", err)
+	}
+	after := kubetest.After(f.Calls())
+	if len(after) != 2 || !after[0].HasTokens("get", "namespace", "prod") || !after[1].HasTokens("auth", "can-i", "delete") {
+		t.Errorf("After = %v, want the namespace read and the late probe", after)
+	}
+	after[0].Argv[0] = "changed"
+	if f.Calls()[2].Argv[0] != "kubectl" {
+		t.Error("editing a returned call changed the record")
+	}
+}
+
+// TestAfterEdges: only probes give none, no probes at the start give every call, and no
+// calls give none.
+func TestAfterEdges(t *testing.T) {
+	probe := runnertest.Call{Argv: []string{"kubectl", "auth", "can-i", "get", "pods"}}
+	other := runnertest.Call{Argv: []string{"kubectl", "get", "pods"}}
+	if got := kubetest.After([]runnertest.Call{probe, probe}); len(got) != 0 {
+		t.Errorf("After of only probes = %v, want none", got)
+	}
+	if got := kubetest.After([]runnertest.Call{other, probe}); len(got) != 2 {
+		t.Errorf("After with no leading probe = %v, want every call", got)
+	}
+	if got := kubetest.After(nil); len(got) != 0 {
+		t.Errorf("After(nil) = %v, want none", got)
+	}
+}
+
+// TestFailThroughClient: a Fail reply is a command that ran and failed to the kube client:
+// the server version read answers ErrUnanswered and keeps the exit code and the text.
+func TestFailThroughClient(t *testing.T) {
+	c := client(t, runnertest.Seq(runnertest.Fail("Unable to connect to the server\n", runnertest.Exit("exit status 1", 7))))
+	_, _, err := c.ServerVersion(context.Background())
+	var e *runner.Error
+	if !errors.Is(err, runner.ErrUnanswered) || !errors.As(err, &e) || e.Code != 7 ||
+		!strings.Contains(e.Stderr, "Unable to connect") {
+		t.Errorf("ServerVersion = %v, want ErrUnanswered with code 7 and the text", err)
 	}
 }

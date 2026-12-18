@@ -2,7 +2,10 @@ package podmantest_test
 
 import (
 	"context"
+	"errors"
 	"io"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/podman"
@@ -67,5 +70,69 @@ func TestVersionPassesOtherCallsToRest(t *testing.T) {
 	}
 	if got := podmantest.Version(nil, "")(0, runnertest.Call{Argv: []string{"podman", "ps"}}); got != (runnertest.Reply{}) {
 		t.Errorf("nil rest answered %+v, want the zero Reply", got)
+	}
+}
+
+// TestResolverAnswers: a listed program resolves to its value, one listed with an empty
+// value is not found (an error that names the program and wraps exec.ErrNotFound), and any
+// other program resolves to itself.
+func TestResolverAnswers(t *testing.T) {
+	resolve := podmantest.Resolver(map[string]string{
+		"podman":    "/usr/bin/podman",
+		"/bin/pm":   "/usr/bin/podman",
+		"missing":   "",
+		"docker-pm": "/opt/podman/bin/podman",
+	})
+	for program, want := range map[string]string{
+		"podman":      "/usr/bin/podman",
+		"/bin/pm":     "/usr/bin/podman",
+		"docker-pm":   "/opt/podman/bin/podman",
+		"/usr/bin/pm": "/usr/bin/pm",
+		"unlisted":    "unlisted",
+		"":            "",
+	} {
+		if got, err := resolve(program); err != nil || got != want {
+			t.Errorf("resolve(%q) = %q, %v, want %q", program, got, err, want)
+		}
+	}
+	got, err := resolve("missing")
+	if err == nil || got != "" || !errors.Is(err, exec.ErrNotFound) || !strings.Contains(err.Error(), "missing") {
+		t.Errorf("resolve(missing) = %q, %v, want an error naming it that wraps exec.ErrNotFound", got, err)
+	}
+}
+
+// TestResolverCopiesLinks: editing the map after the call does not change the resolver.
+func TestResolverCopiesLinks(t *testing.T) {
+	links := map[string]string{"podman": "/usr/bin/podman"}
+	resolve := podmantest.Resolver(links)
+	links["podman"] = "/changed"
+	if got, _ := resolve("podman"); got != "/usr/bin/podman" {
+		t.Errorf("resolve(podman) = %q, want the link as first given", got)
+	}
+}
+
+// TestResolverThroughCheckSameProgram: the stand-in is a podman.Resolver, and
+// podman.CheckSameProgram accepts two names that link to one file, refuses two that do
+// not with both paths, and names the side that is not found.
+func TestResolverThroughCheckSameProgram(t *testing.T) {
+	links := map[string]string{
+		"podman":     "/usr/bin/podman",
+		"/bin/pm":    "/usr/bin/podman",
+		"/opt/other": "/opt/other-real",
+		"gone":       "",
+	}
+	var resolve podman.Resolver = podmantest.Resolver(links)
+	if err := podman.CheckSameProgram("", "/bin/pm", resolve); err != nil {
+		t.Errorf("two names of one file = %v, want nil", err)
+	}
+	err := podman.CheckSameProgram("", "/opt/other", resolve)
+	if err == nil || !strings.Contains(err.Error(), "/usr/bin/podman") || !strings.Contains(err.Error(), "/opt/other-real") {
+		t.Errorf("two files = %v, want an error naming both", err)
+	}
+	if err := podman.CheckSameProgram("gone", "/bin/pm", resolve); !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("an unresolvable cli = %v, want an error that wraps exec.ErrNotFound", err)
+	}
+	if err := podman.CheckSameProgram("", "gone", resolve); !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("an unresolvable unit program = %v, want an error that wraps exec.ErrNotFound", err)
 	}
 }

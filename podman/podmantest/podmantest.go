@@ -1,6 +1,7 @@
-// Package podmantest holds the script a podman test needs for the command the podman
-// client sends on its own. Version answers the read of the client version, so a tool's
-// tests clear the podman floor without writing the reply twice.
+// Package podmantest holds what a podman test needs in place of the host. Version is the
+// script that answers the read of the client version the podman client sends on its own, so
+// a tool's tests clear the podman floor without writing the reply twice. Resolver stands in
+// for the program resolver (podman.Resolver), so a program check needs no files.
 //
 // The script reads the command by whole tokens and ignores whatever the client puts in
 // front of it. The package imports runner/runnertest and the standard library only. It
@@ -8,6 +9,9 @@
 package podmantest
 
 import (
+	"fmt"
+	"maps"
+	"os/exec"
 	"slices"
 
 	"github.com/hafio/go-deploy-utility/runner/runnertest"
@@ -40,4 +44,23 @@ func Version(rest runnertest.Script, version string) runnertest.Script {
 func isVersionRead(argv []string) bool {
 	want := []string{"version", "--format", "{{.Client.Version}}"}
 	return len(argv) >= len(want) && slices.Equal(argv[len(argv)-len(want):], want)
+}
+
+// Resolver returns a stand-in for podman.Resolver, the function that turns a program as
+// written into the real file it runs. A program listed in links resolves to its value; one
+// listed with an empty value is not found, an error that names the program and wraps
+// exec.ErrNotFound, as runner.Resolve's does; any other program resolves to itself. links
+// is copied.
+func Resolver(links map[string]string) func(string) (string, error) {
+	links = maps.Clone(links)
+	return func(program string) (string, error) {
+		target, listed := links[program]
+		switch {
+		case !listed:
+			return program, nil
+		case target == "":
+			return "", fmt.Errorf("%s: not found on PATH: %w", program, exec.ErrNotFound)
+		}
+		return target, nil
+	}
 }

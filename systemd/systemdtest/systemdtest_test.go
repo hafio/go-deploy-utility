@@ -48,7 +48,7 @@ func TestUnitProgramThroughClient(t *testing.T) {
 
 // TestUnitProgramPassesOtherCallsToRest: a call that is no read of ExecStart alone goes to
 // rest, or gets the zero Reply with a nil rest: another property, two properties, no unit,
-// another verb.
+// another verb, another program with the same words.
 func TestUnitProgramPassesOtherCallsToRest(t *testing.T) {
 	rest := func(n int, c runnertest.Call) runnertest.Reply { return runnertest.Reply{Stdout: c.String(), Code: n} }
 	s := systemdtest.UnitProgram(rest, "")
@@ -60,6 +60,8 @@ func TestUnitProgramPassesOtherCallsToRest(t *testing.T) {
 		{"systemctl", "show", "a.service"},
 		{"systemctl", "--user", "restart", "a.service"},
 		{"loginctl", "show-user", "me"},
+		{"loginctl", "show", "a.service", "-p", "ExecStart"},
+		{"/usr/bin/systemctl", "show", "a.service", "-p", "ExecStart"},
 		{"show"},
 		nil,
 	} {
