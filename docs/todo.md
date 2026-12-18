@@ -1367,6 +1367,103 @@ that ends with `-` (found in step 2 of the adoption round, 2026-12-15).
 
 - The wording, as its own small step: M only adds during the adoption round.
 
+## 24. The spread keeps replicas apart per host only
+
+Raised 2026-12-18 from a question in the solace-util session: how the tools place pods on a
+Kubernetes node group (an EKS node group, a GKE or AKS node pool, a MachineSet, a Karpenter
+NodePool). Kubernetes sees a node group only as node labels and taints, so a pod targets one
+with a node selector or node affinity, plus a toleration when the group is tainted. No
+provider-specific key is wanted, and both tools can do this today. This item and item 25 are
+the gaps in what the module owns. Recorded only: nothing is decided or built.
+
+Code read 2026-12-18 at solmq-conn-util 38aa220 and solace-util db866a1, both on
+`adopt/go-deploy-utility`.
+
+### Goal
+
+The shared `kubernetes.placement.spread` says what it keeps the replicas apart across, and
+both tools write it the same way.
+
+### Today
+
+- `envblock.Placement` (`envblock/blocks.go:207-210`) holds only `spread`: empty, `none`,
+  `preferred` or `required`. Its comment and docs/env-keys.md say a tool turns it into its
+  own affinity; neither says across what.
+- Both tools write one `podAntiAffinity` term on `kubernetes.io/hostname`, a preference of
+  weight 100 or a requirement:
+  - solmq-conn-util: `affinity` in `internal/deploy/deploy.go:478-508`, matched on the
+    Deployment's own `app` label.
+  - solace-util: `podTerms` in `internal/render/brokercr.go:505-525`, matched on
+    `app.kubernetes.io/name: pubsubpluseventbroker` in the namespaces of
+    `antiAffinityNamespaces` (the broker's own by default, `internal/config/load.go:380-386`)
+    with `antiAffinityWeight` (100 by default). It keeps a broker pod off a node that runs a
+    pod of any broker in those namespaces, not only of its own HA group.
+- Neither writes a zone term or `topologySpreadConstraints`. A node group that spans zones
+  gets no zone spread: the operator sets `spread: none` and writes a `podAntiAffinity` term
+  on `topology.kubernetes.io/zone` by hand (solmq-conn-util under
+  `kubernetes.placement.affinity`, solace-util under `kubernetes.placement.podAntiAffinity`).
+- Both refuse a stated `podAntiAffinity` beside a spread that is not `none`: solmq-conn-util
+  in `checkSpreadAndAffinity` (`internal/validate/validate.go:1064-1081`), solace-util in
+  `internal/config/shared.go:154-157`. A zone term therefore replaces the host spread; it
+  cannot be added to it.
+- The parity body has no rule on the spread.
+
+### Undecided
+
+- Whether the shared block states what the spread is across: the host only (today's
+  behaviour, then written down), or the host and the zone.
+- If the zone: another `spread` word, a key of its own, or `topologySpreadConstraints` in
+  place of the anti-affinity term.
+- Whether a stated anti-affinity term may stand beside the spread instead of replacing it.
+- Whether solace-util's term matches its own HA group only, not every broker in the
+  namespaces.
+- Whether the spread becomes a rule in `paritydoc/body.md`.
+
+## 25. The two tools spell node placement differently
+
+Raised 2026-12-18 with item 24, from the same question. Recorded only.
+
+### Goal
+
+One spelling, one type and one grammar check for the node selector and the tolerations of
+`kubernetes.placement`, or the difference recorded as a divergence.
+
+### Today
+
+- solmq-conn-util (`internal/spec/kubernetes.go:18-50`) takes Kubernetes' own words for its
+  pod: `nodeSelector` (a map), `tolerations` (Kubernetes' own fields, `tolerationSeconds`
+  included) and `affinity` (one verbatim block of `nodeAffinity`, `podAffinity` and
+  `podAntiAffinity`; validate checks its outline, the API server the rest). It hands them to
+  the module's `kubernetes.Placement` (`internal/deploy/deploy.go:349-350` and `433-440`),
+  which holds each selector key and value to the label grammar and each toleration to its
+  operators and effects (`containerart/kubernetes/pod.go:211-240`).
+- solace-util (`internal/config/config.go:775-830`) writes the broker's custom resource,
+  which takes one `nodeAssignment` entry per role, so its selector and tolerations are per
+  role: `labelsPrimary`, `labelsBackup` and `labelsMonitor` (strings `key:value`, written as
+  `nodeSelector`), `tolerationsPrimary`, `tolerationsBackup` and `tolerationsMonitor`
+  (strings `key=value:Effect` or `key:Effect`). `nodeAffinity` (`preferred`, `required`),
+  `podAffinity`, `podAntiAffinity`, `antiAffinityNamespaces` and `antiAffinityWeight` apply
+  to every role.
+- solace-util holds a label entry only to having a key (`requireKeyValue`,
+  `internal/config/validate.go:439-449`) and reads no toleration at load. Both halves are
+  quoted where they are written (`internal/render/brokercr.go:414-424`, `parseToleration` at
+  `:571`). Quoting keeps the YAML sound but does not hold the values to Kubernetes' label and
+  effect grammar, which the rule for values written into an artifact asks for at load; a
+  value Kubernetes refuses reaches the cluster.
+- The owner's ruling of 2026-12-12 (F1) gives Kubernetes keys Kubernetes' own words.
+  solmq-conn-util's placement keys follow it; solace-util's per-role strings came before it.
+
+### Undecided
+
+- One shared spelling and type for the node selector and the tolerations in `envblock`, in
+  Kubernetes' own shape, with one grammar check; solace-util would then need a per-role form.
+- Or the difference recorded as a divergence in `paritydoc/body.md`, each tool keeping its
+  own.
+- Either way, whether solace-util holds its labels and tolerations to the module's checks at
+  load.
+- Whether `affinity` is shared too: solmq-conn-util takes one verbatim block, solace-util
+  three typed blocks.
+
 ## Inputs from the solace-util review to items 1 to 4 and 9
 
 Decided in solace-util on 2026-11-13. These add no item. The IDs are from solace-util's
