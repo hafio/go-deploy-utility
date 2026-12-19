@@ -647,6 +647,33 @@ tools from the `adopt/go-deploy-utility` branch; step 1 (the env file) has no en
 - [ ] Step 3, a `cli` key naming a program other than the standard one (`podman-remote`, an
       absolute path): the info line names it, and every command runs through it.
 
+## AH: the adoption round, step 6 (not yet run)
+
+Both tools, unless one is named.
+
+- [ ] `systemctl --user stop <absent>.service; echo $?` on a host: record the exit code (5 is
+      expected for a unit that is not loaded).
+- [ ] Podman: `remove` twice. The second run prints `[info] <unit> is not installed; nothing
+      to stop`, removes the secrets the env file names and exits 0.
+- [ ] Podman: write a unit file by hand without `daemon-reload`, then `remove`: `[info] <unit>
+      is not loaded; nothing to stop`, the file is removed and the remove exits 0.
+- [ ] Kubernetes: time one real broker `remove` (solace-util) against the 300s bound. Hold a
+      PVC with a finalizer so the delete reaches its bound: `[fail] the deletion was asked for
+      and goes on in the cluster: kubectl stopped waiting after 300s`, the namespace is kept,
+      exit 1; a second `remove` after the finalizer is cleared finishes with exit 0.
+- [ ] Kubernetes: switch the kubeconfig's current context in another terminal while `remove`
+      waits at its question; every call still reaches the context on the platform line.
+- [ ] Kubernetes: run from a pod with a service account and no kubeconfig context: the platform
+      line says `no kubeconfig context; acting as the pod's service account` and the run goes
+      on. With an unreadable kubeconfig the run stops before anything runs, exit 1.
+- [ ] solace-util: a replication site with its own cluster: its mate channel and secret read
+      carry that cluster's context.
+- [ ] Docker: `stop`, then restart the docker daemon: with `docker.restart: always` the
+      container starts again. Podman: `stop`, then reboot: the unit starts again at boot (a
+      rootless unit with linger).
+- [ ] solmq-conn-util, rootless podman with linger off: decline the deploy question; linger
+      stays off. Answer yes; linger is enabled before the unit is written.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

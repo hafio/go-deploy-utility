@@ -305,7 +305,11 @@ Asked at a step's go-ahead, with that step's note (each is listed in the readers
   built and committed 2026-12-18 (M 9a30e73, A 079a52e, B 8a10693). Its follow-up, the common
   test support into M ("consolidate all common stuff into library"), is drafted in
   [step 5, test support](2026-12-18-plan-adoption-step-5-test-support.md); answered (all A),
-  approved, built and gated 2026-12-18.
+  approved, built and gated 2026-12-18; committed (M 6059419, A 05a008e, B 8b0c01a).
+- Step 6: the parity body (list 1 of plan AD, the floor, "refuse what cannot be applied") and
+  both tools' docs. Drafted 2026-12-18 in [step 6](2026-12-18-plan-adoption-step-6.md), with
+  seven choices, answered 2026-12-19 with 1B (the four rules of list 1 built in the step),
+  then choices 8 to 12; approved ("start"), built and gated 2026-12-19 in three stages.
 - Last step: N35 (drop it, or apply it to every `Check` twin); the names N19, N66 and N32
   left open.
 

@@ -606,6 +606,18 @@ Decided 2026-11-14:
 
 - What a repeat removal prints, and whether secrets left behind by a failed run are removed.
 
+### Closed 2026-12-19
+
+Built in step 6 of the adoption round
+([step 6](design/2026-12-18-plan-adoption-step-6.md), choices 8A and 10A), parity rule 21. A
+podman remove reads the unit's load state first; a unit systemd does not know is never
+stopped, with `[info] <unit> is not installed; nothing to stop`, or `is not loaded` when its
+file is still on disk, which is then removed and systemd reloaded. After the unit is gone,
+and after `compose down` on docker, the engine is asked whether the container is gone, and
+the remove fails if it is not; only then are the podman secrets removed, those the unit file
+names or, with no unit file, those the env file derives (solmq-conn-util gained this). The
+host check is a smoke row ([smoke.md](smoke.md), step 6).
+
 Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
 ## 10. One deploy digest for podman units
@@ -736,6 +748,16 @@ continues. A refused `whoami`, or a cluster older than 1.28, warns and continues
 
 - Whether solmq-conn-util prints the resolved context, for example on its "acting on" line.
 
+### Closed 2026-12-19
+
+Built in step 6 of the adoption round
+([step 6](design/2026-12-18-plan-adoption-step-6.md), choices 9A and 11A), parity rule 22,
+on `kube.Client.Pin`. Both tools pin every kubectl call of a run, and the platform line names
+the context (`:: platform: kubernetes (from ./env.yaml; context prod)`). With no context, as
+inside a pod, the line says the run acts as the pod's service account and nothing is pinned;
+`WhoAmI` stays unbuilt. A context that cannot be read for any other reason stops the run,
+exit 1. solace-util pins its mate channel and a site's own cluster the same way.
+
 Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
 ## 12. A bound on every delete
@@ -782,6 +804,17 @@ rollout one. The owner times one real broker remove before the tag, and the defa
 - Whether the timeout arrives as a parameter or in an options struct.
 - Whether solace-util goes on to delete its Secrets after the custom resource's delete
   timed out.
+
+### Closed 2026-12-19
+
+Built in step 6 of the adoption round
+([step 6](design/2026-12-18-plan-adoption-step-6.md), choice 2A), parity rules 1 and 9. Every
+delete carries `--timeout=300s` (`kube.DefaultDeleteTimeout`). One that reaches its bound
+prints `[fail] the deletion was asked for and goes on in the cluster: kubectl stopped waiting
+after 300s` with a line to run remove again, deletes nothing after it, keeps the namespace
+with a `[warn]`, and the remove ends `[fail] remove kubernetes`, exit 1. A namespace delete
+that reaches its bound fails the remove too. The owner's timing of a real broker remove is a
+smoke row.
 
 Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
@@ -868,6 +901,15 @@ from its flag, help, docs, completions and tests. Its 100000 cap stays its own.
 - Whether the `Logs` builders refuse a bad value themselves, now that item 4 gives them an
   error result.
 - Whether `Since` gets the same shared check.
+
+### Closed 2026-12-19
+
+Built in step 6 of the adoption round
+([step 6](design/2026-12-18-plan-adoption-step-6.md)), parity rule 6. Both tools take a count
+only and refuse `all` as a usage error (exit 2); leaving the flag out reads every line, and
+solace-util's `0` reads only what is logged next. solmq-conn-util keeps its 100000 cap and
+gained `-f`. No shared check was added: `runner.LogOptions.Tail` is a count by type, and the
+module's clients already refuse a negative `Tail` or `Since`.
 
 Parity wording: [plan AD](design/2026-12-11-plan-edit-lists.md).
 
