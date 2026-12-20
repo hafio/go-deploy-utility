@@ -126,16 +126,12 @@ func TestRenderArtifactChecks(t *testing.T) {
 		if n := strings.Count(got, "\n"+posture.ComposeLines); n != 1 {
 			t.Errorf("%s: posture.ComposeLines written %d times at service indent, want 1", g.name, n)
 		}
-		hosts := artifacttest.HostNetwork()
 		if g.name == "b_host" {
 			if n := strings.Count(got, "\n    network_mode: host\n"); n != 1 {
 				t.Errorf("%s: want the one network_mode: host line, got %d", g.name, n)
 			}
-			hosts = hosts[1:]
 		}
-		if err := artifacttest.CheckAbsent(got, hosts); err != nil {
-			t.Errorf("%s: HostNetwork: %v", g.name, err)
-		}
+		artifacttest.AssertNetwork(t, g.name, got, g.file.Service.Network)
 	}
 }
 

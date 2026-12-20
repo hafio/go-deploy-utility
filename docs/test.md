@@ -1,12 +1,9 @@
 # Tests
 
-> [!WARNING]
-> **Not a supported Solace product.** `go-deploy-utility` was created by Solace
-> Professional Services and is supported only by Solace Professional Services --
-> not by Solace Support. For help with this module, contact your Solace
-> Professional Services representative rather than opening a Solace Support
-> case. This notice covers this module only, not the Solace products that the
-> tools built on it deploy.
+> [!IMPORTANT]
+> **Supported by Solace Professional Services only.** `go-deploy-utility` was
+> created by Solace Professional Services, who support it. For help with this
+> module, contact your Solace Professional Services representative.
 
 Every test in this module is listed here by file and name. A test lifted from
 one of the tools keeps its original name, and its row names the source.
@@ -21,7 +18,7 @@ both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-162 test files, 1395 test functions. Two are not tests, and both are os/exec
+160 test files, 1304 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -39,32 +36,31 @@ helper-process shims that the tests re-execute as a child:
 | abbrev | 1 | 15 |
 | notice | 1 | 10 |
 | notice/noticetest | 1 | 15 |
-| paritydoc | 1 | 9 |
+| paritydoc | 1 | 7 |
 | charset | 2 | 9 |
 | tilde | 1 | 8 |
-| confirm | 3 | 39 |
-| execguard | 2 | 27 |
+| confirm | 3 | 33 |
 | envref | 1 | 10 |
 | runner | 6 | 73 |
 | runner/runnertest | 1 | 38 |
-| containerart/compose | 5 | 35 |
-| containerart/quadlet | 6 | 41 |
-| containerart/artifacttest | 1 | 26 |
+| containerart/compose | 5 | 34 |
+| containerart/quadlet | 6 | 40 |
+| containerart/artifacttest | 1 | 25 |
 | containerart/kubernetes | 17 | 81 |
 | containerart/workload | 12 | 80 |
 | containerart/writer | 6 | 32 |
-| podman | 9 | 74 |
+| podman | 9 | 59 |
 | podman/podmantest | 1 | 6 |
-| systemd | 6 | 45 |
+| systemd | 6 | 42 |
 | systemd/systemdtest | 1 | 2 |
 | rootless | 3 | 44 |
-| containercli | 12 | 116 |
-| containercli/inspect | 1 | 14 |
-| watch | 2 | 23 |
+| containercli | 12 | 105 |
+| containercli/inspect | 1 | 11 |
+| watch | 2 | 24 |
 | watch/watchtest | 1 | 4 |
-| kube | 16 | 139 |
-| kube/rbac | 2 | 18 |
-| kube/nsgate | 5 | 44 |
+| kube | 16 | 128 |
+| kube/rbac | 2 | 17 |
+| kube/nsgate | 5 | 34 |
 | kube/kubetest | 1 | 15 |
 | atomicfile | 2 | 31 |
 | goldentest | 1 | 9 |
@@ -79,7 +75,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **162** | **1395** |
+| **Total** | **160** | **1304** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -173,25 +169,25 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | --- | --- | --- |
 | `TestNoticeMatchesCommittedBlocks` | The renderer reproduces the A, B and M notices byte for byte | new |
 | `TestNoticeLineWidth` | Lines fit 80 columns, are quoted, and an over-long word gets its own line | new |
-| `TestNewRejectsBadInput` | Every invalid name, kind and covers value is refused with the field and value named | new |
+| `TestNewRejectsBadInput` | Every invalid name and kind is refused with the field and value named | new |
 | `TestRenderedFormsAreASCII` | Every rendered form is printable ASCII | new, from A `support_test.go` |
 | `TestPlainStripsMarkup` | The words-only form A compares its generator page against | new |
-| `TestShortMatchesVersionForm` | The one line a `version` prints under its blank line, `Supported by Solace Professional Services only` | new, changed (AG) |
+| `TestSupportIsTheNoticeHeadline` | `Support` is `Supported by Solace Professional Services only`, and the notice opens with it in bold and a period | new |
 | `TestLinesReturnsFreshSlice` | Returned slices are not shared | new |
 | `TestZeroNoticeRendersNothing` | A Notice built without New renders nothing | new |
-| `TestVersionBlockIsTheVersionLines` | The first line is name, version, the Go version and `os/arch`, then an empty line, then `Short()`, and editing the result does not change the next call's | new (AB), changed (AG) |
+| `TestVersionBlockIsTheVersionLines` | The first line is name, version, the Go version and `os/arch`, then an empty line, then `Support`, and editing the result does not change the next call's | new (AB) |
 | `TestMustReturnsWhatNewReturnsAndPanicsOnABadName` | `Must` returns what `New` returns and panics with `notice.Must: ` and `New`'s error on a bad name | new (AB) |
 
 ### notice/noticetest, noticetest_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestCheckAcceptsBothToolShapes` | B's strict placement and A's generated-doc placement | new |
+| `TestCheckAcceptsCommentsBetweenTitleAndNotice` | Title then notice, and title then any number of HTML comments (one line or several) then notice, pass | new |
+| `TestCheckRejectsAnythingElseBetweenTitleAndNotice` | Prose or a heading before the notice, a comment never closed, text after a comment, and a missing blank line are refused | new |
 | `TestCheckCRLF` | CRLF and mixed line endings pass | new, from A `normLF` |
 | `TestCheckRejectsMissingNotice` | The error carries the block to paste | new |
 | `TestCheckRejectsAlteredNotice` | A changed line is named with got and want; a truncated notice is reported | new |
 | `TestCheckRequiresBlankLines` | A blank line is required before and after the notice | new, from A `assertNoticeAtTop` |
-| `TestCheckNoticeBelowFirstSection` | The notice must come before the first section heading | new, from A `assertNoticeAtTop` |
 | `TestCheckRequiresH1` | Line 1 must be the title | new, from B |
 | `TestCheckZeroNotice` | An unbuilt notice is refused | new |
 | `TestCheckDocsGlobExcludesHandoff` | The default glob does not descend into `docs/` subfolders | new |
@@ -207,19 +203,16 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestBodyShape` | The embedded body is plain ASCII with LF endings and one final newline, and opens with its intro paragraph | new |
-| `TestBodyIsACopy` | Callers get a copy | new |
 | `TestCheckAcceptsEitherToolsNotice` | Both tools' notices pass; a longer notice is the notice gate's concern | new |
 | `TestCheckCRLF` | A CRLF page passes | new |
 | `TestCheckTitle` | A changed or padded title fails with both shown | new |
 | `TestCheckBoundaryStructure` | Each break in the frame around the body is named | new |
 | `TestCheckReportsFirstDifference` | Body mismatches give doc and body line numbers, both texts and the fix | new |
 | `TestCheckEmptyAndNil` | Empty input is reported without a panic | new |
-| `TestComposeRoundTrip` | Composed pages pass; a bad notice block is refused | new |
 
 ### charset, charset_test.go
 
-External package. The rows of the first four tests come from `execguard.TestExportedCharset`,
-which stays where it is; no test of these names existed in `execguard`.
+External package. The first four tests hold the character rules of `charset`.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -271,80 +264,31 @@ names and rows unchanged.
 | `TestPromptKeepsBufferedAnswersForLaterQuestions` | Two answers in one write serve two questions | B `internal/cli/cli_test.go`, over a Prompter |
 | `TestPromptSeamsBeatStdin` | Seams are used and the real stdin is never read | B `internal/cli/cli_test.go`, over a Prompter |
 | `TestPrompterDefaultsFromZeroOptions` | Empty options and a nil Prompter fall back to the defaults | new |
-| `TestGateNoPromptSkipsEverything` | `--no-prompt` confirms without probing, asking or reading | new |
-| `TestGateNonTerminalFailsNamingTheFlag` | A non-terminal fails with A's exact wording and nothing is read | new |
-| `TestGateCustomNoPromptFlagAndDoing` | The tool's flag and action text appear in the error | new |
-| `TestGateTerminalMatrix` | Each reply on a terminal, in both forms | new |
-| `TestGateUnansweredOnTerminalErrors` | End of input at the question is an error naming the flag | new |
 | `TestAskNonTerminalNeverWrites` | Ask and ReadLine refuse a non-terminal before writing or reading | new |
 | `TestAskUnansweredIsNotAnError` | Ask reports end of input as unanswered | new |
 | `TestReadLineReturnsTrimmedText` | A free-text reply comes back trimmed | new |
-| `TestNotTerminalErrorMessage` | The cause text tools embed | new |
-| `TestIsNotTerminalThroughWrapping` | The check sees through wrapping | new |
-| `TestUnansweredWrapsEOF` | The end-of-input error wraps `io.EOF` | new |
-| `TestNoPromptName` | `NoPromptName` is `no-prompt` and `DefaultNoPromptFlag` is that name with the dashes | new (T1) |
+| `TestNoPromptName` | `NoPromptName` is `no-prompt` | new (T1) |
+| `TestErrNotTerminalFromEveryProducer` | `Ask`, `ReadLine`, `AskName`, `Choose`, `Confirm` and a wrapped `ErrNotTerminal` all match `ErrNotTerminal` under `errors.Is`; a lookalike does not; the text is pinned | new (last step) |
+| `TestErrNoReplyText` | `ErrNoReply` reads `reading input: EOF`, wraps `io.EOF` and matches `Confirm`'s error | new (last step) |
+| `TestAskRefusesAnUnknownForm` | A `Form` that is neither `Lenient` nor `Strict` is an error naming it before anything is written or read, on a terminal or off one | new (last step) |
 | `TestAskNameMatchesOnlyTheExactName` | The typed name must equal the wanted one byte for byte, case included; white space around the reply is trimmed; an empty `want` never matches, even an empty reply; the prompt is written | new (T9) |
-| `TestAskNameOnANonTerminalNeitherWritesNorReads` | No terminal is a `*NotTerminalError`, with no prompt written and nothing read | new (T9) |
-| `TestAskNameEndOfInputIsUnanswered` | Input that ends before a reply is not answered and not an error, and the next message starts on a new line | new (T9) |
+| `TestAskNameOnANonTerminalNeitherWritesNorReads` | No terminal is `ErrNotTerminal`, with no prompt written and nothing read | new (T9) |
+| `TestAskNameEndOfInputIsUnanswered` | Input that ends before a reply is not answered and is `ErrNoReply`, and the next message starts on a new line | new (T9) |
 | `TestAskNameFollowsAnAskOnTheSameInput` | One write answers an `Ask` and then `AskName`, since both read through the run's one buffered reader | new (T9) |
 | `TestChooseWritesTheMenuInOneWrite` | The heading, the numbered lines and the `Choose [1-N]: ` prompt go out in one write | new (AB) |
 | `TestChooseWithoutAHeadingWritesNoHeadingLine` | An empty heading writes no heading line, and one choice reads `[1-1]` | new (AB) |
 | `TestChooseReturnsTheZeroBasedIndex` | A good reply, with spaces around it, gives its zero-based index, answered, no error | new (AB) |
 | `TestChooseRefusesAReplyThatIsNotAChoice` | `0`, N+1, a word and an empty reply are a `*ChoiceError` carrying the reply and the count, worded as the plan gives, and are answered | new (AB) |
-| `TestChooseEndOfInputIsUnanswered` | Input that ends before a reply is index 0, not answered and not an error, and the next message starts on a new line | new (AB) |
-| `TestChooseOnANonTerminalNeitherWritesNorReads` | No terminal is a `*NotTerminalError`, with no menu written and nothing read | new (AB) |
-| `TestChooseWithNoChoicesIsAnErrorBeforeAnything` | No choices is an error that is not a `*NotTerminalError`, with nothing written or read even off a terminal | new (AB) |
+| `TestChooseEndOfInputIsUnanswered` | Input that ends before a reply is index 0, not answered and `ErrNoReply`, and the next message starts on a new line | new (AB) |
+| `TestChooseOnANonTerminalNeitherWritesNorReads` | No terminal is `ErrNotTerminal`, with no menu written and nothing read | new (AB) |
+| `TestChooseWithNoChoicesIsAnErrorBeforeAnything` | No choices is an error that is not `ErrNotTerminal`, with nothing written or read even off a terminal | new (AB) |
 | `TestChooseFollowsAnAskOnTheSameInput` | One write answers an `Ask` and then `Choose`, since both read through the run's one buffered reader | new (AB) |
 | `TestChoiceErrorIsFoundThroughWrapping` | `errors.As` finds a wrapped `*ChoiceError` | new (AB) |
 | `TestConfirmApprovedSkipsEverything` | An approval the tool already holds confirms without probing, asking or reading | new (step 3) |
 | `TestConfirmTerminalMatrix` | On a terminal yes, no, blank and the strict form give their answer, the question written once; a decline is (false, nil) | new (step 3) |
-| `TestConfirmNonTerminalNamesTheWayOut` | No terminal and no approval fails at once with the exact wording naming the tool's own way out; `IsNotTerminal` holds and nothing is read | new (step 3) |
+| `TestConfirmNonTerminalNamesTheWayOut` | No terminal and no approval fails at once with the exact wording naming the tool's own way out; it matches `ErrNotTerminal` and nothing is read | new (step 3) |
 | `TestConfirmUnansweredOnTerminalErrors` | Ctrl-D at the question is an error naming the way out, wrapping `io.EOF` | new (step 3) |
-| `TestConfirmEmptyInsteadFallsBackToGateWording` | An empty way out names the no-prompt flag as `Gate` does, a custom flag included | new (step 3) |
 
-### execguard, execguard_test.go
-
-B's tests drove `*Config` accessors; here they drive `Check` and `Approve` with
-rules fixtures that mirror B's four command fields. B's Config-bound guard tests
-(validator and executor agreement, compose derivation, tilde expansion, schema
-keys) stay in B.
-
-| Test | What it covers | Source |
-| --- | --- | --- |
-| `TestCheckCommandAccepts` | Bare binaries, flag profiles, the compose subword, 8.3 names, `.exe`, approved chained runners | B `internal/config/execguard_test.go` |
-| `TestCheckCommandRejects` | About 70 rejects, each with its message; the escalator rows now say "never permitted" | B `internal/config/execguard_test.go` |
-| `TestEscalationFloorFoldsCaseBothWays` | The deny list folds case at both doors; the allowlist stays exact | B `internal/config/execguard_test.go` |
-| `TestFlagValuePositionIsNotGuaranteed` | The accepted flag-value limit, and the charset still applying there | B `internal/config/execguard_test.go` |
-| `TestFlagValueCanNameAFileToLoad` | A relative path after `docker --config` or `kubectl --kubeconfig` passes, although the binary loads and runs what it holds; the accepted limit stays visible | new |
-| `TestCharsetAgreesAcrossBothYAMLForms` | The string form's split and the list form's refusal agree on Unicode spaces | B `internal/config/execguard_test.go`, without YAML |
-| `TestGuardErrorsAreActionable` | Every message is one line, names the field and a remedy | B `internal/config/execguard_test.go` |
-| `TestAllowCommandsAccepts` | Approvals record names with `.exe` folded | B `internal/config/execguard_test.go`, over `Approve` |
-| `TestAllowCommandsRejects` | Bad approval values are refused naming the flag | B `internal/config/execguard_test.go`, over `Approve` |
-| `TestAllowCommandsRejectsEscalation` | Escalators are never approved, and the message names `<escalator> <tool> ...` | B `internal/config/execguard_test.go`, over `Approve` |
-| `TestEscalationCannotBeAllowedByAnyRoute` | Forced approvals and `Rules.Allowed` cannot carry an escalator | B `internal/config/execguard_test.go` |
-| `TestAllowedBinaryIsNotGloballyAllowed` | An approval belongs to its own Approvals value | B `internal/config/execguard_test.go` |
-| `TestCheckDeployCommandAcceptReject` | A's matrix over `strings.Fields`; `sudo podman` with approval is now refused | A `internal/validate/validate_deploycommand_test.go` |
-| `TestCheckDeployCommandEndOfFlagsMarkerMidCommand` | `--` after an allowed binary is refused | A `internal/validate/validate_deploycommand_test.go` |
-| `TestTokenCharsetRows` | A's safe-token rows in a flag-value position; `a~b` now passes | new, rows from A `TestSafeToken` |
-| `TestCheckRejectsC1Controls` | C1 controls are refused with the code point; NEL stays whitespace | new |
-| `TestCheckRejectsInvalidUTF8` | A bad byte is refused; a literal U+FFFD is not | new |
-| `TestEscalatorRefusedInEveryBarePosition` | argv[0] and subcommand position say "never permitted"; a flag value named sudo passes | new |
-| `TestEscalatorListCoversTheCategory` | All 22 names, upper case and `.exe`, through both doors | new |
-| `TestExeSuffixFoldsAnyCase` | `.exe` folds in any case; the name does not | new |
-| `TestSubwordOnlyLast` | The subword passes only in last place | new |
-| `TestRulesWiringErrors` | An empty `Field` or `Allowed`, or a `Subword` that names an escalator or is not a plain word, is a wiring error | new |
-| `TestApproveWiring` | Empty tool, no values, partial failure, repeats | new |
-| `TestScopeOmitted` | The allowlist message with and without a scope | new |
-| `TestExportedCharset` | `UnsafeChars`, `PathSeparators`, `IsControl`, `IsInvisible`, `ApproveFlag` | new |
-
-### execguard, charset_test.go
-
-External package. T1 adds the `charset` re-exports.
-
-| Test | What it covers | Source |
-| --- | --- | --- |
-| `TestCharsetReexport` | Each re-exported name equals its `charset` twin over the basic plane, `IsControl` on NEL excepted | new (T1) |
-| `TestIsControlNELStaysUntilAdoption` | `execguard.IsControl` still leaves NEL out while `charset.IsControl` includes it; the last adoption step makes them one | new (T1) |
 ### envref, envref_test.go
 
 Neither tool tests its resolver on its own: B through `Load`, A through
@@ -370,7 +314,7 @@ and B `TestLoadSecretRefErrors`.
 | --- | --- | --- |
 | `TestHelperProcess` | Not a test: the child process, in modes `echo`, `stdin`/`cat`, `both`, `fail`, `drip`, `env`, `stdiokind`, `trapint`, `ignoreint`, `orphan`, `sleep` and `killself` | A and B, merged; five modes new |
 | `TestOSRunWiresStdinToChild` | Stdin bytes, including NUL, CR and invalid UTF-8, reach the child unchanged | A `internal/runner/runner_test.go` |
-| `TestOSRunCombinesStdoutAndStderr` | `Combined` carries both streams | A `internal/runner/runner_test.go` |
+| `TestOSRunCombinesStdoutAndStderr` | `combined` carries both streams | A `internal/runner/runner_test.go` |
 | `TestOSRunNonZeroExitReturnsErrorWithOutput` | A non-zero exit is an error wrapping `*exec.ExitError`, and the output before it is kept | A `internal/runner/runner_test.go` |
 | `TestOSRunEnvReachesChildAndAmbientInherited` | Env reaches the child, the ambient environment is inherited, and a supplied entry wins | A `internal/runner/runner_test.go` |
 | `TestOSRunAcceptsAbsolutePathArgv0` | An absolute argv[0] resolves and runs | A `internal/runner/runner_test.go` |
@@ -387,9 +331,9 @@ and B `TestLoadSecretRefErrors`.
 | `TestOSAttachRefusesACmdCarryingStdinText` | Stdin bytes with Attach are refused, naming `Cmd.Stdin` | A `internal/runner/runner_test.go` |
 | `TestOSAttachRefusesANilFile` | Each nil file is refused | A `internal/runner/runner_test.go` |
 | `TestOSAttachRejectsEmptyAndUnresolvableArgv` | An empty argv and a missing binary are refused | A `internal/runner/runner_test.go` |
-| `TestOSRunSplitKeepsTheStreamsApart` | `Split` keeps a stderr warning out of stdout | A `internal/runner/runner_test.go` |
-| `TestOSRunSplitWiresStdinAndEnv` | `Split` feeds stdin and env like any run | A `internal/runner/runner_test.go` |
-| `TestOSRunSplitRejectsEmptyAndUnresolvableArgv` | `Split` refuses what Run refuses | A `internal/runner/runner_test.go` |
+| `TestOSRunSplitKeepsTheStreamsApart` | `split` keeps a stderr warning out of stdout | A `internal/runner/runner_test.go` |
+| `TestOSRunSplitWiresStdinAndEnv` | `split` feeds stdin and env like any run | A `internal/runner/runner_test.go` |
+| `TestOSRunSplitRejectsEmptyAndUnresolvableArgv` | `split` refuses what Run refuses | A `internal/runner/runner_test.go` |
 | `TestExecOutput` | `Output` returns the captured stdout | B `internal/engine/runner_test.go` |
 | `TestExecOutputFail` | A failing `Output` names the program | B `internal/engine/runner_test.go` |
 | `TestExecRun` | A streamed run succeeds; a failing one names the program | B `internal/engine/runner_test.go` |
@@ -412,7 +356,7 @@ and B `TestLoadSecretRefErrors`.
 | `TestDeadlineIsReportedAsDeadline` | A deadline is reported as `context.DeadlineExceeded`, "stopped" | new |
 | `TestCancelledBeforeStartRunsAndAnnouncesNothing` | A done context starts nothing and announces nothing | new |
 | `TestSuccessfulExitWithAHeldPipeSucceeds` | Exit 0 with a grandchild holding the pipe succeeds after the grace period, not after the grandchild | new |
-| `TestSplitAndOutputKeepBytesOnFailure` | `Split` and `Output` return the output with the error | new |
+| `TestSplitAndOutputKeepBytesOnFailure` | `split` and `Output` return the output with the error | new |
 | `TestOutputStreamsStderrLive` | `Output` captures stdout and sends stderr to the given writer | new |
 | `TestOSAttachSignalledChildIsFailure` | A session killed by a signal reports `exitcode.Failure` | new |
 | `TestAttachStartFailureIsAnError` | A file that resolves but cannot start is an error, not a status | new |
@@ -430,7 +374,7 @@ and B `TestLoadSecretRefErrors`.
 | `TestEchoRunEnvNoEnv` | No env, no annotation | B `internal/engine/runner_test.go` |
 | `TestMaskEnv` | Masking, including a malformed entry shown as the quoted key `'<malformed>'` | B `internal/engine/runner_test.go` |
 | `TestEchoOutput` | `Output` over Echo returns nil and echoes the line | B `internal/engine/runner_test.go` |
-| `TestEchoDefaultWriter` | A nil W writes to os.Stdout | B `internal/engine/runner_test.go` |
+| `TestEchoNilWriterRefuses` | A zero-value `Echo` (nil `W`) fails `Run` and `Attach` with a message naming `Echo.W`, runs nothing and writes nothing to `os.Stdout` | new (last step), replaces `TestEchoDefaultWriter` |
 | `TestEchoOutputInput` | The stdin body never reaches echoed output | B `internal/engine/runner_test.go` |
 | `TestEchoStdinAndEnvTogether` | Stdin and env annotate one line; an empty non-nil stdin shows 0 bytes | new |
 | `TestEchoRefusesWhatExecRefuses` | Echo refuses what Exec refuses, a done context included, and prints nothing | new |
@@ -465,7 +409,7 @@ is where the command runs.
 | `TestFakeZeroValue` | A zero Fake answers with the zero Reply, records, and is a `runner.Runner` | new |
 | `TestFakeRecordsCallsInOrder` | Argv, stdin, env, the writers and the Attach flag are recorded in order | new |
 | `TestFakeCopiesItsInputs` | The record survives the caller reusing its slices and a test editing `Calls`; empty stdin stays non-nil | new |
-| `TestFakeWritesScriptedStreams` | Scripted output reaches `Combined`, `Split` and `Output`; nil writers discard | new |
+| `TestFakeWritesScriptedStreams` | Scripted output reaches a merged capture, a split capture and `Output`; nil writers discard | new |
 | `TestFakeSeq` | Replies by position, the zero Reply past the end, immune to later edits | new |
 | `TestFakeFailOn` | Fails a call by argv token, not by stdin | new |
 | `TestFakeFailOnMatchesWholeTokens` | `FailOn("rm")` fails a call with an `rm` token and leaves a call whose token only contains it (`--format`, `--format=rm`) alone | new (AB) |
@@ -514,7 +458,6 @@ An internal test package, for the shipped helpers.
 | `TestQuoteMatchesBothTools` | Byte-identical to both tools' old forms, kept as inline copies (B's `%q` of `composeEscape`, A's `composeQuote`); YAML 1.1 names such as `yes` and `0123` come out quoted | new |
 | `TestQuoteEscapesUnprintable` | Newline, tab, ESC, U+2028 and U+FEFF are written as YAML escapes; printable non-ASCII stays as it is | new |
 | `TestFlowList` | Empty, a healthcheck probe, and a `$` and quotes escaped | new |
-| `TestPostureBytes` | The posture block is the five lines both tools write today | new |
 | `TestServiceSecrets` | B's golden long-syntax lines; nothing for no secrets | new |
 | `TestTopSecrets` | B's golden environment-provider lines; nothing for no secrets | new |
 
@@ -529,7 +472,7 @@ An external test package (`compose_test`), so it can import `artifacttest`. Each
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestRenderGolden` | The seven fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR | new (R3b); goldens shaped like A `internal/dockergen` and B `internal/render` files |
-| `TestRenderArtifactChecks` | Each golden passes `CheckComposePosture`, `CheckSecretTargets`, `CheckAbsent` over `Widening()` and over `HostNetwork()` (`b_host` asserts its one `network_mode: host` line instead), and holds `posture.ComposeLines` exactly once | new (R3b) |
+| `TestRenderArtifactChecks` | Each golden passes `CheckComposePosture`, `CheckSecretTargets`, `CheckAbsent` over `Widening()` and `AssertNetwork` for the network the golden states (`b_host` also asserts its one `network_mode: host` line), and holds `posture.ComposeLines` exactly once | new (R3b) |
 | `TestRenderConfigsAreSecrets` | Every compose fixture writes each config as a `secrets:` entry read from its variable, after the Spec's secrets, at the top level and in the service; no `configs:` key at either level, no `content:` and no config text in any document | new (plan AJ) |
 | `TestRenderKeyOrder` | With every field set the service keys come in the order of draft 5.3, with `cpus` after `mem_limit` and `extra_hosts` after `ports`, and the document keys in the order `name`, `services`, `networks`, `secrets` | new (R3b); plan AG; changed (plan AJ) |
 | `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value leaves its key out, `cpus` and `extra_hosts` included; no `TZ`, digest label, `start_period`, top-level `secrets:` (which holds the configs too); an empty `Network` writes the project network | new (R3b); plan AG; changed (plan AJ) |
@@ -584,7 +527,6 @@ An internal test package, for the shipped helpers.
 | `TestEscapeWritesControlsAsCEscapes` | Newline, CR, NUL, ESC and DEL become C escapes; tab and UTF-8 pass through; a newline cannot add keys to the unit | new |
 | `TestEnvironmentIsAlwaysQuoted` | B's golden lines; an empty value stays an assignment | new |
 | `TestSecretLine` | The mount line, with `%` doubled in the name and the target | new |
-| `TestPostureBytes` | The two lines both tools write today | new |
 
 #### fixtures_test.go, testdata
 
@@ -597,7 +539,7 @@ An external test package (`quadlet_test`), so it can import `artifacttest`. Each
 | Test | What it covers | Source |
 | --- | --- | --- |
 | `TestRenderGolden` | The seven fixtures render to their goldens byte for byte, twice to the same bytes, ending in exactly one LF with no CR; `File.Name` and `File.Service` | new (R4); goldens shaped like A `internal/podmangen` and B `internal/render` units |
-| `TestRenderArtifactChecks` | Each golden passes `CheckQuadletPosture`, `CheckSecretTargets`, `CheckQuadletKeys` at its floor, `CheckAbsent` over `Widening()` and over `HostNetwork()` (`b_host` asserts its one `Network=host` line instead), and holds `posture.QuadletLines` exactly once in `[Container]` | new (R4) |
+| `TestRenderArtifactChecks` | Each golden passes `CheckQuadletPosture`, `CheckSecretTargets`, `CheckQuadletKeys` at its floor, `CheckAbsent` over `Widening()` and `AssertNetwork` for the network the golden states (`b_host` also asserts its one `Network=host` line), and holds `posture.QuadletLines` exactly once in `[Container]` | new (R4) |
 | `TestRenderLineOrder` | With every field set the `[Container]` keys come in 19 positions, the 18 of the R4 plan and `AddHost` (`PodmanArgs` is one position of three lines: memory, `--cpus`, CPU list; `AddHost`, one per host name, is the next), `[Unit]` and `[Service]` and `[Install]` keys in order, sections in order, labels as identity, tool, digest | new (R4); plan AG; changed (plan AI) |
 | `TestRenderZeroValuesWriteNothing` | Each optional field at its zero value removes exactly its keys, `--cpus` and `AddHost=` included; an empty `Restart` writes `always` and an empty `Network` writes `private` | new (R4); plan AG; changed (plan AI) |
 | `TestRenderNetwork` | Empty writes `private`, each of the six words is written as it is; `host` and `none` drop the ports with no error; an unknown word is refused | new (R4) |
@@ -658,7 +600,6 @@ Package `quadlet`.
 | --- | --- | --- |
 | `TestWideningIsTheUnionOfBothTools` | Every token either tool forbade (inline copies of both lists) is still caught; the compose and quadlet spellings of host networking are not; each call returns a new slice | new; changed (step 2) |
 | `TestWideningKeysAreDenied` | Every `Widening()` token that is a compose or quadlet key name is denied by `internal/posture`, and every other token (the host-network flags included) is named as a value, a flag or a spelling with no key, so a new token must be placed | new (R2); changed (step 2) |
-| `TestHostNetwork` | Every spelling is caught, the `PodmanArgs=` flags and a case variant included; the compose and quadlet spellings stay first and second; the clean shapes carry no widening or host-network token | new |
 | `TestWideningCatchesHostNetworkFlags` | `--network=host`, `--network host`, `--net=host`, `--net host` and a case variant on a `PodmanArgs=` line are caught by `Widening()`; `Network=host`, `Network=pasta` and `--network=bridge` are not | new (step 2) |
 | `TestCheckAbsent` | Spacing, quoting and case variants and the podman flags a `PodmanArgs=` line can carry are caught, every token found is named once, and an empty token is refused | new |
 | `TestCheckComposePosture` | Missing, doubled (counted by the first line, so adjacent copies are caught), deeper-indented, incomplete and the deprecated `:` spelling fail; the whole block must appear exactly once, which is stricter than B's `Contains` check on `security_opt` | new |
@@ -1023,7 +964,7 @@ environment or file system.
 | --- | --- | --- |
 | `TestQuote` | Escapes, quotes, tabs, `\u` for a non-printing rune, `$` left alone, invalid UTF-8 as `\xNN` | new |
 | `TestQuoteDollar` | Every `$` doubled and none left single | new |
-| `TestQuoteMatchesComposeQuote` | `QuoteDollar` writes the bytes `compose.Quote` writes, over a fixed table of vectors | `compose_test.go` `TestComposeQuoteEscapes`, `TestQuoteMatchesBothTools`, `TestQuoteEscapesUnprintable` (inline copies) |
+| `TestQuoteMatchesComposeQuote` | `QuoteDollar` writes the bytes the compose renderer writes for a scalar, over a fixed table of vectors | `compose_test.go` `TestComposeQuoteEscapes`, `TestQuoteMatchesBothTools`, `TestQuoteEscapesUnprintable` (inline copies) |
 
 #### node_test.go
 
@@ -1067,7 +1008,7 @@ environment or file system.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestUnitQuoted` | `Quoted` writes the bytes of `quadlet.Environment` and `quadlet.Escape`; a newline cannot add a key | `quadlet_test.go` `TestSystemdEnvEscapes`, `TestEscapeWritesControlsAsCEscapes`, `TestEnvironmentIsAlwaysQuoted` (inline copies) |
+| `TestUnitQuoted` | `Quoted` writes the bytes the quadlet renderer writes for an environment value; a newline cannot add a key | `quadlet_test.go` `TestSystemdEnvEscapes`, `TestEscapeWritesControlsAsCEscapes`, `TestEnvironmentIsAlwaysQuoted` (inline copies) |
 | `TestUnitBare` | `%` doubled, quotes and backslashes kept (a mid-value backslash passes); a line break, another control character, `$`, a trailing backslash and a bad key refused | new; changed (R4) |
 | `TestUnitExtra` | Whitespace, a quote, a backslash or `$` refused with the key named and the value not; a bad key refused and not named | new |
 | `TestUnitSections` | Section order whatever the call order, one blank line, none after the last, `[Service]` always, the header comment first and replaceable | new |
@@ -1089,15 +1030,6 @@ command no longer reaches the module.
 | `TestCheckFloorBelowNamesBothReleases` | The `*FloorError` holds `5.2` and `5.3` as MAJOR.MINOR only (`5.2.1-rc1` shows no patch or suffix), and its text says the unit may not load and to upgrade podman | new; plan AI |
 | `TestCheckFloorUnreadable` | A version that is empty, a word, one number or marker text, and a floor that is empty, a word or one number, are plain errors and no `*FloorError`; the floor is quoted and checked first, and the version text is never echoed | new; plan AI |
 | `TestFloorIsReadByCheckFloor` | `podman.Floor` is a release `CheckFloor` reads: it passes itself and refuses 5.2.9 | new; plan AI |
-| `TestVersionArgv` | `version --format {{.Client.Version}}`, no stdin or env | new; argv from A `TestPodmanVersion` |
-| `TestCreateSecretValueOnlyOnStdin` | Below 4.7: `secret rm --ignore`, then `secret create <name> -` with the value on stdin only and never on argv | new; cases from A `TestPodmanSecretCreateRemovesThenCreatesValueOnStdin` |
-| `TestCreateSecretReplaceIsOneCall` | 4.7 and later: one `secret create --replace` with the value on stdin | new; cases from A `TestPodmanSecretCreateReplacesInOneCall` |
-| `TestCreateSecretLabelOrder` | `--replace` leads, then the labels in the order given (B's digest label) | new |
-| `TestCreateSecretEmptyValueIsNonNil` | An empty or nil value is an empty non-nil stdin, and the stdin is a copy | new |
-| `TestSecretData` | `secret inspect --showsecret --format {{.SecretData}} <name>`, with no stdin or env and the base not written through; an empty name is refused | new |
-| `TestSecretMatches` | Only the value followed by podman's one newline matches; a trailing newline in the value or the store is never trimmed into a false match | new |
-| `TestRemoveSecrets` | All names in one `secret rm --ignore`; no names is nothing to run | new; cases from A `TestPodmanSecretRemoveBatchesNames` and `TestPodmanSecretRemoveNoNamesIsNoop` |
-| `TestBuildersCopyBase` | A base with spare capacity is never written through; a multi-token base leads the argv | new |
 | `TestIDMapArgv` | B's `podman info` IDMappings template, for the uid and the gid map | new; template from B `internal/container/rootless.go` |
 | `TestQuadletDir` | Rootful is fixed; rootless follows an absolute `XDG_CONFIG_HOME` (with a drive on Windows) or falls back to `<home>/.config` | new; cases from A `TestResolveQuadletScope` and B `internal/config/config_test.go` `TestApplyDefaultsPodmanRootlessXDG` and `TestApplyDefaultsPodmanRootlessHomeDir` |
 | `TestQuadletDirRefusesRelativeXDG` | A relative `XDG_CONFIG_HOME` is refused, naming it and the fix | new |
@@ -1107,7 +1039,7 @@ command no longer reaches the module.
 | `TestEnvOnEveryCommand` | Every command of every method carries the Config's environment; the `Result` names its keys | new (T4) |
 | `TestRunOutputProgram` | Arguments follow `podman`, stdin is fed, `Output` returns stdout and writes none; none and a control character are refused with no command, naming the ops `podman (Run)` and `podman (Output)` and showing no argument | new (T4) |
 | `TestWithMovesWritersAndLeavesTheOriginal` | `With` moves an `Act`'s and a read's streams to the new writers and leaves the original alone | new (T4) |
-| `TestNeverEscalates` | Every command runs `podman` directly and no token is one of the escalation wrappers `execguard` refuses (`unshare` only as podman's own second word) | new (T4) |
+| `TestNeverEscalates` | Every command runs `podman` directly and no token is one of the escalation wrappers `Escalator` names (`unshare` only as podman's own second word) | new (T4) |
 | `TestErrorsNameOpAndNoValue` | Every method's failure names its op, keeps the code and stderr, and shows no env value or stdin byte in the error, stderr or `Result`; refusals name the op and not the name | new (T4) |
 | `TestClientVersionTrimmed` | `Client.Version` returns the version without the newline, from one `version --format` call | new; plan AI |
 | `TestClientVersionSharedWithSecrets` | One `podman version` call answers `Version` and the 4.7 question of a secret, in either order and through a copy made by `With` | new; plan AI |
@@ -1134,12 +1066,6 @@ command no longer reaches the module.
 | `TestSecretMatchesDifferentAbsentBelow47IsFalseNilError` | A different value, an absent or unreadable secret, a program that never started, a cancel, below 4.7 and an unread version are all false with a nil error and the right `ExitCode`; the inspect runs only at 4.7 or later | new (T4) |
 | `TestSecretMatchesBelow47RunsNothing` | Below 4.7 only the version is read, no `--showsecret` runs, the writers stay empty and the `Result` is the not-run one | new (T4) |
 | `TestSecretMatchesValueNeverLeaks` | A stored value carrying the marker reaches no writer, `Result` or argv, whether the read differed, failed after printing it, or was cancelled | new (T4) |
-| `TestSecretLabelsDecodes` | `secret ls --format {{.Name}}` then one `secret inspect` of every name; each row decoded at its first space, `null` as an empty non-nil `Labels`, blank lines ignored; the `Result` is the inspect; a row for every name at exit 1 is the answer with a nil error and the code in the `Result` | new (T4) |
-| `TestSecretLabelsNoSecrets` | An empty or blank listing is an empty map, the ls `Result` and no inspect | new (T4) |
-| `TestSecretLabelsPartial` | Fewer rows than names (exit 1, or exit 0), an undecodable row, a row with no space, a label that is not a string and a row for an unlisted name are `ErrPartial` with the rows read and the code and stderr kept | new (T4) |
-| `TestSecretLabelsDropsInvalidName` | A listed name that fails the store rule is left out, never put back on argv or shown, and makes the answer `ErrPartial` counting them; with none left no inspect runs | new (T4) |
-| `TestSecretLabelsFailures` | A failed or never-started ls, a failed inspect with no row (plain failure, code kept), an inspect that printed nothing (`ErrUnanswered`) and `Echo` give no rows and an error naming the op | new (T4) |
-| `TestOwned` | Product and instance compare; another instance or tool, one label only, a third-party secret, no labels, an empty identity and nil `Labels` are not owned; `managed-by` is not read; the labels `Identity.Labels` writes for an identity own it, so the keys cannot drift apart | new (T4) |
 | `TestSecretIDs` | One `secret inspect --format {{.Spec.Name}} {{.ID}}` of every name; a row for a name not asked about is ignored and a row with no ID makes `ErrPartial`; every ID read at exit 1 is the map with a nil error and the code in the `Result` | new (T4) |
 | `TestSecretIDsPartial` | Some missing is `ErrPartial` with the ones found, each missing name once in the message, and the code and stderr kept | new (T4) |
 | `TestSecretIDsNoneFound` | None found with "no such secret" is `ErrNotFound`; another stderr, no stderr and a cancel are plain failures; nothing printed with exit 0 is `ErrUnanswered`; a missing program stays `ErrNotStarted` | new (T4) |
@@ -1167,11 +1093,8 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestUserFlagOnEveryBuilder` | `--user` follows `systemctl` on every builder, and the system manager gets none | new |
-| `TestStateWords` | `State` trims and marks no answer; `Active` is active or reloading; `Stopped` is inactive, failed or unknown; no answer is neither | new; the stopped words are B's `stoppedStates` (`internal/container/manager.go`) |
-| `TestNRestarts` | `show <unit> -p NRestarts --value` for each manager; counts parse | new; cases from A `internal/runner/runner_test.go` `TestSystemctlNRestarts` |
+| `TestNRestarts` | Counts parse, spaces and the newline trimmed | new; cases from A `internal/runner/runner_test.go` `TestSystemctlNRestarts` |
 | `TestParseNRestartsRefuses` | Empty, negative and non-numeric answers fail and say what to check | new |
-| `TestLingerArgv` | `loginctl show-user <uid> --property=Linger`; `loginctl enable-linger` names no user | new; argv from B `internal/container/rootless.go` |
 | `TestParseLinger` | `Linger=yes`, `no`, empty and other answers | new |
 | `TestNewChecksEnv` | An env entry that is not `KEY=VALUE` is refused with the plain, unmarked error and is not shown; no Client is returned | new (T3) |
 | `TestNewNilRunner` | A `Setup` with no `Runner` is refused and nothing is built | new (T3) |
@@ -1180,7 +1103,7 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 | `TestStartRefusesBadUnit` | A leading dash, a control character, whitespace, an empty and an over-long name are `ErrNotStarted` for `Start`, `Stop` and `Restart`, code -1, and no command runs | new (T3) |
 | `TestRunOutput` | Arguments follow the program and `--user`, stdin is fed, `Output` returns stdout; no arguments and a control character are refused with no command and nothing shown | new (T3) |
 | `TestSessionEnvOnEveryCommand` | All 13 commands, on either manager and loginctl, carry the session environment; the `Result` names its keys | new (T3) |
-| `TestNeverEscalates` | Every command runs `systemctl` or `loginctl` directly and no token is one of the 22 escalation wrappers `execguard` refuses | new (T3) |
+| `TestNeverEscalates` | Every command runs `systemctl` or `loginctl` directly and no token is one of the 22 escalation wrappers `Escalator` names | new (T3) |
 | `TestErrorsNameOpAndNoValue` | Every method's failure names its op, keeps the code and stderr, and shows no env value or stdin byte in the error, stderr or `Result`; refusals name the op and not the value | new (T3) |
 | `TestWithCopiesAllThreeCores` | `With` moves stderr of the configured manager, the system manager and loginctl, and an `Act`'s stdout, to the new writers and leaves the original alone | new (T3) |
 | `TestStateReadsStdoutIgnoresExit` | A printed word is the `UnitState`, trimmed, with a nil error whatever the exit code; `Result.ExitCode` carries it; stderr goes to its writer and is no state | new (T3) |
@@ -1229,9 +1152,9 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 | `TestLimitText` | Unbounded is written as `infinity` | new |
 | `TestHardLimit` | The hard column of `/proc/self/limits`, including a line with no units; a partial name, an empty answer, a short line and an unparsable value fail | new |
 | `TestCheckCore` | A hard limit below the need fails, naming both, the crun error and the fix | new |
-| `TestCheckIDMap` | Inside, at the edge and past the range; no allocation; id 0; malformed pairs skipped; a second range | new; diagnoses from B `internal/container/rootless.go` `checkIDMapping` |
 | `TestNextFreeRange` | Past every allocation in any order, junk skipped, widened for a large need | new; cases from B `TestSuggestSubIDRangeAvoidsExistingAllocations` |
-| `TestSubIDFix` | The usermod line for the next free block, named literally, and the caveat only when not computed | new; from B `TestIDMappingErrProposesTheNextFreeBlock` and `TestSuggestSubIDRangeSaysWhenItIsGuessing` |
+| `TestIDMapGap` | Id 0 passes, an empty map refuses with no ranges, a map that does not reach the id refuses with its trimmed text, malformed pairs are skipped | new (last step), from `TestCheckIDMap` |
+| `TestSubIDFixText` | The usermod line names the next free block for the account literally, with a caveat only when the files could not be read | new (last step), from `TestSubIDFix` |
 
 ### rootless, host_test.go
 
@@ -1267,7 +1190,7 @@ two buffers as writers, carrying the session environment from `rootless.Session.
 | `TestIDMappingCommandsNameTheAccountLiterally` | The usermod line names the account literally, and a command substitution as a name is never printed | lifted from B `internal/container/rootless_test.go` `TestIDMappingCommandsNameTheAccountLiterally` |
 | `TestSubIDRefusalRangeSizedFromLargerOfUIDAndGID` | The block holds max(65536, the larger of uid and gid, plus 1) ids | new |
 | `TestCheckIDMapErrorType` | The uid is checked before the gid, a pass is nil, `errors.As` finds the error through `SubIDRefusal`, the refusal is cause, period, newline, fix, and all four texts of `Error` | new |
-| `TestSubIDRefusalThreeTexts` | The three fixes as whole lines (database name, name from `$LOGNAME` or `$USER` under its check header, placeholder), the first equal to `SubIDFix` | new |
+| `TestSubIDRefusalThreeTexts` | The three fixes as whole lines (database name, name from `$LOGNAME` or `$USER` under its check header, placeholder), the first the next-free-block fix | new |
 | `TestSubIDRefusalRejectsALoginOutsideTheRules` | A hand-built `Login` with a bad Name or a From that is not one of the three gets the placeholder, and the rejected text is never printed | new |
 | `TestSubIDRefusalSaysWhenTheFilesWereNotRead` | The overlap note is on the usermod line of all three texts when `Readable` is false, and absent when true | new |
 | `TestLingerFixNamesTheAccount` | A name or a number is printed; text outside the grammar, a command substitution and nothing give the placeholder and are never printed | new |
@@ -1285,23 +1208,12 @@ ruled label lookups out (2026-12-09).
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestInfoArgv` | `<base> info`, the base's own flags first | new |
-| `TestInfoErrorPerEngine` | The cause is wrapped; the engine, the command and the hint are named for docker, rootful and rootless podman, another engine and none | new; cases from B `internal/container/preflight_test.go` `TestPreflightFailureStopsTheDeploy` and `TestPreflightHintIsPlatformShaped`, and A `internal/runner/runner_test.go` `TestPreflightFailureWrapsPlatformHint` |
-| `TestInfoErrorCarriesTheEngineOutput` | Captured engine output sits between the cause and the hint | new |
-| `TestComposeUpAndDown` | `-f - --project-directory <dir> up -d [--force-recreate]` and `down`, the file on stdin, the secrets in env | new; cases from A `TestDockerUpAndDown` |
-| `TestLifecycleArgv` | `start`, `stop` and `restart` on the container, after the base's flags | new; cases from A `TestLifecycleArgv` |
-| `TestListArgvAndTabs` | The `ps` argv, plain and running-only, with real tab bytes in the template | new |
 | `TestParseList` | Fields trimmed, blank and short rows skipped, a CR dropped | new |
+| `TestEngineHintPerEngine` | The hint is the next step for docker, rootful and rootless podman, another engine and none, and a rootless operator is never sent to sudo | new; cases from B `internal/container/preflight_test.go` `TestPreflightFailureStopsTheDeploy` and `TestPreflightHintIsPlatformShaped`, and A `internal/runner/runner_test.go` `TestPreflightFailureWrapsPlatformHint` |
 | `TestHasNameIsExact` | An exact name only: a sibling, a prefix and an empty name do not match | new; listings from B `internal/container/manager_test.go` `TestContainerRunningMatchesNameExactly`, as three-column rows |
 | `TestByImage` | Substring match on the image, in listing order | new; cases from A `internal/statusreport/parse_test.go` `TestEngineNamesByImage` |
 | `TestValidName` | The name grammar both engines accept; separators, controls and non-ASCII refused | new; the grammar is B's `engineNameRE` |
-| `TestExec` | `exec [-i] [-t] <name> <argv...>`, no `--`, no stdin set | new; cases from A `TestExecArgvPerPlatform` |
-| `TestExecRefuses` | An empty name, an empty command and a terminal without stdin | new; from A `TestExecArgvRefusesATTYWithoutStdin` |
-| `TestUpload` | The destination single-quoted (a quote inside it too), `mkdir -p` of its directory, the body on stdin | new; cases from B `internal/container/transport_test.go` `TestTransportUploadQuotesDest` and A `TestInstallScriptArgv` |
-| `TestUploadRefuses` | An empty name or destination | new |
-| `TestLogsFlagOrder` | `-f`, `--timestamps`, `--tail`, `--since`, then the container; empty values leave flags out | new; cases from A `TestLogsArgvPerPlatform` |
-| `TestNoPrevious` | The `--previous` refusal names the flag, Kubernetes and the engine | new |
-| `TestBuildersCopyInputs` | No builder writes through the base or keeps the caller's file or env | new |
+| `TestNoPrevious` | The private `--previous` refusal names the flag, Kubernetes and the engine | new |
 | `TestComposeDigest` | 64 hex digits; independent of env order; moved by the file, a value, an extra entry, merged entries or an entry moved into the file; the caller's slice keeps its order | new |
 | `TestNewRefusesWordsOutsideTheirList` | Each `Config` word outside its rule (a CLI that is no program, an escalation wrapper) and each Docker word on Podman is the plain error naming the field, with no `Client` and no value shown | new, changed (step 3) |
 | `TestConfigCheck` | Each row of `Config.Check` per engine: a refusal of one field is a `*clientcore.ConfigError` with the field and the whole text `New` returns, the Podman words are one plain error, an accepted Config is nil, and no value is shown | new (plan AF) |
@@ -1361,7 +1273,7 @@ ruled label lookups out (2026-12-09).
 | `TestStartStopRestartFailureIsPlain` | A failed verb is the plain failure with its code, op and stderr; a done context never starts it | new |
 | `TestStartStopRestartRefuseABadName` | A name failing `ValidName` is refused unshown before anything runs | new |
 | `TestLogsArgv` | `logs [-f] [--timestamps] [--tail <n>] [--since <n>s] <name>` in order on both engines; zero leaves a flag out; `Since` in whole seconds rounded up; `FromNow` is `--tail 0`, alone or with `-f` | new; cases from A `TestLogsArgvPerPlatform` |
-| `TestLogsPreviousRefusedBeforeAnyRun` | `Previous` is `ErrUnsupported` before any run, in `NoPrevious`'s words with no flag spelled | new |
+| `TestLogsPreviousRefusedBeforeAnyRun` | `Previous` is `ErrUnsupported` before any run, in `NoPrevious`'s words, checked against `NoPrevious` itself | new |
 | `TestLogsRefusals` | A bad name, a negative `Tail` or `Since` and `FromNow` with a `Tail` are refused unshown before anything runs | new |
 | `TestLogsFailureIsPlain` | A failed `logs` is the plain failure; the stream was not kept, so no stderr is | new |
 | `TestExecArgvPerPlatform` | `exec [-i] [-t] <name> <argv...>` for `Exec`, `ExecOutput` with and without stdin and `Attach` with each flag, on both engines, no `--` or `-c`, env carried | A `internal/runner/runner_test.go` `TestExecArgvPerPlatform` (docker and podman rows) |
@@ -1406,7 +1318,6 @@ ruled label lookups out (2026-12-09).
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestContainersArgv` | `container inspect <names...>`; no names is nothing to run; the base is copied | new |
 | `TestDecodeDocker` | Every field from a docker answer, the name without its slash, networks sorted | new; fixture from A `internal/statusreport/parse_test.go` `dockerInspectJSON` |
 | `TestDecodePodman` | A podman answer: the Healthcheck spelling, OOM and error state, secret names read from `Config.Secrets` | new; fixture from B `internal/container/inspect_test.go` `podmanInspect`, its secrets moved under `Config` as libpod defines them |
 | `TestDecodePodmanTopLevelSecrets` | Secrets listed beside `Config` are still read; listed in both places, `Config` wins | new |
@@ -1414,12 +1325,10 @@ ruled label lookups out (2026-12-09).
 | `TestDecodeNeverReadsEnv` | No field can hold the environment, and a secret in `Config.Env` reaches nothing decoded | new |
 | `TestDecodeRefuses` | Empty, blank, invalid, object and mistyped answers fail; `[]` and `null` are no containers | new; cases from B `TestInspectRejectsAnEmptyReply` and A `TestParseInspectFilterAndErrors` |
 | `TestDecodePartial` | Missing fields decode as zero values | new; from B `TestInspectDecodesPartialOutput` |
-| `TestPrintable` | C0, DEL and C1 controls and format characters (a bidi override, a zero-width space, a BOM) dropped; printable text, UTF-8 included, kept | new; cases from B `TestPrintableStripsControlCharacters` |
 | `TestDecodeSecretRefs` | Podman's secrets come back with their IDs beside the shipped names, in the engine's order; a listing without IDs gives empty ones; docker gives none | new |
 | `TestFind` | The container named exactly, never a prefix or an ID, never for an empty name | new |
 | `TestDecodeImages` | The digests, entrypoint and command of each image in the engine's order; missing fields empty; no env field | new |
 | `TestDecodeImagesRefuses` | Under `Decode`'s rules: no answer, a broken one and a single object are errors; an empty array is none | new |
-| `TestPrintableIsRunnerPrintable` | `Printable` gives `runner.Printable`'s answer for every character class the package ever dropped | new |
 
 ### watch, watch_test.go
 
@@ -1430,9 +1339,10 @@ ruled label lookups out (2026-12-09).
 | `TestLoopRetriesAfterAFailedRefresh` | The failure goes to Warn with the retry interval, and the next refresh runs | new; from B `TestWatchKeepsGoingAfterAFailedRefresh` |
 | `TestLoopTrimsTheFailureBeforeTheRetry` | An error ending in a newline, as one carrying a command's stderr does, is trimmed so the retry stays on its line | new; found adopting `LoopFrames` in A |
 | `TestLoopEndsQuietlyOnCancel` | A refresh cut short by the cancel ends the loop with nil, no warning and nothing more written | new; from B `TestWatchEndsQuietlyWhenInterrupted` |
-| `TestDefaultSleepHonoursCancel` | The default pause ends at once on cancel and runs out otherwise; Loop uses it when no Sleep is given | new; from B `TestWatchSleepHonoursCtrlC` |
+| `TestDefaultSleepHonoursCancel` | The private default pause ends at once on cancel and runs out otherwise; Loop uses it when no Sleep is given | new; from B `TestWatchSleepHonoursCtrlC` |
 | `TestLoopRefusesBadOptions` | An interval below 1s, no Out, no Warn or no refresh fails before anything is written | new |
-| `TestCheckInterval` | 1s to 1h inclusive; the error names the range | new |
+| `TestLoopBadEveryIsAUsageError` | An interval out of range ends `Loop` and `LoopFrames` with a usage error in the range's words, before anything is written or refreshed | new (last step) |
+| `TestCheckInterval` | 1s to 1h inclusive; the error names the range and is a usage error | new |
 | `TestLoopFramesRedraws` | Each frame is the clear, the header with the time its pass started and the report, in one write; each refresh gets its own time | new; mirrors `TestLoopRedraws` |
 | `TestLoopFramesAppendsSections` | Off a terminal each write is the 60-column section line and the report, with no escape byte | new; mirrors `TestLoopAppendsSections` |
 | `TestLoopFramesKeepsTheLastFrameUntilTheNextIsCollected` | Nothing is written before the first refresh returns; during the second, Out holds exactly the first frame | new; from A `cmd/solmq-conn-util/main_test.go` `TestWatchStatusKeepsTheLastReportUntilTheNextIsCollected` |
@@ -1488,28 +1398,16 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestApplyAndDelete` | `apply -f -` and `delete -f - --ignore-not-found` after the base, the manifest on stdin as a copy, never nil | new; cases from A `internal/runner/runner_test.go` `TestKubernetesDeployApplyOnStdin` and `TestKubernetesRemoveUsesDeleteVerb`, B `internal/k8s/cluster_test.go` `TestApplyOnStdin` and `TestDeleteStdin` |
-| `TestNamespaceManifest` | The four lines both tools write; a name that is not a DNS-1123 label is refused | new |
 | `TestParseNamespace` | `get namespace <ns> --ignore-not-found -o name`; exists, absent, unknown; the zero value is unknown | new; cases from B `internal/k8s/prep_test.go` `TestCreateNamespaceSkipsANamespaceThatExists`, `TestCreateNamespaceCreatesAnAbsentNamespace` and `TestCreateNamespaceDecidesByTheProbeWhenTheReadFails` |
 | `TestMissingNamespace` | The refusal wrapped, what is missing, and the create command with the configured base | new; wording from B `TestCreateNamespaceStopsOnPreflightFailure` |
-| `TestDeleteNamespace` | `delete namespace <ns> --ignore-not-found` | new; from B `TestDeleteNamespace` |
-| `TestScaleAndRollout` | `scale`, `rollout restart` and `rollout status` with the namespace after the target; the 300s default | new; cases from A `TestLifecycleArgv`, B `internal/k8s/ops_test.go` `TestRestartPod` and `TestReplicasStart` |
 | `TestForbidden` | Both kubectl refusal spellings are refusals; NotFound, a timeout and a refused connection are not | new |
-| `TestGet` | Pods by selector, by name across all namespaces, one object, a name read with `--ignore-not-found`, jsonpath, nothing extra | new; cases from A `TestKubernetesPodsJSONArgv` and `TestKubernetesGetJSONArgv` |
-| `TestExec` | `exec [-i] [-t] <pod> [-n ns] [-c container] -- <argv>`, no stdin set | new; cases from A `TestExecArgvPerPlatform` and B `internal/k8s/transport_test.go` `TestTransportExecArgs` |
-| `TestExecRefuses` | An empty pod, an empty command and a terminal without stdin | new; from A `TestExecArgvRefusesATTYWithoutStdin` |
-| `TestUpload` | The body on stdin only, the destination one quoted word, `mkdir -p` of its directory, an empty pod or destination refused | new; cases from B `TestTransportUpload` and `TestTransportUploadQuotesDest` |
-| `TestLogs` | The target, namespace and container, then `-p`, `-f`, `--timestamps`, `--tail`, `--since`; `--tail 0` survives | new; cases from A `TestLogsArgvPerPlatform` and B `TestLogsPassthrough` |
-| `TestValidLabel` | The DNS-1123 label rule, 63 characters at most | new; the rule is A's `lifecycleNameRE` (`cmd/solmq-conn-util/lifecycle.go`) |
-| `TestBuildersCopyInputs` | No builder writes through the base | new |
 | `TestValidKind` | Lower-case letters, digits, `.` and `-`, starting with a letter | new (T7) |
 | `TestValidResource` | A resource name as `api-resources -o name` prints it (`pods`, `deployments.apps`, a long group), a letter or digit at each end, 253 characters at most; an empty name, an upper-case one, a leading or trailing `-` or `.`, a space, a comma, a `/`, a `_` and a newline are refused | new (T9) |
 | `TestValidContext` | One word `charset.CheckValue` accepts and not starting with `-`, so cloud contexts with `:`, `/`, `@` and `_` pass | new (T7) |
-| `TestProtected` | The cluster's own namespaces and an empty name; `nsgate.Protected` is this function | new (T7) |
+| `TestProtected` | The cluster's own namespaces and an empty name | new (T7) |
 | `TestCommandKeepsStderr` | Every command of a Client sets `KeepStderr`, puts the Forbidden rule first and carries the stdin and the extra rules after it | new (T7) |
 | `TestWholeSeconds` | Whole seconds rounded up, zero is the default, a negative is an error | new (T7) |
 | `TestChecks` | Each check is nil for a good value and an `ErrNotStarted` refusal that does not show the value for a bad one | new (T7) |
-| `TestBuildersShareTheClientsArgv` | The builders and the Client's helpers write the same words | new (T7) |
 | `TestNewRefusesBadConfig` | Each Config field outside its rule is refused with the plain error, no Client and no value shown | new (T7) |
 | `TestConfigCheck` | Each row of `Config.Check`: the CLI, a `ContextFile` with a leading dash and the Context are a `*clientcore.ConfigError` with the field and the text `New` returns, a `ContextFile` refused by `charset.CheckHostPath` stays that check's plain error, an accepted Config is nil, and no value is shown | new (plan AF) |
 | `TestNewRefusesABadSetup` | A Setup with no Runner is refused with the plain check's error | new (T7) |
@@ -1539,6 +1437,7 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestDeleteNamespaceProtected` | The cluster's own namespaces, an empty name and a name that is no label are refused with nothing run and no name shown; any other is deleted with the timeout | new (T7) |
 | `TestDeleteNamedRefusesNamespaceAndCRD` | A namespace or CustomResourceDefinition kind in every spelling, with or without a group, a kind outside the grammar, no name, a bad name or namespace and a negative timeout are refused with nothing run | new (T7) |
 | `TestDeleteNamed` | The argv with the names in order, `-n` only for a namespaced kind, the timeout in whole seconds, `ErrTimedOut` for a wait that ran out | new (T7) |
+| `TestDeleteNamedArgs` | The argv of a delete of named objects: names in order, `-n`, `--ignore-not-found` and the timeout | new (last step), from `TestBuildersShareTheClientsArgv` |
 | `TestRunAndOutput` | Arguments follow the program and flags, stdin is fed, `Run` writes both streams to the writers and `Output` returns stdout; none, or a control character, is refused with nothing run | new (T7) |
 | `TestWithRedirectsOutput` | `With` returns a copy that writes to its own writers and leaves the original's alone; nil discards a stream | new (T7) |
 | `TestOutputAnyExitKeepsStdoutOnANonZeroExit` | With `AnyExit`, `Output` returns the stdout of a command that exited 1 together with the error (code and stderr kept); without it the bytes are dropped; `Run` ignores the option | new (T9) |
@@ -1636,7 +1535,6 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestClusterScoped` | The cluster-scoped resources, in any case | new; the table is B's `clusterScoped` |
 | `TestAnswer` | The last non-empty line, past warnings, blank lines and CRLF | new; cases from B `TestCanIAnswerReadsTheLastLine` |
 | `TestRefused` | `no`, `no - ...` and `no (...)`; `nope`, `no such host`, empty and `yes` are not | new; cases from B `TestCanIRefusedReadsEveryRefusalSpelling` |
-| `TestVerdict` | A refusal under exit 1 is answered; a yes with an error is not trusted | new; cases from B `TestCanIAnswersWithoutFailing` |
 | `TestCheck` | A warned yes passes; refusals name the permission, the place (a namespace, the current namespace, the cluster) and the binding to ask for; no verdict wraps the cause with kubectl's words and the login hint; an unreadable answer is refused; a named namespace is refused as `namespace "<name>"` with a role binding | new; cases from B `TestPreflightRefusalIsNotAllowed`, `TestPreflightAcceptsAWarnedYes` and `TestPreflightRefusesAnUnreadableAnswer`, A `TestPreflightRefusalNamesThePermission` |
 | `TestProbeString` | `get pods/log`, `bind clusterroles/<name>` | new |
 | `TestRunArgv` | Each probe shape is asked as `CanI` asks it, after the program, a named namespace in itself, and the `Result` names the command | new (T9) |
@@ -1657,16 +1555,6 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestProtected` | The cluster's own namespaces and an empty name | new; the list is both tools' |
-| `TestListArgv` | One JSON query and no `--ignore-not-found`; the base is copied | new; from A `TestRemoveNamespaceProbeArgvIsOneQuery` and B `internal/k8s/namespace_test.go` `TestNamespaceContentsAsksOneQuestion` |
-| `TestDeleteProbe` | `delete namespaces`, cluster-wide | new |
-| `TestOccupantsCountsForeignObjects` | Foreign objects count, sorted, lower-case kinds; an empty list has none | new; cases from A `cmd/solmq-conn-util/main_test.go` `TestNamespaceOccupantsRules` and `TestNamespaceOccupantsAreSortedAndLabelled`, B `TestNamespaceContentsReportsRealOccupants` |
-| `TestOccupantsDiscountsClusterDefaults` | Both tools' defaults are left out; another service account's token and a look-alike name count | new; cases from A `TestNamespaceOccupantsRules`, B `TestNamespaceContentsDiscountsWhatKubernetesPutsThere` and `TestNamespaceContentsIgnoresClusterPolicyObjects` |
-| `TestOccupantsDiscountsOwnedAndTerminating` | Owned objects by kind and name; a uid chain; a custom resource root that is not listed; a terminating owner and its child; a uid that does not match keeps counting | new |
-| `TestOccupantsNameCollisionAcrossKinds` | Owning a Deployment says nothing about a claim of the same name or what it owns | new |
-| `TestOccupantsStatefulSetPVCsCount` | A StatefulSet's claims keep the namespace | new; from B `TestRetainedPVCsKeepTheNamespace` |
-| `TestOccupantsOwnershipBlind` | With no owned objects, a deployment's own leftovers count | new |
-| `TestOccupantsRefusesUnreadable` | Empty, blank, not JSON, no items, null items, a single object, an item with no kind or name: each keeps the namespace | new; cases from A `TestNamespaceOccupantsRejectsUnreadableOutput` and B `TestNamespaceContentsErrorMeansOccupied` |
 | `TestNamespaceOccupantsDiscountsWhatKubernetesPutsThere` | The default ServiceAccount, `kube-root-ca.crt` and the default service account's token Secret are in every namespace and do not count | B `internal/k8s/namespace_test.go`, same name, over `Read` and `Listing.Occupants` |
 | `TestNamespaceOccupantsIgnoresClusterPolicyObjects` | A LimitRange, a ResourceQuota and an Event do not keep a namespace | B `internal/k8s/namespace_test.go`, same name, over `Read` and `Listing.Occupants` |
 | `TestNamespaceOccupantsReportsRealOccupants` | Another team's objects count, named as lower-case kind/name | B `internal/k8s/namespace_test.go`, same name, over `Read` and `Listing.Occupants` |
@@ -1913,7 +1801,7 @@ Built on unix only.
 | `TestGroupTitleIsShownEscaped` | A line break, a control character and a trailing space in a title: shown escaped, one line, no trailing space | new (step 4) |
 | `TestNilSinkGroup` | A nil sink and a sink over a nil writer discard a group and its rows, including a nested one and a table, without panicking | new (step 4) |
 | `TestTheFiveScreensRenderAsPlanned` | The five screens of the plan, a command's own lines written between the calls, equal the screen text held in the test, byte for byte, and pass `goldentest.CheckASCII`; screens 3 and 4 now end with the two summary lines through a counting sink and `Summary` | new (AC); changed (AE) |
-| `TestTheModulesOwnMultiLineErrorsComeOutEven` | The errors of `rootless.SubIDRefusal` and `kube.MissingNamespace` through `Fail` give further lines that each start with `>` and a non-space | new (AC) |
+| `TestTheModulesOwnMultiLineErrorsComeOutEven` | The errors of `rootless.SubIDRefusal` and `Client.MissingNamespace` through `Fail` give further lines that each start with `>` and a non-space | new (AC) |
 | `TestSummaryPrintsTheDashedLineAndEveryTally` | Both lines, the dashed one 60 columns wide, the four tallies in the order ok, warn, skip, fail | new (AE) |
 | `TestSummaryIsTaggedFailAndReturnsTheFailureWhenARowFailed` | The `[fail]` tag, the `*FailedError` type and its text for one failed row and for several | new (AE) |
 | `TestSummaryIsOneWrite` | One `Write` for the two lines on a writer sink, one call per line through `NewFunc` | new (AE) |
@@ -1940,7 +1828,7 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestAnswerReturnsStdoutOnly` | The answer is stdout's bytes, the stdout writer gets nothing, stderr goes to its writer | new (T1) |
 | `TestAnswerEmptyIsNilNotUnansweredOnARealRun` | A real run that prints nothing is a nil answer and no error | new (T1) |
 | `TestAnswerFailureHasNoAnswer` | A failed command returns no bytes | new (T1) |
-| `TestAnswerUnderEchoIsUnanswered` | Under `Echo`, value or pointer, and behind one or two wrappers that name it through `Unwrap() runner.Runner` (as B's `engine.NoEnv` will at adoption), `Answer` is `ErrUnanswered`, code 0, and the line is printed | new (T1) |
+| `TestAnswerUnderEchoIsUnanswered` | Under `Echo`, value or pointer, and behind one or two wrappers that name it through `Unwrap() runner.Runner` (as B's `engine.NoEnv` does), `Answer` is `ErrUnanswered`, code 0, and the line is printed | new (T1) |
 | `TestAnswerThroughAWrapperIsAnAnswer` | A wrapper around a real runner, and a broken one whose `Unwrap` names itself, still answer: the walk through `Unwrap` is bounded and never hangs | new (T1) |
 | `TestProbeDropsStdout` | The runner is handed no stdout; stderr goes to its writer | new (T1) |
 | `TestStreamKeepsNoCopy` | 8 MiB per stream pass to the writers, which the runner gets as they are; a failure keeps no stderr | new (T1) |
@@ -2079,8 +1967,8 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestComposeLinesMatchRenderer` | The posture text is the five lines both tools write, and `compose.Posture` is that text | `compose_test.go` `TestPostureBytes` (inline copy) |
-| `TestQuadletLinesMatchRenderer` | The posture text is the two lines both tools write, and `quadlet.Posture` is that text | `quadlet_test.go` `TestPostureBytes` (inline copy) |
+| `TestComposeLinesMatchRenderer` | The posture text is the five lines both tools write | `compose_test.go` `TestPostureBytes` (inline copy) |
+| `TestQuadletLinesMatchRenderer` | The posture text is the two lines both tools write | `quadlet_test.go` `TestPostureBytes` (inline copy) |
 | `TestComposeExtraDenied` | Every listed compose key is denied with the sentence of its group, and the exported list holds exactly those keys; `shm_size` and `ulimits` joined the "keys M writes" group in R3b, and `configs` has a sentence of its own since M writes no config text | new; changed (R3b, plan AJ) |
 | `TestComposeExtraAllowed` | A's `entrypoint`, `command` and `tmpfs` (P4) and other keys not on the list pass; the match is exact and lower case; `shm_size` and `ulimits` left this test in R3b | new; changed (R3b) |
 | `TestQuadletExtraDenied` | Every listed quadlet key is denied with the sentence of its group, `shmsize`, `ulimit` and `addhost` in the "keys M writes" group and `servicename` in its own, `remapusers`, `remapuid`, `remapgid` and `remapuidsize` in the host group; `Tmpfs`, `Exec`, `Entrypoint` and `Notify` pass | new; changed (R4) |

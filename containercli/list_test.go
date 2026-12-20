@@ -51,9 +51,6 @@ func TestListArgvAndRows(t *testing.T) {
 				t.Errorf("rows = %+v, want %+v", rows, want)
 			}
 			assertArgvs(t, r, res, listArgv(string(tt.engine), tt.running))
-			if got := containercli.List([]string{string(tt.engine)}, tt.running).Argv; !reflect.DeepEqual(got, listArgv(string(tt.engine), tt.running)) {
-				t.Errorf("the List builder argv = %q, want the client's", got)
-			}
 			if r.stdout.Len() != 0 || r.stderr.String() != "warn\n" {
 				t.Errorf("writers hold %q and %q, want nothing on stdout and the warning on stderr", r.stdout, r.stderr)
 			}

@@ -143,16 +143,12 @@ func TestRenderArtifactChecks(t *testing.T) {
 		if !slices.Contains(sectionKeys(got, "Container"), "NoNewPrivileges") {
 			t.Errorf("%s: the posture is not in [Container]", g.name)
 		}
-		hosts := artifacttest.HostNetwork()
 		if g.name == "b_host" {
 			if n := strings.Count(got, "\nNetwork=host\n"); n != 1 {
 				t.Errorf("%s: want the one Network=host line, got %d", g.name, n)
 			}
-			hosts = slices.Delete(hosts, 1, 2)
 		}
-		if err := artifacttest.CheckAbsent(got, hosts); err != nil {
-			t.Errorf("%s: HostNetwork: %v", g.name, err)
-		}
+		artifacttest.AssertNetwork(t, g.name, got, g.unit.Spec.Network)
 	}
 }
 

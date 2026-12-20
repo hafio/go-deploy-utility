@@ -212,10 +212,10 @@ Both tools follow every rule in this section.
     `cmd/solmq-conn-util/main.go`, `cmd/solmq-conn-util/lifecycle.go`. `solace-util`:
     `internal/k8s/ops.go`, `internal/k8s/operator.go`.
 
-17. **`version` prints the support notice.** Its first line is the tool's name, its version,
-    the Go version and the platform, and the short notice follows. `README.md` and every page
-    under `docs/` carry the notice directly under the title. Both tools take the text from the
-    shared `notice`.
+17. **`version` prints the support line.** Its first line is the tool's name, its version,
+    the Go version and the platform; an empty line and `notice.Support` follow. `README.md` and
+    every page under `docs/` carry the support notice directly under the title, after any HTML
+    comments. Both tools take the text from the shared `notice`.
 
 18. **Everything printed has one look.** Both tools print through the shared `output`. A
     result line starts with a tag of one width: `[ ok ]`, `[warn]`, `[fail]`, `[info]` or

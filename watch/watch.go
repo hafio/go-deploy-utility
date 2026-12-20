@@ -39,10 +39,11 @@ const (
 	sectionWidth = 60
 )
 
-// CheckInterval refuses an interval outside MinInterval to MaxInterval.
-func CheckInterval(d time.Duration) error {
+// checkInterval refuses an interval outside MinInterval to MaxInterval, as a usage
+// error.
+func checkInterval(d time.Duration) error {
 	if d < MinInterval || d > MaxInterval {
-		return fmt.Errorf("watch: the interval %s is outside %s to %s; pick a refresh interval in that range",
+		return exitcode.Usagef("watch: the interval %s is outside %s to %s; pick a refresh interval in that range",
 			d, MinInterval, MaxInterval)
 	}
 	return nil
@@ -50,7 +51,7 @@ func CheckInterval(d time.Duration) error {
 
 // Options configure Loop and LoopFrames.
 type Options struct {
-	// Every is the pause after each refresh; it must pass CheckInterval.
+	// Every is the pause after each refresh; it must be from MinInterval to MaxInterval.
 	Every time.Duration
 
 	// Title follows "Every <interval>: " in the redraw header, such as
@@ -69,11 +70,11 @@ type Options struct {
 	// channel. It must be set.
 	Warn func(msg string)
 
-	// Now is the clock, time.Now when nil.
-	Now func() time.Time
+	// now is the clock, time.Now when nil; the package's tests set it.
+	now func() time.Time
 
-	// Sleep pauses for d or until ctx is done, returning an error then; Sleep (the
-	// function) when nil.
+	// Sleep pauses for d or until ctx is done, returning an error then; a timer wait
+	// when nil.
 	Sleep func(ctx context.Context, d time.Duration) error
 }
 
@@ -87,8 +88,8 @@ type Options struct {
 // is already out. An error returned after ctx is done is the interruption itself
 // and ends the loop quietly with nil, usage error or not.
 //
-// Options that cannot work (an interval out of range, no Out, Warn or refresh) are
-// an error before anything runs.
+// Options that cannot work are an error before anything runs: an interval out of range
+// is a usage error (exitcode.IsUsage), and no Out, Warn or refresh is a plain one.
 func Loop(ctx context.Context, o Options, refresh func(now time.Time) error) error {
 	return loop(ctx, o, refresh != nil, func(t time.Time) error {
 		io.WriteString(o.Out, o.head(t))
@@ -170,18 +171,18 @@ func (f *frameWriter) finish() []byte {
 // text is trimmed first: one that carries a command's stderr often ends in a
 // newline, which would push the retry onto a line of its own.
 func loop(ctx context.Context, o Options, set bool, pass func(t time.Time) error) error {
-	if err := CheckInterval(o.Every); err != nil {
+	if err := checkInterval(o.Every); err != nil {
 		return err
 	}
 	if o.Out == nil || o.Warn == nil || !set {
 		return errors.New("watch: Options.Out, Options.Warn and the refresh function must all be set")
 	}
-	now, sleep := o.Now, o.Sleep
+	now, sleep := o.now, o.Sleep
 	if now == nil {
 		now = time.Now
 	}
 	if sleep == nil {
-		sleep = Sleep
+		sleep = pause
 	}
 	for {
 		if err := pass(now()); err != nil {
@@ -218,8 +219,8 @@ func section(title string) string {
 	return head
 }
 
-// Sleep waits d, or until ctx is done, when it returns ctx's error.
-func Sleep(ctx context.Context, d time.Duration) error {
+// pause waits d, or until ctx is done, when it returns ctx's error.
+func pause(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {

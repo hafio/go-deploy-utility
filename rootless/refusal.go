@@ -64,14 +64,14 @@ func CheckIDMaps(maps podman.IDMaps, uid, gid int) *IDMapError {
 // login is held to the login-name grammar here, since a tool can build one by hand.
 // The fix has three texts:
 //   - a Name inside the grammar with no From: the account database's name, in the
-//     lines SubIDFix prints;
+//     lines the fix prints;
 //   - a Name inside the grammar with From "LOGNAME" or "USER": the same command under
 //     a header that asks the administrator to check that Name is the login name of
 //     the uid;
 //   - anything else: a placeholder in the Name's place, under a header saying usermod
 //     takes a login name and not a uid. A rejected Name or From is never printed.
 func SubIDRefusal(cause error, login Login, uid, gid int, ids SubIDs) error {
-	start, end := NextFreeRange(ids.Subuid+"\n"+ids.Subgid, max(uid, gid)+1)
+	start, end := nextFreeRange(ids.Subuid+"\n"+ids.Subgid, max(uid, gid)+1)
 	return fmt.Errorf("%w.\n%s", cause, loginFix(login, start, end, ids.Readable))
 }
 

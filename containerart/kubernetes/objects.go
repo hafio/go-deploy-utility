@@ -12,8 +12,7 @@ import (
 )
 
 // Namespace is a Namespace document. It carries the ownership labels and annotations
-// and no tool label of its own, so Meta.Namespace must be empty. It replaces
-// kube.NamespaceManifest.
+// and no tool label of its own, so Meta.Namespace must be empty.
 type Namespace struct {
 	Meta Meta
 }

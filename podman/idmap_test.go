@@ -11,14 +11,11 @@ import (
 	"github.com/hafio/go-deploy-utility/runner/runnertest"
 )
 
-// idMapArgv is the argv of the one-call read: the two templates of the shipped builder
-// joined by '|'.
+// idMapArgv is the argv of the one-call read: the two templates, one per map, joined by '|'.
 func idMapArgv() []string {
-	tmpl := func(gid bool) string {
-		argv := podman.IDMap([]string{"podman"}, gid).Argv
-		return argv[len(argv)-1]
-	}
-	return podmanArgv("info", "--format", tmpl(false)+"|"+tmpl(true))
+	return podmanArgv("info", "--format",
+		"{{range .Host.IDMappings.UIDMap}}{{.ContainerID}}:{{.Size}} {{end}}|"+
+			"{{range .Host.IDMappings.GIDMap}}{{.ContainerID}}:{{.Size}} {{end}}")
 }
 
 // PodmanIDMap reads the mapping from stdout alone, the uid map and the gid map in one

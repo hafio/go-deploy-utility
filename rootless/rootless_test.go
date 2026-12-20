@@ -98,7 +98,7 @@ func TestUserSession(t *testing.T) {
 			"/run/user/1000", Session{"/run/user/1000", true, "unix:path=/custom/bus", false}},
 	} {
 		var asked []string
-		got, err := UserSession(1000, env(c.env), dirs(&asked, c.exist))
+		got, err := userSession(1000, env(c.env), dirs(&asked, c.exist))
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
@@ -116,7 +116,7 @@ func TestUserSession(t *testing.T) {
 // says why (solace-util's TestEnsureUserSessionExportsNothingWhenTheDirIsMissing).
 func TestUserSessionMissingDir(t *testing.T) {
 	var asked []string
-	got, err := UserSession(1000, env(nil), dirs(&asked))
+	got, err := userSession(1000, env(nil), dirs(&asked))
 	if err == nil {
 		t.Fatal("a missing runtime dir must fail")
 	}
@@ -134,7 +134,7 @@ func TestUserSessionMissingDir(t *testing.T) {
 // so it must not send the operator after sudo or linger.
 func TestUserSessionProbeError(t *testing.T) {
 	cause := errors.New("sh: not found")
-	_, err := UserSession(1000, env(nil), func(string) (bool, error) { return false, cause })
+	_, err := userSession(1000, env(nil), func(string) (bool, error) { return false, cause })
 	if !errors.Is(err, cause) {
 		t.Fatalf("err = %v, want the probe's error wrapped", err)
 	}
@@ -144,12 +144,12 @@ func TestUserSessionProbeError(t *testing.T) {
 }
 
 func TestUserSessionWithoutAnEUID(t *testing.T) {
-	got, err := UserSession(-1, env(nil), func(string) (bool, error) {
+	got, err := userSession(-1, env(nil), func(string) (bool, error) {
 		t.Error("no euid: nothing to probe")
 		return false, nil
 	})
 	if err != nil || got != (Session{}) {
-		t.Errorf("UserSession(-1) = %+v, %v; want an empty Session", got, err)
+		t.Errorf("userSession(-1) = %+v, %v; want an empty Session", got, err)
 	}
 }
 
@@ -230,31 +230,28 @@ func procLimits() string {
 }
 
 func TestHardLimit(t *testing.T) {
-	if got := ProcLimits().Argv; !reflect.DeepEqual(got, []string{"cat", "/proc/self/limits"}) {
-		t.Errorf("ProcLimits argv = %v", got)
-	}
 	for name, want := range map[string]int{
 		"Max core file size": 0,
 		"Max open files":     524288,
 		"Max nice priority":  0,
 		"Max cpu time":       Unbounded,
 	} {
-		if got, err := HardLimit(procLimits(), name); err != nil || got != want {
-			t.Errorf("HardLimit(%q) = %d, %v; want %d", name, got, err, want)
+		if got, err := hardLimit(procLimits(), name); err != nil || got != want {
+			t.Errorf("hardLimit(%q) = %d, %v; want %d", name, got, err, want)
 		}
 	}
 	// A name that is only a prefix of a line's name is not that line.
-	if _, err := HardLimit(procLimits(), "Max open"); err == nil || !strings.Contains(err.Error(), `"Max open"`) {
+	if _, err := hardLimit(procLimits(), "Max open"); err == nil || !strings.Contains(err.Error(), `"Max open"`) {
 		t.Errorf("a partial name must not match, got %v", err)
 	}
-	if _, err := HardLimit("", "Max core file size"); err == nil || !strings.Contains(err.Error(), "no") {
+	if _, err := hardLimit("", "Max core file size"); err == nil || !strings.Contains(err.Error(), "no") {
 		t.Errorf("an empty answer must fail, got %v", err)
 	}
-	if _, err := HardLimit("Max core file size        0\n", "Max core file size"); err == nil ||
+	if _, err := hardLimit("Max core file size        0\n", "Max core file size"); err == nil ||
 		!strings.Contains(err.Error(), "no hard limit") {
 		t.Errorf("a line with no hard limit must fail, got %v", err)
 	}
-	if _, err := HardLimit("Max core file size        0    lots   bytes\n", "Max core file size"); err == nil ||
+	if _, err := hardLimit("Max core file size        0    lots   bytes\n", "Max core file size"); err == nil ||
 		!strings.Contains(err.Error(), `"lots"`) {
 		t.Errorf("an unparsable hard limit must fail naming it, got %v", err)
 	}
@@ -284,29 +281,28 @@ func TestCheckCore(t *testing.T) {
 	}
 }
 
-func TestCheckIDMap(t *testing.T) {
+// TestIDMapGap: one map decided for CheckIDMaps: id 0 passes, an empty map refuses with no
+// ranges, and a map that does not reach the id refuses with its trimmed text.
+func TestIDMapGap(t *testing.T) {
 	const stock = "0:1 1:65536 \n"
 	for _, c := range []struct {
-		name string
-		out  string
-		id   int
-		want string // "" for no error
+		name       string
+		out        string
+		id         int
+		ranges     string
+		wantRefuse bool
 	}{
-		{"inside the range", stock, 1000, ""},
-		{"the last id of the range", stock, 65536, ""},
-		{"one past the range", stock, 65537,
-			`container.runUser subuid 65537 is outside this user's subuid ranges (0:1 1:65536)`},
-		{"no allocation", "\n", 1000, `this user has no subuid allocation, so container.runUser "1000:0" cannot work`},
-		{"id 0 is the invoker, even with no allocation", "", 0, ""},
-		{"malformed pairs are skipped", "junk 0:x y:1 1:65536", 1000, ""},
-		{"a second range counts", "0:1 1:10 11:65536", 5000, ""},
+		{"inside the range", stock, 1000, "0:1 1:65536", false},
+		{"the last id of the range", stock, 65536, "0:1 1:65536", false},
+		{"one past the range", stock, 65537, "0:1 1:65536", true},
+		{"no allocation", "\n", 1000, "", true},
+		{"id 0 is the invoker, even with no allocation", "", 0, "", false},
+		{"malformed pairs are skipped", "junk 0:x y:1 1:65536", 1000, "junk 0:x y:1 1:65536", false},
+		{"a second range counts", "0:1 1:10 11:65536", 5000, "0:1 1:10 11:65536", false},
 	} {
-		err := CheckIDMap(c.out, "subuid", c.id, "container.runUser", "1000:0")
-		switch {
-		case c.want == "" && err != nil:
-			t.Errorf("%s: unexpected %v", c.name, err)
-		case c.want != "" && (err == nil || err.Error() != c.want):
-			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
+		ranges, refused := idMapGap(c.out, c.id)
+		if refused != c.wantRefuse || ranges != c.ranges {
+			t.Errorf("%s: idMapGap = %q, %v; want %q, %v", c.name, ranges, refused, c.ranges, c.wantRefuse)
 		}
 	}
 }
@@ -332,7 +328,7 @@ func TestNextFreeRange(t *testing.T) {
 		{"a large need widens the block", "", 1000002, 100000, 1100001},
 		{"a range below the floor is passed over", "old:1000:500", 1001, 100000, 165535},
 	} {
-		start, end := NextFreeRange(tc.etc, tc.need)
+		start, end := nextFreeRange(tc.etc, tc.need)
 		if start != tc.start || end != tc.end {
 			t.Errorf("%s: range = %d-%d, want %d-%d", tc.name, start, end, tc.start, tc.end)
 		}
@@ -342,21 +338,24 @@ func TestNextFreeRange(t *testing.T) {
 	}
 }
 
-// TestSubIDFix is the remedy an operator forwards: the next free block for this
+// adminHeader is the line that opens the fix for an operator who needs an administrator.
+const adminHeader = "  Ask an administrator to run:"
+
+// TestSubIDFixText is the remedy an operator forwards: the next free block for this
 // account, named literally, and a caveat only when the files could not be read
 // (solace-util's TestIDMappingErrProposesTheNextFreeBlock and
 // TestSuggestSubIDRangeSaysWhenItIsGuessing).
-func TestSubIDFix(t *testing.T) {
-	start, end := NextFreeRange("alice:100000:65536\n", 1001)
-	got := SubIDFix("solace-svc", start, end, true)
+func TestSubIDFixText(t *testing.T) {
+	start, end := nextFreeRange("alice:100000:65536\n", 1001)
+	got := subIDFix(adminHeader, "solace-svc", start, end, true)
 	want := "  Ask an administrator to run:\n" +
 		"    sudo usermod --add-subuids 165536-231071 --add-subgids 165536-231071 solace-svc\n" +
 		"  then, as this user:\n" +
 		"    podman system migrate"
 	if got != want {
-		t.Errorf("SubIDFix =\n%s\nwant\n%s", got, want)
+		t.Errorf("subIDFix =\n%s\nwant\n%s", got, want)
 	}
-	guess := SubIDFix("solace-svc", 100000, 165535, false)
+	guess := subIDFix(adminHeader, "solace-svc", 100000, 165535, false)
 	if !strings.Contains(guess, "unreadable") || !strings.Contains(guess, "overlap") {
 		t.Errorf("an uncomputed range must be flagged as one to check, got:\n%s", guess)
 	}

@@ -126,12 +126,11 @@ func TestRolloutRestart(t *testing.T) {
 }
 
 // TestRolloutStatusZeroIsDefault: a zero timeout is the 300 seconds of DefaultRolloutTimeout
-// (the string constant of the builders says the same), a given one is written in whole
+// a given one is written in whole
 // seconds rounded up, and a negative one is refused with nothing run.
 func TestRolloutStatusZeroIsDefault(t *testing.T) {
-	if kube.DefaultRolloutTimeout != 300*time.Second || kube.RolloutTimeout != "300s" {
-		t.Errorf("DefaultRolloutTimeout = %v, RolloutTimeout = %q, want 300s for both",
-			kube.DefaultRolloutTimeout, kube.RolloutTimeout)
+	if kube.DefaultRolloutTimeout != 300*time.Second {
+		t.Errorf("DefaultRolloutTimeout = %v, want 300s", kube.DefaultRolloutTimeout)
 	}
 	for _, tt := range []struct {
 		d    time.Duration

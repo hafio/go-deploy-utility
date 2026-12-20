@@ -30,8 +30,8 @@ func TestCanIArgv(t *testing.T) {
 		{Probe{Verb: "delete", Resource: "namespaces", Name: "demo"}, []string{"auth", "can-i", "delete", "namespaces/demo", "-n", "demo"}},
 		{Probe{Verb: "delete", Resource: "Namespaces", Name: "demo", Namespace: "other", AllNamespaces: true}, []string{"auth", "can-i", "delete", "Namespaces/demo", "-n", "demo"}},
 	} {
-		if got := CanI(k, c.p).Argv; !reflect.DeepEqual(got, append(append([]string(nil), k...), c.want...)) {
-			t.Errorf("CanI(%+v) = %v, want %v after the base", c.p, got, c.want)
+		if got := canI(k, c.p).Argv; !reflect.DeepEqual(got, append(append([]string(nil), k...), c.want...)) {
+			t.Errorf("canI(%+v) = %v, want %v after the base", c.p, got, c.want)
 		}
 	}
 }
@@ -58,7 +58,7 @@ func TestAnswer(t *testing.T) {
 		{"yes\r\n", "yes"},
 		{"", ""},
 		{"  \n \n", ""},
-		// A warning printed after the verdict hides it, which is why Check takes stdout alone.
+		// A warning printed after the verdict hides it, which is why check takes stdout alone.
 		{"no\nWarning: printed after the answer\n", "Warning: printed after the answer"},
 	} {
 		if got := Answer(c.out); got != c.want {
@@ -79,36 +79,12 @@ func TestRefused(t *testing.T) {
 	}
 }
 
-// TestVerdict carries solace-util's TestCanIAnswersWithoutFailing: kubectl exits 1
-// on "no", which is still an answer; a yes with an error is not trusted.
-func TestVerdict(t *testing.T) {
-	exit1 := errors.New("exit status 1")
-	for _, c := range []struct {
-		out               string
-		err               error
-		allowed, answered bool
-	}{
-		{"yes\n", nil, true, true},
-		{"Warning: x\nyes\n", nil, true, true},
-		{"no\n", exit1, false, true},
-		{"no - RBAC: access denied\n", exit1, false, true},
-		{"", exit1, false, false},
-		{"yes\n", exit1, false, false},
-		{"maybe\n", nil, false, false},
-	} {
-		allowed, answered := Verdict(c.out, c.err)
-		if allowed != c.allowed || answered != c.answered {
-			t.Errorf("Verdict(%q, %v) = %v, %v; want %v, %v", c.out, c.err, allowed, answered, c.allowed, c.answered)
-		}
-	}
-}
-
 // TestCheck carries solace-util's TestPreflightRefusalIsNotAllowed,
 // TestPreflightAcceptsAWarnedYes and TestPreflightRefusesAnUnreadableAnswer, and
 // solmq-conn-util's TestPreflightRefusalNamesThePermission.
 func TestCheck(t *testing.T) {
 	exit1 := errors.New("exit status 1")
-	if err := Check(Probe{Verb: "create", Resource: "secrets"}, "Warning: x\nyes\n", "", nil); err != nil {
+	if err := check(Probe{Verb: "create", Resource: "secrets"}, "Warning: x\nyes\n", "", nil); err != nil {
 		t.Errorf("a warned yes must pass: %v", err)
 	}
 	for _, c := range []struct {
@@ -126,7 +102,7 @@ func TestCheck(t *testing.T) {
 		{Probe{Verb: "delete", Resource: "namespaces", Name: "demo"},
 			[]string{`not allowed to delete namespaces/demo in namespace "demo"`, "a role binding granting delete on namespaces/demo"}},
 	} {
-		err := Check(c.p, "no\n", "", exit1)
+		err := check(c.p, "no\n", "", exit1)
 		var refused *RefusedError
 		if !errors.As(err, &refused) || refused.Probe != c.p || refused.Answer != "no" {
 			t.Errorf("%v: err = %v, want a *RefusedError", c.p, err)
@@ -139,7 +115,7 @@ func TestCheck(t *testing.T) {
 		}
 	}
 	// No verdict: the cause is wrapped, kubectl's own words follow, and the hint is to log in.
-	err := Check(Probe{Verb: "create", Resource: "secrets", Namespace: "solace"}, "",
+	err := check(Probe{Verb: "create", Resource: "secrets", Namespace: "solace"}, "",
 		"error: You must be logged in to the server (Unauthorized)\n", exit1)
 	var refused *RefusedError
 	if errors.As(err, &refused) || !errors.Is(err, exit1) {
@@ -150,11 +126,11 @@ func TestCheck(t *testing.T) {
 			t.Errorf("err = %v, want it to name %q", err, w)
 		}
 	}
-	if err := Check(Probe{Verb: "get", Resource: "pods"}, "", "", exit1); strings.Contains(err.Error(), "\n\n") {
+	if err := check(Probe{Verb: "get", Resource: "pods"}, "", "", exit1); strings.Contains(err.Error(), "\n\n") {
 		t.Errorf("no stderr adds no blank line: %q", err)
 	}
 	// Exit 0 without a yes is refused rather than taken for a permission.
-	err = Check(Probe{Verb: "get", Resource: "pods"}, "maybe\n", "", nil)
+	err = check(Probe{Verb: "get", Resource: "pods"}, "maybe\n", "", nil)
 	if err == nil || !strings.Contains(err.Error(), `could not read the answer to `+"`auth can-i get pods`"+` (got "maybe")`) {
 		t.Errorf("err = %v, want the unreadable-answer error", err)
 	}

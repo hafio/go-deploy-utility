@@ -38,7 +38,7 @@ func cmd(argv ...string) runner.Cmd { return runner.Cmd{Argv: argv} }
 // records it, and it satisfies runner.Runner.
 func TestFakeZeroValue(t *testing.T) {
 	var r runner.Runner = &Fake{}
-	out, err := runner.Combined(context.Background(), r, cmd("kubectl", "get", "pods"))
+	out, err := combined(context.Background(), r, cmd("kubectl", "get", "pods"))
 	if out != "" || err != nil {
 		t.Errorf("Combined = %q, %v; want the zero reply", out, err)
 	}
@@ -108,11 +108,11 @@ func TestFakeWritesScriptedStreams(t *testing.T) {
 	f := &Fake{Script: func(int, Call) Reply { return Reply{Stdout: "out\n", Stderr: "err\n", Err: boom} }}
 	ctx := context.Background()
 
-	combined, err := runner.Combined(ctx, f, cmd("oc", "get"))
+	combined, err := combined(ctx, f, cmd("oc", "get"))
 	if combined != "out\nerr\n" || !errors.Is(err, boom) {
 		t.Errorf("Combined = %q, %v", combined, err)
 	}
-	out, errOut, err := runner.Split(ctx, f, cmd("oc", "get"))
+	out, errOut, err := split(ctx, f, cmd("oc", "get"))
 	if out != "out\n" || errOut != "err\n" || !errors.Is(err, boom) {
 		t.Errorf("Split = %q, %q, %v", out, errOut, err)
 	}
@@ -136,13 +136,13 @@ func TestFakeSeq(t *testing.T) {
 	replies[0].Stdout = "edited after Seq"
 	ctx := context.Background()
 
-	if out, err := runner.Combined(ctx, f, cmd("a")); out != "first" || err != nil {
+	if out, err := combined(ctx, f, cmd("a")); out != "first" || err != nil {
 		t.Errorf("call 0 = %q, %v", out, err)
 	}
-	if _, err := runner.Combined(ctx, f, cmd("b")); !errors.Is(err, boom) {
+	if _, err := combined(ctx, f, cmd("b")); !errors.Is(err, boom) {
 		t.Errorf("call 1 = %v", err)
 	}
-	if out, err := runner.Combined(ctx, f, cmd("c")); out != "" || err != nil {
+	if out, err := combined(ctx, f, cmd("c")); out != "" || err != nil {
 		t.Errorf("call 2, past the end = %q, %v; want the zero reply", out, err)
 	}
 }
@@ -224,7 +224,7 @@ func TestFakeContextScript(t *testing.T) {
 	}
 
 	ctx := context.WithValue(context.Background(), ctxKey{}, "from ctx")
-	if out, err := runner.Combined(ctx, f, cmd("kubectl", "get")); out != "from ctx" || err != nil {
+	if out, err := combined(ctx, f, cmd("kubectl", "get")); out != "from ctx" || err != nil {
 		t.Errorf("Combined = %q, %v; want the context value", out, err)
 	}
 	cctx, cancel := context.WithCancel(context.Background())
@@ -440,7 +440,7 @@ func TestFakeScriptMayReadCalls(t *testing.T) {
 		}
 		return Reply{Stdout: c.String()}
 	}
-	out, err := runner.Combined(context.Background(), f, cmd("kubectl", "version"))
+	out, err := combined(context.Background(), f, cmd("kubectl", "version"))
 	if err != nil || out != "kubectl version" {
 		t.Errorf("Combined = %q, %v", out, err)
 	}
@@ -457,7 +457,7 @@ func TestFakeConcurrentUse(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < each; i++ {
-				_, _ = runner.Combined(context.Background(), f, cmd("kubectl", "get"))
+				_, _ = combined(context.Background(), f, cmd("kubectl", "get"))
 			}
 		}()
 	}
@@ -1006,4 +1006,18 @@ func TestFailFrom(t *testing.T) {
 	if got := FailFrom(nil, 1, boom)(0, c); got != (Reply{}) {
 		t.Errorf("a nil rest answered %+v before from, want the zero Reply", got)
 	}
+}
+
+// combined runs c with stdout and stderr merged into one string, in arrival order.
+func combined(ctx context.Context, r runner.Runner, c runner.Cmd) (string, error) {
+	var buf bytes.Buffer
+	err := r.Run(ctx, c, &buf, &buf)
+	return buf.String(), err
+}
+
+// split runs c with each stream captured on its own.
+func split(ctx context.Context, r runner.Runner, c runner.Cmd) (stdout, stderr string, err error) {
+	var out, errOut bytes.Buffer
+	err = r.Run(ctx, c, &out, &errOut)
+	return out.String(), errOut.String(), err
 }

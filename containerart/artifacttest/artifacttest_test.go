@@ -9,32 +9,29 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hafio/go-deploy-utility/containerart/compose"
-	"github.com/hafio/go-deploy-utility/containerart/quadlet"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/internal/libver"
 	"github.com/hafio/go-deploy-utility/internal/posture"
 )
 
 // composeFile is a single-service compose file in the shape both tools render,
-// built from the shared pieces; the secrets come from the parked
-// compose.ServiceSecrets, whose items sit at indent 6. Its inline content block
+// written out in full; the service's secrets sit at indent 6. Its inline content block
 // carries a secrets: list with a relative target, which no check may read.
 func composeFile() string {
-	secrets := []compose.Secret{
-		{Name: "app-admin-password", Target: "/mnt/secrets/admin_password", EnvVar: "APP_ADMIN_PASSWORD"},
-		{Name: "app-tls", Target: "/mnt/certs/server/tls.pem", EnvVar: "APP_TLS"},
-	}
 	return "name: \"app\"\n" +
 		"services:\n" +
 		"  \"app\":\n" +
 		"    image: registry.example/app:1.0\n" +
 		"    container_name: \"app\"\n" +
 		"    user: \"1000:0\"\n" +
-		compose.Posture +
+		posture.ComposeLines +
 		"    ports:\n" +
 		"    - \"8080:8080\"\n" +
-		compose.ServiceSecrets(secrets) +
+		"    secrets:\n" +
+		"      - source: \"app-admin-password\"\n" +
+		"        target: /mnt/secrets/admin_password\n" +
+		"      - source: \"app-tls\"\n" +
+		"        target: /mnt/certs/server/tls.pem\n" +
 		"\n" +
 		"    configs:\n" +
 		"    - source: app-config\n" +
@@ -45,7 +42,11 @@ func composeFile() string {
 		"      secrets:\n" +
 		"        - source: ignored\n" +
 		"          target: relative/inside/content\n" +
-		compose.TopSecrets(secrets)
+		"secrets:\n" +
+		"  \"app-admin-password\":\n" +
+		"    environment: APP_ADMIN_PASSWORD\n" +
+		"  \"app-tls\":\n" +
+		"    environment: APP_TLS\n"
 }
 
 // unitB is a quadlet unit in solace-util's shape: a [Service] section, and keys
@@ -60,11 +61,11 @@ func unitB() string {
 		"HostName=app\n" +
 		"User=1000\n" +
 		"Group=0\n" +
-		quadlet.Posture +
+		posture.QuadletLines +
 		"ShmSize=1g\n" +
 		"PublishPort=8080:8080\n" +
-		quadlet.Environment("TZ", "Europe/London") + "\n" +
-		quadlet.Secret("app-admin-password", "/mnt/secrets/admin_password") + "\n" +
+		`Environment="TZ=Europe/London"` + "\n" +
+		"Secret=app-admin-password,type=mount,target=/mnt/secrets/admin_password" + "\n" +
 		"\n" +
 		"[Service]\n" +
 		"LimitNOFILE=1048576\n" +
@@ -85,11 +86,11 @@ func unitA() string {
 		"Image=registry.example/app:1.0\n" +
 		"ContainerName=app\n" +
 		"Label=example.mode=standalone\n" +
-		quadlet.Posture +
+		posture.QuadletLines +
 		"# a comment and a blank line are not keys\n" +
 		"; nor is this\n" +
 		"\n" +
-		quadlet.Secret("app-admin-password", "/mnt/secrets/admin_password") + "\n" +
+		"Secret=app-admin-password,type=mount,target=/mnt/secrets/admin_password" + "\n" +
 		"HealthCmd=sh /app/status --health\n" +
 		"\n" +
 		"[Install]\n" +
@@ -119,7 +120,7 @@ func TestWideningIsTheUnionOfBothTools(t *testing.T) {
 			t.Errorf("Widening() no longer catches %q", tok)
 		}
 	}
-	for _, tok := range HostNetwork()[:2] {
+	for _, tok := range []string{"network_mode: host", "Network=host"} {
 		if err := CheckAbsent(tok, widening); err != nil {
 			t.Errorf("Widening() catches host networking (%q), which solace-util allows when asked: %v", tok, err)
 		}
@@ -174,28 +175,6 @@ func TestWideningKeysAreDenied(t *testing.T) {
 		}
 		if _, denied := posture.QuadletExtra(key); !denied {
 			t.Errorf("Widening() token %q names quadlet key %q, which posture does not deny", tok, key)
-		}
-	}
-}
-
-// TestHostNetwork: every spelling is caught, the PodmanArgs= flags included, the
-// compose and quadlet spellings stay first and second, and the clean shapes carry
-// none.
-func TestHostNetwork(t *testing.T) {
-	if err := CheckAbsent(composeFile()+"    network_mode: host\n", HostNetwork()); err == nil {
-		t.Error("network_mode: host must be caught")
-	}
-	for _, line := range []string{"Network=host", "PodmanArgs=--network=host", "PodmanArgs=--net host", "network=HOST"} {
-		if err := CheckAbsent(unitB()+line+"\n", HostNetwork()); err == nil {
-			t.Errorf("%s must be caught", line)
-		}
-	}
-	if h := HostNetwork(); h[0] != "network_mode: host" || h[1] != "Network=host" {
-		t.Errorf("HostNetwork()[:2] = %q, want the compose spelling then the quadlet key", h[:2])
-	}
-	for name, a := range map[string]string{"compose": composeFile(), "unitA": unitA(), "unitB": unitB()} {
-		if err := CheckAbsent(a, append(Widening(), HostNetwork()...)); err != nil {
-			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
@@ -265,11 +244,11 @@ func TestCheckComposePosture(t *testing.T) {
 	if err := CheckComposePosture(good); err != nil {
 		t.Errorf("clean file: %v", err)
 	}
-	indented := strings.ReplaceAll(compose.Posture, "\n", "\n  ")
+	indented := strings.ReplaceAll(posture.ComposeLines, "\n", "\n  ")
 	for name, c := range map[string]struct{ artifact, want string }{
-		"missing":    {strings.Replace(good, compose.Posture, "", 1), "got 0"},
-		"doubled":    {strings.Replace(good, compose.Posture, compose.Posture+compose.Posture, 1), "got 2"},
-		"indented":   {strings.Replace(good, "\n"+compose.Posture, "\n  "+indented, 1), "got 0"},
+		"missing":    {strings.Replace(good, posture.ComposeLines, "", 1), "got 0"},
+		"doubled":    {strings.Replace(good, posture.ComposeLines, posture.ComposeLines+posture.ComposeLines, 1), "got 2"},
+		"indented":   {strings.Replace(good, "\n"+posture.ComposeLines, "\n  "+indented, 1), "got 0"},
 		"incomplete": {strings.Replace(good, "    - ALL\n", "", 1), "incomplete"},
 		"colon":      {good + "    - no-new-privileges:true\n", "deprecated ':'"},
 	} {
@@ -422,7 +401,7 @@ func TestCheckSecretTargetsQuadlet(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	line := quadlet.Secret("app-admin-password", "/mnt/secrets/admin_password")
+	line := "Secret=app-admin-password,type=mount,target=/mnt/secrets/admin_password"
 	for name, c := range map[string]struct{ replacement, want string }{
 		"no target": {"Secret=app-admin-password,type=mount", "has no target="},
 		"bare name": {"Secret=app-admin-password", "has no target="},
@@ -596,7 +575,7 @@ func TestAssertReportsWithTheName(t *testing.T) {
 // TestAssertPassesQuietly: the clean shapes report nothing.
 func TestAssertPassesQuietly(t *testing.T) {
 	r := &recorder{TB: t}
-	AssertAbsent(r, "compose", composeFile(), append(Widening(), HostNetwork()...))
+	AssertAbsent(r, "compose", composeFile(), Widening())
 	AssertComposePosture(r, "compose", composeFile())
 	AssertSecretTargets(r, "compose", composeFile())
 	AssertQuadletPosture(r, "unitA", unitA())

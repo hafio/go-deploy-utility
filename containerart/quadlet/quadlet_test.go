@@ -21,8 +21,8 @@ func TestSystemdEnvEscapes(t *testing.T) {
 		{"-Xmx${HEAP}", `Environment="V=-Xmx$${HEAP}"`},
 		{"cost$5", `Environment="V=cost$$5"`},
 	} {
-		if got := Environment("V", c.value); got != c.want {
-			t.Errorf("Environment(%q) = %s, want %s", c.value, got, c.want)
+		if got := environment("V", c.value); got != c.want {
+			t.Errorf("environment(%q) = %s, want %s", c.value, got, c.want)
 		}
 	}
 }
@@ -37,8 +37,8 @@ func TestQuadletEscape(t *testing.T) {
 		"x${HOME}y": "x$${HOME}y",
 		"$$":        "$$$$",
 	} {
-		if got := Escape(in); got != want {
-			t.Errorf("Escape(%q) = %q, want %q", in, got, want)
+		if got := escape(in); got != want {
+			t.Errorf("escape(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -53,8 +53,8 @@ func TestEscapePercent(t *testing.T) {
 		{"%%", "%%%%"},
 		{`sh -c "test \"$X\""`, `sh -c "test \"$X\""`},
 	} {
-		if got := EscapePercent(c.in); got != c.want {
-			t.Errorf("EscapePercent(%q) = %q, want %q", c.in, got, c.want)
+		if got := escapePercent(c.in); got != c.want {
+			t.Errorf("escapePercent(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -72,11 +72,11 @@ func TestEscapeWritesControlsAsCEscapes(t *testing.T) {
 		{"\x7f", `\x7f`},
 		{"caf\xc3\xa9", "caf\xc3\xa9"},
 	} {
-		if got := Escape(c.in); got != c.want {
-			t.Errorf("Escape(%q) = %q, want %q", c.in, got, c.want)
+		if got := escape(c.in); got != c.want {
+			t.Errorf("escape(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
-	line := Environment("TZ", "UTC\n[Service]\nExecStartPre=/bin/false")
+	line := environment("TZ", "UTC\n[Service]\nExecStartPre=/bin/false")
 	if strings.Contains(line, "\n") {
 		t.Errorf("Environment wrote a raw newline, which would add keys to the unit: %q", line)
 	}
@@ -91,8 +91,8 @@ func TestEnvironmentIsAlwaysQuoted(t *testing.T) {
 		{"nodetype", "message_routing", `Environment="nodetype=message_routing"`},
 		{"EMPTY", "", `Environment="EMPTY="`},
 	} {
-		if got := Environment(c.key, c.value); got != c.want {
-			t.Errorf("Environment(%q, %q) = %s, want %s", c.key, c.value, got, c.want)
+		if got := environment(c.key, c.value); got != c.want {
+			t.Errorf("environment(%q, %q) = %s, want %s", c.key, c.value, got, c.want)
 		}
 	}
 }
@@ -105,15 +105,8 @@ func TestSecretLine(t *testing.T) {
 			"Secret=solace-admin-password,type=mount,target=/mnt/secrets/username_admin_password"},
 		{"a%b", "/run/app/%t", "Secret=a%%b,type=mount,target=/run/app/%%t"},
 	} {
-		if got := Secret(c.name, c.target); got != c.want {
-			t.Errorf("Secret(%q, %q) = %s, want %s", c.name, c.target, got, c.want)
+		if got := secret(c.name, c.target); got != c.want {
+			t.Errorf("secret(%q, %q) = %s, want %s", c.name, c.target, got, c.want)
 		}
-	}
-}
-
-// TestPostureBytes pins the block to the lines both tools write today.
-func TestPostureBytes(t *testing.T) {
-	if want := "NoNewPrivileges=true\nDropCapability=all\n"; Posture != want {
-		t.Errorf("Posture = %q, want %q", Posture, want)
 	}
 }

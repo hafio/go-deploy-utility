@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hafio/go-deploy-utility/containerart/compose"
-	"github.com/hafio/go-deploy-utility/containerart/quadlet"
 	"github.com/hafio/go-deploy-utility/internal/posture"
 )
 
@@ -25,25 +23,19 @@ const (
 )
 
 // TestComposeLinesMatchRenderer: the posture text is the bytes both tools write
-// today, and compose.Posture is that one text.
+// today.
 func TestComposeLinesMatchRenderer(t *testing.T) {
 	want := "    privileged: false\n    cap_drop:\n    - ALL\n    security_opt:\n    - no-new-privileges=true\n"
 	if posture.ComposeLines != want {
 		t.Errorf("ComposeLines = %q, want %q", posture.ComposeLines, want)
 	}
-	if compose.Posture != posture.ComposeLines {
-		t.Errorf("compose.Posture = %q, want posture.ComposeLines", compose.Posture)
-	}
 }
 
 // TestQuadletLinesMatchRenderer: the posture text is the lines both tools write
-// today, and quadlet.Posture is that one text.
+// today.
 func TestQuadletLinesMatchRenderer(t *testing.T) {
 	if want := "NoNewPrivileges=true\nDropCapability=all\n"; posture.QuadletLines != want {
 		t.Errorf("QuadletLines = %q, want %q", posture.QuadletLines, want)
-	}
-	if quadlet.Posture != posture.QuadletLines {
-		t.Errorf("quadlet.Posture = %q, want posture.QuadletLines", quadlet.Posture)
 	}
 }
 

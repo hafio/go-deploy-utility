@@ -102,3 +102,63 @@ func (l Listing) serviceGone(gone []bool, owned []kube.Object, name string) bool
 	}
 	return false
 }
+
+// ownedHas reports whether owned holds kind/name, the kind in any case.
+func ownedHas(owned []kube.Object, kind, name string) bool {
+	for _, o := range owned {
+		if matches(o, kind, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// node is what the owner walk reads of an object: its kind, name and uid, and its
+// owners.
+type node struct {
+	kind, name, uid string
+	owners          []ref
+}
+
+// follow marks in gone every object that one of owned, or one already marked, owns,
+// and then every object extra (when not nil) says to leave out, until nothing more
+// changes: each pass can only add to gone.
+func follow(nodes []node, gone []bool, owned []kube.Object, extra func(i int) bool) {
+	for changed := true; changed; {
+		changed = false
+		for i, n := range nodes {
+			if !gone[i] && (ownedBy(n, nodes, gone, owned) || (extra != nil && extra(i))) {
+				gone[i], changed = true, true
+			}
+		}
+	}
+}
+
+// ownedBy reports whether one of n's owners is in owned or already left out.
+func ownedBy(n node, nodes []node, gone []bool, owned []kube.Object) bool {
+	for _, r := range n.owners {
+		if ownedHas(owned, r.Kind, r.Name) {
+			return true
+		}
+		for j, owner := range nodes {
+			if !gone[j] {
+				continue
+			}
+			if r.UID != "" && owner.uid != "" {
+				if r.UID == owner.uid {
+					return true
+				}
+				continue
+			}
+			if strings.EqualFold(r.Kind, owner.kind) && r.Name == owner.name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// matches reports whether o is kind/name, the kind in any case.
+func matches(o kube.Object, kind, name string) bool {
+	return strings.EqualFold(o.Kind, kind) && o.Name == name
+}

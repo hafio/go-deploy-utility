@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/hafio/go-deploy-utility/execguard"
+	"github.com/hafio/go-deploy-utility/charset"
 )
 
 // Sink names the renderer a check runs for. The zero value is invalid, so a caller
@@ -138,13 +138,12 @@ func scan(s string, refuse func(rune) bool) int {
 }
 
 // CheckText refuses text that is not valid UTF-8 or that holds a control character
-// (execguard.IsControl) or an invisible one (execguard.IsInvisible). It is the
+// (charset.IsControl, which counts U+0085 NEL) or an invisible one (charset.IsInvisible). It is the
 // floor for every string a tool supplies. The error gives a byte offset and never
 // the text. An empty string passes: whether a field is mandatory is its own rule.
 func CheckText(s string) *FieldError {
-	// U+0085 (NEL) ends a line for a YAML reader, and execguard.IsControl lets it
-	// through today (N13), so it is refused here by name.
-	at := scan(s, func(r rune) bool { return execguard.IsControl(r) || execguard.IsInvisible(r) || r == 0x85 })
+	// U+0085 (NEL) ends a line for a YAML reader; charset.IsControl counts it (N13).
+	at := scan(s, func(r rune) bool { return charset.IsControl(r) || charset.IsInvisible(r) })
 	if at < 0 {
 		return nil
 	}

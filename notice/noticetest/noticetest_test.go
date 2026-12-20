@@ -14,7 +14,7 @@ import (
 
 func testNotice(t *testing.T) notice.Notice {
 	t.Helper()
-	n, err := notice.New("solace-util", "tool", "the Solace PubSub+ Event Broker or the EventBroker Operator that it deploys and operates")
+	n, err := notice.New("solace-util", "tool")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,21 +34,39 @@ func generated(n notice.Notice) string {
 	return "# Title\n\n<!-- GENERATED -- do not edit\nby hand. -->\n\n" + block(n) + "\n\nBody.\n"
 }
 
-// TestCheckAcceptsBothToolShapes: the strict shape passes both modes; the
-// generated shape passes the relaxed mode only, and strict mode says why.
-func TestCheckAcceptsBothToolShapes(t *testing.T) {
+// TestCheckAcceptsCommentsBetweenTitleAndNotice: title then notice passes, and so does
+// title then any number of HTML comments (one line or several) then notice.
+func TestCheckAcceptsCommentsBetweenTitleAndNotice(t *testing.T) {
 	n := testNotice(t)
-	for _, strict := range []bool{false, true} {
-		if err := Check([]byte(handWritten(n)), n, Options{Strict: strict}); err != nil {
-			t.Errorf("hand-written doc, Strict=%v: %v", strict, err)
+	two := "# Title\n\n<!-- one -->\n\n<!-- GENERATED -- do not edit\nby hand. -->\n\n" + block(n) + "\n\nBody.\n"
+	for name, doc := range map[string]string{
+		"title then notice":                handWritten(n),
+		"title, a comment, then notice":    generated(n),
+		"title, two comments, then notice": two,
+	} {
+		if err := Check([]byte(doc), n, Options{}); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := Check([]byte(generated(n)), n, Options{}); err != nil {
-		t.Errorf("generated doc, relaxed: %v", err)
-	}
-	err := Check([]byte(generated(n)), n, Options{Strict: true})
-	if err == nil || !strings.Contains(err.Error(), "not directly under the H1") {
-		t.Errorf("generated doc, Strict: err = %v, want it to say the notice is not directly under the H1", err)
+}
+
+// TestCheckRejectsAnythingElseBetweenTitleAndNotice: prose, a heading or a bad comment
+// between the title and the notice fails, and the error says where the notice goes.
+func TestCheckRejectsAnythingElseBetweenTitleAndNotice(t *testing.T) {
+	n := testNotice(t)
+	for name, tc := range map[string]struct{ doc, want string }{
+		"prose before the notice":   {"# Title\n\nIntro.\n\n" + block(n) + "\n\nBody.\n", "not directly under the H1"},
+		"prose after a comment":     {"# Title\n\n<!-- c -->\n\nIntro.\n\n" + block(n) + "\n\n", "not directly under the H1"},
+		"comment never closed":      {"# Title\n\n<!-- c\n\n" + block(n) + "\n\n", "never closed"},
+		"text after a comment":      {"# Title\n\n<!-- c --> tail\n\n" + block(n) + "\n\n", "followed by a blank line"},
+		"no blank after the title":  {"# Title\n" + block(n) + "\n\n", "before the support notice"},
+		"no blank after a comment":  {"# Title\n\n<!-- c -->\n" + block(n) + "\n\n", "followed by a blank line"},
+		"notice below a first part": {"# Title\n\n## First\n\n" + block(n) + "\n\n", "not directly under the H1"},
+	} {
+		err := Check([]byte(tc.doc), n, Options{})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want it to contain %q", name, err, tc.want)
+		}
 	}
 }
 
@@ -56,11 +74,11 @@ func TestCheckAcceptsBothToolShapes(t *testing.T) {
 func TestCheckCRLF(t *testing.T) {
 	n := testNotice(t)
 	crlf := strings.ReplaceAll(handWritten(n), "\n", "\r\n")
-	if err := Check([]byte(crlf), n, Options{Strict: true}); err != nil {
+	if err := Check([]byte(crlf), n, Options{}); err != nil {
 		t.Errorf("CRLF doc: %v", err)
 	}
 	mixed := strings.Replace(handWritten(n), "\n", "\r\n", 3)
-	if err := Check([]byte(mixed), n, Options{Strict: true}); err != nil {
+	if err := Check([]byte(mixed), n, Options{}); err != nil {
 		t.Errorf("mixed-ending doc: %v", err)
 	}
 }
@@ -82,7 +100,7 @@ func TestCheckRejectsMissingNotice(t *testing.T) {
 func TestCheckRejectsAlteredNotice(t *testing.T) {
 	n := testNotice(t)
 	doc := strings.Replace(handWritten(n), "contact your Solace", "contact any Solace", 1)
-	err := Check([]byte(doc), n, Options{Strict: true})
+	err := Check([]byte(doc), n, Options{})
 	if err == nil {
 		t.Fatal("an altered notice passed")
 	}
@@ -98,7 +116,7 @@ func TestCheckRejectsAlteredNotice(t *testing.T) {
 }
 
 // TestCheckRequiresBlankLines: without a blank line after it, the next paragraph
-// renders inside the warning; without one before it, it is not its own block.
+// renders inside the notice; without one before it, it is not its own block.
 func TestCheckRequiresBlankLines(t *testing.T) {
 	n := testNotice(t)
 	noAfter := "# Title\n\n" + block(n) + "\nIntro folded into the quote.\n"
@@ -108,17 +126,6 @@ func TestCheckRequiresBlankLines(t *testing.T) {
 	noBefore := "# Title\nintro\n" + block(n) + "\n\nBody.\n"
 	if err := Check([]byte(noBefore), n, Options{}); err == nil || !strings.Contains(err.Error(), "before the support notice") {
 		t.Errorf("no blank line before: err = %v", err)
-	}
-}
-
-// TestCheckNoticeBelowFirstSection: in relaxed mode the notice may move down,
-// but never below the first section heading.
-func TestCheckNoticeBelowFirstSection(t *testing.T) {
-	n := testNotice(t)
-	doc := "# Title\n\n## First\n\n" + block(n) + "\n\nBody.\n"
-	err := Check([]byte(doc), n, Options{})
-	if err == nil || !strings.Contains(err.Error(), "below the first section heading") {
-		t.Errorf("err = %v, want it to report the notice below the first heading", err)
 	}
 }
 
@@ -172,13 +179,13 @@ func TestCheckDocsGlobExcludesHandoff(t *testing.T) {
 		"docs/handoff/b.md":  "# History\n\nNo notice here.\n",
 		"docs/handoff/c.txt": "ignored",
 	})
-	if err := CheckDocs(root, n, Options{Strict: true}); err != nil {
+	if err := CheckDocs(root, n, Options{}); err != nil {
 		t.Errorf("CheckDocs: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "docs", "a.md"), []byte("# A\n\nNo notice.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	err := CheckDocs(root, n, Options{Strict: true})
+	err := CheckDocs(root, n, Options{})
 	if err == nil || !strings.Contains(err.Error(), "docs/a.md") {
 		t.Errorf("err = %v, want it to name docs/a.md", err)
 	}
@@ -287,7 +294,7 @@ func TestAssertHelpers(t *testing.T) {
 	n := testNotice(t)
 	good := writeTree(t, map[string]string{"README.md": handWritten(n), "docs/a.md": handWritten(n)})
 	r := &recorder{TB: t}
-	AssertDocs(r, n, good, Options{Strict: true})
+	AssertDocs(r, n, good, Options{})
 	if len(r.errs)+len(r.fatals) != 0 {
 		t.Errorf("good tree reported %v %v", r.errs, r.fatals)
 	}
@@ -312,7 +319,7 @@ func TestAssertHelpers(t *testing.T) {
 	}
 
 	r = &recorder{TB: t}
-	Assert(r, "doc.md", []byte(handWritten(n)), n, Options{Strict: true})
+	Assert(r, "doc.md", []byte(handWritten(n)), n, Options{})
 	Assert(r, "bad.md", []byte("# B\n\nx\n"), n, Options{})
 	if len(r.errs) != 1 || !strings.Contains(r.errs[0], "bad.md") {
 		t.Errorf("Assert: errs %v, want one naming bad.md", r.errs)

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/kube"
 	"github.com/hafio/go-deploy-utility/runner"
 )
@@ -88,7 +89,7 @@ func Read(ctx context.Context, kc *kube.Client, ns string) (Listing, runner.Resu
 	if kc == nil {
 		return Listing{}, notRun(), notStarted("get", errors.New("no kube client was given"))
 	}
-	if !kube.ValidLabel(ns) {
+	if !workload.ValidDNSLabel(ns) {
 		return Listing{}, notRun(), notStarted("get", errors.New("the namespace must be a DNS label: 1 to 63 "+
 			"lower-case letters, digits and '-', starting and ending with a letter or digit (the value is "+
 			"not shown)"))

@@ -3,7 +3,7 @@
 // solace-util both do: the last line is the verdict, a refusal is told apart from no
 // answer at all, and a refusal says what to ask for.
 //
-// Run asks the question on a kube.Client and reads the answer; CanI and Check build the
+// Run asks the question on a kube.Client and reads the answer; canI and check build the
 // command and read the result for a caller that runs it itself.
 //
 // A tool probes only what it is about to write, and only what that write needs: the
@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/hafio/go-deploy-utility/charset"
+	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/kube"
 	"github.com/hafio/go-deploy-utility/runner"
 )
@@ -93,7 +94,7 @@ func ClusterScoped(resource string) bool {
 	return false
 }
 
-// CanI asks the question: `auth can-i <verb> <resource>[/<name>] [--subresource
+// canI asks the question: `auth can-i <verb> <resource>[/<name>] [--subresource
 // <s>]`, then --all-namespaces for a cluster-wide question, else -n <namespace>, or
 // nothing for the context's namespace. The subresource is a flag because
 // `pods/log` would read as a pod named log. base is the guarded kubectl argv, and
@@ -102,13 +103,13 @@ func ClusterScoped(resource string) bool {
 // A probe of namespaces that names one is asked in that namespace, `auth can-i <verb>
 // namespaces/<name> -n <name>`, not cluster-wide: the API server gives a request on
 // namespaces/<name> the namespace <name>, and --all-namespaces asks about every
-// namespace. Replaced by Run.
-func CanI(base []string, p Probe) runner.Cmd {
+// namespace.
+func canI(base []string, p Probe) runner.Cmd {
 	return runner.Cmd{Argv: append(append(make([]string, 0, len(base)+8), base...), probeArgs(p)...)}
 }
 
-// probeArgs is the argv of the question after the program: see CanI for its shape. Run
-// and CanI both write it, so the two cannot drift.
+// probeArgs is the argv of the question after the program: see canI for its shape. Run
+// and canI both write it, so the two cannot drift.
 func probeArgs(p Probe) []string {
 	target := p.Resource
 	if p.Name != "" {
@@ -148,21 +149,6 @@ func Refused(answer string) bool {
 	return answer == "no" || strings.HasPrefix(answer, "no - ") || strings.HasPrefix(answer, "no (")
 }
 
-// Verdict reads a probe without failing on it, for a caller choosing between two
-// paths: allowed when the probe exited 0 and answered yes; answered when the API
-// server gave a verdict at all. kubectl exits 1 on a refusal, so a refusal counts as
-// answered whatever the exit status.
-func Verdict(stdout string, runErr error) (allowed, answered bool) {
-	a := Answer(stdout)
-	switch {
-	case runErr == nil && a == "yes":
-		return true, true
-	case Refused(a):
-		return false, true
-	}
-	return false, false
-}
-
 // RefusedError is a refusal the API server actually answered: this is RBAC, not a
 // login problem. Find it with errors.As; it also answers errors.Is(err,
 // runner.ErrRefused).
@@ -181,16 +167,16 @@ func (e *RefusedError) Error() string {
 		e.Probe, where, e.Answer, binding, e.Probe.Verb, e.Probe.what())
 }
 
-// Check turns a probe's result into nil, or an error that says what to do. Pass
-// stdout alone (runner.Split or runner.Output), since a warning on stderr after the
+// check turns a probe's result into nil, or an error that says what to do. Pass
+// stdout alone (a split capture or runner.Output), since a warning on stderr after the
 // verdict would otherwise hide it, and stderr when it was captured ("" when it already
 // reached the terminal).
 //
 // A refusal is a *RefusedError. No verdict at all (an expired login, no context, an
 // unreachable server) wraps runErr with kubectl's own words and the login hint. An
 // exit 0 without "yes" means a wrapper changed the output, and is refused rather than
-// taken for a permission nobody confirmed. Replaced by Run, which shares its wording.
-func Check(p Probe, stdout, stderr string, runErr error) error {
+// taken for a permission nobody confirmed. Run shares its wording.
+func check(p Probe, stdout, stderr string, runErr error) error {
 	a := Answer(stdout)
 	switch {
 	case runErr == nil && a == "yes":
@@ -231,7 +217,7 @@ const opRun = "auth can-i"
 // Run asks the question through kc, reads the verdict and says what to do: `auth can-i
 // <verb> <resource>[/<name>] [--subresource <s>]`, then --all-namespaces for a
 // cluster-wide question, else -n <namespace>, or nothing for the context's namespace; a
-// probe of one named namespace is asked in it (see CanI). kubectl prints the verdict on
+// probe of one named namespace is asked in it (see canI). kubectl prints the verdict on
 // stdout and exits 1 on "no", so the run keeps stdout on a non-zero exit. Neither stream
 // reaches a writer: the verdict is read here and kubectl's last stderr line stays in the
 // error.
@@ -240,7 +226,7 @@ const opRun = "auth can-i"
 // -1 and the value never shown: a nil kc; a Verb that is not lower-case ASCII letters; a
 // Resource that fails kube.ValidResource; a Name that is set and fails charset.CheckValue,
 // holds a '/' or starts with '-'; a Subresource that is set and is not lower-case ASCII
-// letters; a Namespace that is set and fails kube.ValidLabel.
+// letters; a Namespace that is set and fails workload.ValidDNSLabel.
 //
 // The verdict is the last non-empty line of stdout (Answer):
 //   - nil for an exit 0 that answered yes;
@@ -250,7 +236,7 @@ const opRun = "auth can-i"
 //     never started, the context ended, or the runner only echoes (runner.ErrUnanswered);
 //   - a *runner.Error of kind runner.ErrUnanswered for a command that exited non-zero with
 //     no verdict (an expired login, an unreachable server), keeping the code and stderr,
-//     whatever kind the client gave the failure, worded as Check words it with the login
+//     whatever kind the client gave the failure, worded as check words it with the login
 //     hint;
 //   - a *runner.Error of kind runner.ErrUnanswered for an exit 0 that is not yes.
 //
@@ -306,7 +292,7 @@ func checkProbe(kc *kube.Client, p Probe) error {
 			"253 characters, starting and ending with a letter or digit (the value is not shown)")
 	case p.Subresource != "" && !lowerLetters(p.Subresource):
 		return refuse("Probe.Subresource must be one or more lower-case ASCII letters (the value is not shown)")
-	case p.Namespace != "" && !kube.ValidLabel(p.Namespace):
+	case p.Namespace != "" && !workload.ValidDNSLabel(p.Namespace):
 		return refuse("Probe.Namespace must be a DNS label: 1 to 63 lower-case letters, digits and '-', starting " +
 			"and ending with a letter or digit (the value is not shown)")
 	}

@@ -4,10 +4,8 @@
 // CheckValue, the check for a plain value that is written bare, and CheckHostPath, the
 // gate for a host path that lands in a mount line.
 //
-// It imports nothing of the module, so the command guard (execguard), the runner,
-// the renderers and the clients can all use it without depending on one another.
-// execguard re-exports each name under its old spelling until the last adoption
-// step, so no tool changes yet.
+// It imports nothing of the module, so the runner, the renderers and the clients can
+// all use it without depending on one another.
 package charset
 
 import (

@@ -211,7 +211,7 @@ func waitFor(want string) (io.Writer, <-chan struct{}) {
 func TestOSRunWiresStdinToChild(t *testing.T) {
 	helperOn(t)
 	for _, in := range []string{"hello-stdin\n", "\xfe\xed\xfe\xed\x00\x00\x00\x02\r\n\xff"} {
-		out, err := Combined(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "stdin"), Stdin: []byte(in)})
+		out, err := combined(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "stdin"), Stdin: []byte(in)})
 		if err != nil {
 			t.Fatalf("Combined returned error: %v (output %q)", err, out)
 		}
@@ -223,7 +223,7 @@ func TestOSRunWiresStdinToChild(t *testing.T) {
 
 func TestOSRunCombinesStdoutAndStderr(t *testing.T) {
 	helperOn(t)
-	out, err := Combined(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "both")})
+	out, err := combined(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "both")})
 	if err != nil {
 		t.Fatalf("Combined returned error: %v (output %q)", err, out)
 	}
@@ -237,7 +237,7 @@ func TestOSRunCombinesStdoutAndStderr(t *testing.T) {
 
 func TestOSRunNonZeroExitReturnsErrorWithOutput(t *testing.T) {
 	helperOn(t)
-	out, err := Combined(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "fail")})
+	out, err := combined(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "fail")})
 	if err == nil {
 		t.Fatalf("non-zero child exit must return a non-nil error, output = %q", out)
 	}
@@ -257,7 +257,7 @@ func TestOSRunEnvReachesChildAndAmbientInherited(t *testing.T) {
 	helperOn(t)
 	t.Setenv("RUNNER_TEST_AMBIENT_ONLY", "ambient-only-value")
 	t.Setenv("RUNNER_TEST_OVERRIDE", "ambient-should-lose")
-	out, err := Combined(context.Background(), Exec{}, Cmd{
+	out, err := combined(context.Background(), Exec{}, Cmd{
 		Argv: helperArgv(t, "env"),
 		Env: []string{
 			"RUNNER_TEST_OVERRIDE=override-wins",
@@ -281,7 +281,7 @@ func TestOSRunAcceptsAbsolutePathArgv0(t *testing.T) {
 		t.Fatalf("os.Executable() returned a non-absolute path %q", argv[0])
 	}
 	helperOn(t)
-	out, err := Combined(context.Background(), Exec{}, Cmd{Argv: argv, Stdin: []byte("abs-argv0-ok\n")})
+	out, err := combined(context.Background(), Exec{}, Cmd{Argv: argv, Stdin: []byte("abs-argv0-ok\n")})
 	if err != nil {
 		t.Fatalf("Combined with absolute argv[0] returned error: %v (output %q)", err, out)
 	}
@@ -303,7 +303,7 @@ func TestOSRunWritesNothingToStderr(t *testing.T) {
 	}
 	os.Stderr = w
 
-	out, runErr := Combined(context.Background(), Exec{}, Cmd{Argv: argv, Stdin: []byte("echo-test\n")})
+	out, runErr := combined(context.Background(), Exec{}, Cmd{Argv: argv, Stdin: []byte("echo-test\n")})
 
 	_ = w.Close()
 	os.Stderr = origStderr
@@ -325,7 +325,7 @@ func TestOSRunWritesNothingToStderr(t *testing.T) {
 // TestOSRunRejectsUnresolvableArgv0 pins that a binary LookPath cannot find is an error
 // rather than a deferred exec attempt.
 func TestOSRunRejectsUnresolvableArgv0(t *testing.T) {
-	_, err := Combined(context.Background(), Exec{}, Cmd{Argv: []string{"go-deploy-utility-test-nonexistent-binary"}})
+	_, err := combined(context.Background(), Exec{}, Cmd{Argv: []string{"go-deploy-utility-test-nonexistent-binary"}})
 	if err == nil {
 		t.Fatal("a run must fail when argv[0] cannot be resolved on PATH")
 	}
@@ -528,7 +528,7 @@ func TestOSAttachRejectsEmptyAndUnresolvableArgv(t *testing.T) {
 // warning on stderr, and merged into stdout it breaks the JSON on its first character.
 func TestOSRunSplitKeepsTheStreamsApart(t *testing.T) {
 	helperOn(t)
-	out, errOut, err := Split(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "both")})
+	out, errOut, err := split(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "both")})
 	if err != nil {
 		t.Fatalf("Split returned error: %v", err)
 	}
@@ -543,14 +543,14 @@ func TestOSRunSplitKeepsTheStreamsApart(t *testing.T) {
 // TestOSRunSplitWiresStdinAndEnv: the split path is otherwise the same run.
 func TestOSRunSplitWiresStdinAndEnv(t *testing.T) {
 	helperOn(t)
-	out, _, err := Split(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "stdin"), Stdin: []byte("hello-split\n")})
+	out, _, err := split(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "stdin"), Stdin: []byte("hello-split\n")})
 	if err != nil || out != "hello-split\n" {
 		t.Fatalf("stdin: out=%q err=%v", out, err)
 	}
 
 	t.Setenv("RUNNER_TEST_AMBIENT_ONLY", "ambient")
 	t.Setenv("RUNNER_TEST_OVERRIDE", "ambient")
-	out, _, err = Split(context.Background(), Exec{}, Cmd{
+	out, _, err = split(context.Background(), Exec{}, Cmd{
 		Argv: helperArgv(t, "env"),
 		Env:  []string{"RUNNER_TEST_OVERRIDE=supplied", "RUNNER_TEST_EXTRA_ONLY=extra"},
 	})
@@ -564,10 +564,10 @@ func TestOSRunSplitWiresStdinAndEnv(t *testing.T) {
 
 // TestOSRunSplitRejectsEmptyAndUnresolvableArgv mirrors Run and Attach.
 func TestOSRunSplitRejectsEmptyAndUnresolvableArgv(t *testing.T) {
-	if _, _, err := Split(context.Background(), Exec{}, Cmd{}); err == nil {
+	if _, _, err := split(context.Background(), Exec{}, Cmd{}); err == nil {
 		t.Error("an empty argv must be refused")
 	}
-	if _, _, err := Split(context.Background(), Exec{}, Cmd{Argv: []string{"go-deploy-utility-no-such-binary"}}); err == nil {
+	if _, _, err := split(context.Background(), Exec{}, Cmd{Argv: []string{"go-deploy-utility-no-such-binary"}}); err == nil {
 		t.Error("an unresolvable argv[0] must be refused")
 	}
 }
@@ -737,8 +737,8 @@ func TestExecEchoesOnEveryMethod(t *testing.T) {
 	}{
 		{"Run", func(e Exec) error { return e.Run(context.Background(), Cmd{Argv: argv}, nil, nil) }},
 		{"Attach", func(e Exec) error { _, err := e.Attach(Cmd{Argv: argv}, stdin, stdout, stderr); return err }},
-		{"Combined", func(e Exec) error { _, err := Combined(context.Background(), e, Cmd{Argv: argv}); return err }},
-		{"Split", func(e Exec) error { _, _, err := Split(context.Background(), e, Cmd{Argv: argv}); return err }},
+		{"Combined", func(e Exec) error { _, err := combined(context.Background(), e, Cmd{Argv: argv}); return err }},
+		{"Split", func(e Exec) error { _, _, err := split(context.Background(), e, Cmd{Argv: argv}); return err }},
 		{"Output", func(e Exec) error { _, err := Output(context.Background(), e, Cmd{Argv: argv}, nil); return err }},
 	}
 	for _, tc := range cases {
@@ -879,7 +879,7 @@ func TestRunnerImplementations(t *testing.T) {
 // stdin and adds to the environment.
 func TestRunStdinAndEnvTogether(t *testing.T) {
 	helperOn(t)
-	out, err := Combined(context.Background(), Exec{}, Cmd{
+	out, err := combined(context.Background(), Exec{}, Cmd{
 		Argv:  helperArgv(t, "stdin"),
 		Stdin: []byte("payload"),
 		Env:   []string{"RUNNER_TEST_EXTRA_ONLY=x"},
@@ -887,7 +887,7 @@ func TestRunStdinAndEnvTogether(t *testing.T) {
 	if err != nil || out != "payload" {
 		t.Fatalf("stdin with env: out=%q err=%v", out, err)
 	}
-	out, err = Combined(context.Background(), Exec{}, Cmd{
+	out, err = combined(context.Background(), Exec{}, Cmd{
 		Argv:  helperArgv(t, "env", "RUNNER_TEST_EXTRA_ONLY"),
 		Stdin: []byte("ignored"),
 		Env:   []string{"RUNNER_TEST_EXTRA_ONLY=both-arrived"},
@@ -911,7 +911,7 @@ func TestErrorsNeverCarryArgsStdinOrEnv(t *testing.T) {
 	}, nil, nil)
 	_, attachErr := (Exec{}).Attach(Cmd{Argv: []string{"go-deploy-utility-no-such-binary", secret}, Env: []string{"SECRET=" + secret}},
 		stdin, stdout, stderr)
-	_, missErr := Combined(context.Background(), Exec{}, Cmd{Argv: []string{"go-deploy-utility-no-such-binary", secret}})
+	_, missErr := combined(context.Background(), Exec{}, Cmd{Argv: []string{"go-deploy-utility-no-such-binary", secret}})
 	for _, err := range []error{runErr, attachErr, missErr} {
 		if err == nil {
 			t.Fatal("expected a failure")
@@ -1070,7 +1070,7 @@ func TestCancelledBeforeStartRunsAndAnnouncesNothing(t *testing.T) {
 func TestSuccessfulExitWithAHeldPipeSucceeds(t *testing.T) {
 	helperOn(t)
 	start := time.Now()
-	out, err := Combined(context.Background(), Exec{Grace: 200 * time.Millisecond}, Cmd{Argv: helperArgv(t, "orphan")})
+	out, err := combined(context.Background(), Exec{Grace: 200 * time.Millisecond}, Cmd{Argv: helperArgv(t, "orphan")})
 	// The grandchild would otherwise outlive the test by its sleep, and on Windows a
 	// running copy of the test binary keeps it locked against go test's cleanup.
 	var pid int
@@ -1094,9 +1094,9 @@ func TestSuccessfulExitWithAHeldPipeSucceeds(t *testing.T) {
 // reason, so the capture helpers return it with the error.
 func TestSplitAndOutputKeepBytesOnFailure(t *testing.T) {
 	helperOn(t)
-	out, _, err := Split(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "fail")})
+	out, _, err := split(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "fail")})
 	if err == nil || out != "before-exit\n" {
-		t.Errorf("Split(fail) = %q, %v; want the output and an error", out, err)
+		t.Errorf("split(fail) = %q, %v; want the output and an error", out, err)
 	}
 	b, err := Output(context.Background(), Exec{}, Cmd{Argv: helperArgv(t, "fail")}, nil)
 	if err == nil || string(b) != "before-exit\n" {

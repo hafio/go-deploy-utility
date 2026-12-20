@@ -17,8 +17,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-
-	"github.com/hafio/go-deploy-utility/runner"
 )
 
 const (
@@ -75,7 +73,7 @@ type Session struct {
 	BusDerived bool
 }
 
-// UserSession repairs the session sudo, su and cron strip: each of
+// userSession repairs the session sudo, su and cron strip: each of
 // XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS is kept when set and derived when
 // not. The runtime directory, inherited or derived, must exist before anything is
 // exported, or the failure would surface later as an obscure systemctl error;
@@ -84,9 +82,8 @@ type Session struct {
 //
 // Export the result with Env before the first `systemctl --user`, and memoise it per
 // run. With no POSIX euid (-1) there is nothing to repair, and the Session is empty.
-// Replaced by Host.UserSession, which reads through the Host and repairs nothing off
-// Linux.
-func UserSession(euid int, getenv func(string) string, isDir func(string) (bool, error)) (Session, error) {
+// Host.UserSession reads it through the Host and repairs nothing off Linux.
+func userSession(euid int, getenv func(string) string, isDir func(string) (bool, error)) (Session, error) {
 	if euid < 0 {
 		return Session{}, nil
 	}
@@ -182,21 +179,12 @@ func LimitText(v int) string {
 	return strconv.Itoa(v)
 }
 
-// ProcLimits reads the limits the child inherits from this session, in bytes where
-// the limit is a size: `cat /proc/self/limits`. It is a command rather than a file
-// read so that it runs on the host the runner reaches. Pass its output to
-// HardLimit; an empty answer means the host has no /proc to ask. Replaced by
-// Host.HardLimit, which reads the file itself.
-func ProcLimits() runner.Cmd {
-	return runner.Cmd{Argv: []string{"cat", "/proc/self/limits"}}
-}
-
-// HardLimit is the hard limit on the line of procLimits named name, such as
+// hardLimit is the hard limit on the line of procLimits named name, such as
 // "Max core file size". The kernel pads each name to a wide column, so the name is
 // everything before the first run of two spaces, and is matched whole. After it
-// come the soft limit, the hard limit and, on most lines, the units. Replaced by
-// Host.HardLimit, which reads /proc/self/limits and then does this.
-func HardLimit(procLimits, name string) (int, error) {
+// come the soft limit, the hard limit and, on most lines, the units. Host.HardLimit
+// reads /proc/self/limits and then does this.
+func hardLimit(procLimits, name string) (int, error) {
 	for _, line := range strings.Split(procLimits, "\n") {
 		label, rest, ok := strings.Cut(line, "  ")
 		if !ok || strings.TrimSpace(label) != name {
@@ -227,26 +215,7 @@ func CheckCore(hard, need int) error {
 		LimitText(hard), LimitText(need), LimitText(need), LimitText(hard))
 }
 
-// CheckIDMap refuses a container id that the user's mapping does not reach. out is
-// podman.IDMap's output for file's kind, file is "subuid" or "subgid", and key and
-// value name the setting that asked for id, as the operator wrote it. Call it only
-// when deploying rootless, since rootful podman reports no mappings.
-//
-// Id 0 always passes, since it is the invoking user itself. A refusal says what is
-// wrong; append SubIDFix for how to fix it, then the tool's own alternatives.
-// Replaced by CheckIDMaps, which checks both maps and names no config key.
-func CheckIDMap(out, file string, id int, key, value string) error {
-	ranges, refused := idMapGap(out, id)
-	switch {
-	case !refused:
-		return nil
-	case ranges == "":
-		return fmt.Errorf("this user has no %s allocation, so %s %q cannot work", file, key, value)
-	}
-	return fmt.Errorf("%s %s %d is outside this user's %s ranges (%s)", key, file, id, file, ranges)
-}
-
-// idMapGap decides one map for CheckIDMap and CheckIDMaps: id 0 passes, an empty map
+// idMapGap decides one map for CheckIDMaps: id 0 passes, an empty map
 // refuses with no ranges, and a map that does not reach id refuses with its trimmed
 // text.
 func idMapGap(out string, id int) (ranges string, refused bool) {
@@ -280,16 +249,16 @@ func covers(ranges string, id int) bool {
 	return false
 }
 
-// NextFreeRange proposes a subordinate range for a user that needs need ids (a
+// nextFreeRange proposes a subordinate range for a user that needs need ids (a
 // container id N needs N+1): max(65536, need) ids, starting at 100000 or past the
 // end of every range in subids, the contents of /etc/subuid and /etc/subgid
 // together. Two users sharing a range map to the same host ids, which is why it is
 // computed rather than fixed. A line that is not name:start:count is skipped. With
-// the files unreadable, pass "" and report the result as not computed to SubIDFix.
+// the files unreadable, pass "" and report the result as not computed to subIDFix.
 // Ranges an NSS source (such as SSSD) grants are not in the files, so the proposal
-// is still worth checking on such a host. Replaced by SubIDRefusal, which computes the
-// range itself from a SubIDs.
-func NextFreeRange(subids string, need int) (start, end int) {
+// is still worth checking on such a host. SubIDRefusal computes the range itself from a
+// SubIDs.
+func nextFreeRange(subids string, need int) (start, end int) {
 	size := max(subIDBlock, need)
 	highest := subIDFloor
 	for line := range strings.SplitSeq(strings.TrimSpace(subids), "\n") {
@@ -309,21 +278,7 @@ func NextFreeRange(subids string, need int) (start, end int) {
 	return highest, highest + size - 1
 }
 
-// SubIDFix is how to fix a CheckIDMap refusal: the usermod line an administrator
-// runs for user, granting start-end as both subuids and subgids, then the
-// `podman system migrate` the user runs so podman picks the range up. user is
-// named literally, because the line is meant to be forwarded and run by someone
-// else. computed is false when the range was not computed from the files, and the
-// line then says to check it does not overlap.
-//
-// A refusal reads: the error, a period, a newline, then this. Replaced by
-// SubIDRefusal, which builds the whole refusal and holds the account to a login-name
-// grammar.
-func SubIDFix(user string, start, end int, computed bool) string {
-	return subIDFix("  Ask an administrator to run:", user, start, end, computed)
-}
-
-// subIDFix is the fix text for SubIDFix and SubIDRefusal: header, the usermod line
+// subIDFix is the fix text for SubIDRefusal: header, the usermod line
 // naming who, and the migrate line.
 func subIDFix(header, who string, start, end int, computed bool) string {
 	caveat := ""

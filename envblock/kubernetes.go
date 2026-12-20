@@ -209,7 +209,7 @@ func (p *probs) kubeClient(k Kubernetes) {
 
 // label records a required key that must be a DNS label.
 func (p *probs) label(key, v string) {
-	if p.required(key, v) && !kube.ValidLabel(v) {
+	if p.required(key, v) && !workload.ValidDNSLabel(v) {
 		p.rule(key, "must be a DNS label: 1 to 63 lower-case letters, digits and '-', starting and ending "+
 			"with a letter or digit (the value is not shown)")
 	}

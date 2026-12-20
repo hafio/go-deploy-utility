@@ -5,28 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/hafio/go-deploy-utility/runner"
 )
-
-func TestContainersArgv(t *testing.T) {
-	c, ok := Containers([]string{"docker", "--context", "prod"}, "a", "b")
-	if !ok {
-		t.Fatal("names given, so there is a command to run")
-	}
-	if want := []string{"docker", "--context", "prod", "container", "inspect", "a", "b"}; !reflect.DeepEqual(c.Argv, want) {
-		t.Errorf("argv = %v, want %v", c.Argv, want)
-	}
-	if c, ok := Containers([]string{"docker"}); ok || c.Argv != nil {
-		t.Errorf("no names = (%+v, %v), want nothing to run", c, ok)
-	}
-	base := make([]string, 1, 8)
-	base[0] = "podman"
-	Containers(base, "x")
-	if base[:2][1] != "" {
-		t.Errorf("the base was written through: %v", base[:2])
-	}
-}
 
 // dockerInspect is a docker answer (solmq-conn-util's dockerInspectJSON, with a
 // mount mode, a second network and an environment added): the leading slash on the
@@ -121,8 +100,8 @@ func TestDecodePodman(t *testing.T) {
 		Health: Health{Status: "unhealthy", FailingStreak: 4}}); c.State != want {
 		t.Errorf("State = %+v, want %+v", c.State, want)
 	}
-	if want := []string{"solace-admin-password", "solace-tls-servercertificate"}; !reflect.DeepEqual(c.Secrets, want) {
-		t.Errorf("Secrets = %v, want %v", c.Secrets, want)
+	if want := []Secret{{Name: "solace-admin-password", ID: "2f1c0a9e8d7b6c5a4f3e2d1c0"}, {Name: "solace-tls-servercertificate", ID: "9a8b7c6d5e4f3a2b1c0d9e8f7"}}; !reflect.DeepEqual(c.SecretRefs, want) {
+		t.Errorf("SecretRefs = %v, want %v", c.SecretRefs, want)
 	}
 }
 
@@ -135,15 +114,15 @@ func TestDecodePodmanTopLevelSecrets(t *testing.T) {
 	if err != nil || len(cs) != 1 {
 		t.Fatalf("Decode = %+v, %v", cs, err)
 	}
-	if want := []string{"a", "b"}; !reflect.DeepEqual(cs[0].Secrets, want) {
-		t.Errorf("Secrets = %v, want %v", cs[0].Secrets, want)
+	if want := []Secret{{Name: "a"}, {Name: "b"}}; !reflect.DeepEqual(cs[0].SecretRefs, want) {
+		t.Errorf("SecretRefs = %v, want %v", cs[0].SecretRefs, want)
 	}
 	both := `[{"Name": "solbroker", "Config": {"Image": "i", "Secrets": [{"Name": "c"}]}, "Secrets": [{"Name": "a"}]}]`
 	if cs, err = Decode(both); err != nil || len(cs) != 1 {
 		t.Fatalf("Decode = %+v, %v", cs, err)
 	}
-	if want := []string{"c"}; !reflect.DeepEqual(cs[0].Secrets, want) {
-		t.Errorf("Secrets = %v, want Config's %v", cs[0].Secrets, want)
+	if want := []Secret{{Name: "c"}}; !reflect.DeepEqual(cs[0].SecretRefs, want) {
+		t.Errorf("SecretRefs = %v, want Config's %v", cs[0].SecretRefs, want)
 	}
 }
 
@@ -224,28 +203,6 @@ func TestDecodePartial(t *testing.T) {
 	}
 }
 
-// TestPrintable carries solace-util's TestPrintableStripsControlCharacters, and adds
-// the C1 range a terminal can also act on and the format characters execguard
-// refuses: a right-to-left override, a zero-width space and a byte-order mark.
-func TestPrintable(t *testing.T) {
-	for in, want := range map[string]string{
-		"solace/pubsub:10.10": "solace/pubsub:10.10",
-		"exited\x1b[2J":       "exited[2J",
-		"a\x00b\x7fc":         "abc",
-		"line\nbreak":         "linebreak",
-		"csi\xc2\x9b31m":      "csi31m",
-		"caf\xc3\xa9":         "caf\xc3\xa9",
-		"evil\u202etxt.exe":   "eviltxt.exe",
-		"zero\u200bwidth":     "zerowidth",
-		"\ufeffbom":           "bom",
-		"":                    "",
-	} {
-		if got := Printable(in); got != want {
-			t.Errorf("Printable(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 // TestDecodeSecretRefs: the secrets podman created the container with come back with
 // their IDs beside the shipped names, in the engine's order; a listing without IDs gives
 // empty ones, and docker, which lists none, gives none.
@@ -260,9 +217,6 @@ func TestDecodeSecretRefs(t *testing.T) {
 	}
 	if !reflect.DeepEqual(cs[0].SecretRefs, want) {
 		t.Errorf("SecretRefs = %+v, want %+v", cs[0].SecretRefs, want)
-	}
-	if names := []string{"solace-admin-password", "solace-tls-servercertificate"}; !reflect.DeepEqual(cs[0].Secrets, names) {
-		t.Errorf("Secrets = %v, want %v", cs[0].Secrets, names)
 	}
 
 	topLevel := `[{"Name": "solbroker", "Config": {"Image": "i"}, "Secrets": [{"Name": "a"}, {"Name": "b", "ID": "9"}]}]`
@@ -337,17 +291,6 @@ func TestDecodeImagesRefuses(t *testing.T) {
 	for _, out := range []string{"[]", " [] \n", "null"} {
 		if is, err := DecodeImages(out); err != nil || len(is) != 0 {
 			t.Errorf("DecodeImages(%q) = %+v, %v; want no images", out, is, err)
-		}
-	}
-}
-
-// TestPrintableIsRunnerPrintable: Printable is runner.Printable, so the two give the same
-// answer for every character class this package ever dropped.
-func TestPrintableIsRunnerPrintable(t *testing.T) {
-	for _, in := range []string{"plain", "esc\x1b[2J", "nul\x00del\x7f", "csi\xc2\x9b31m", "rtl\u202etxt", "zw\u200bsp",
-		"bom\ufeff", "tab\tnl\ncr\r", "caf\xc3\xa9", ""} {
-		if got, want := Printable(in), runner.Printable(in); got != want {
-			t.Errorf("Printable(%q) = %q, runner.Printable gives %q", in, got, want)
 		}
 	}
 }

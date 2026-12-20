@@ -111,7 +111,7 @@ pin() {
   for tool in "${TOOLS[@]}"; do
     notice_end "$tool/docs/parity.md" >/dev/null ||
       die "pin: $tool/docs/parity.md has no support notice closed by a blank line, so its shared body cannot be found;" \
-        "regenerate the page with paritydoc.Compose(notice.Markdown())"
+        "write the title, the support notice, then a copy of paritydoc/body.md"
   done
   local summary=()
   for tool in "${TOOLS[@]}"; do

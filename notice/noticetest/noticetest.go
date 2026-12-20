@@ -18,13 +18,10 @@ import (
 	"github.com/hafio/go-deploy-utility/notice"
 )
 
-// Options selects how strictly and where docs are checked.
+// Options selects where docs are checked. The form is always the same: a doc opens
+// with its title, then any number of HTML comments (such as a generated-file
+// marker), then the notice, each separated by one blank line.
 type Options struct {
-	// Strict requires the notice directly under the H1: title, one blank line,
-	// notice, one blank line. Without it the notice may follow other lines (such
-	// as a generated-file comment) but must come before the first "## " heading.
-	Strict bool
-
 	// Files lists the docs to check, as slash-separated paths relative to the
 	// root. Empty means README.md plus docs/*.md, non-recursively.
 	Files []string
@@ -34,7 +31,7 @@ type Options struct {
 }
 
 // fixHint is the remedy every placement error ends with.
-const fixHint = "paste notice.Markdown() directly under the H1 with one blank line either side"
+const fixHint = "paste notice.Markdown() directly under the H1 (HTML comments may sit between them) with one blank line either side"
 
 // Check verifies one doc. It normalises CRLF line endings first.
 func Check(doc []byte, n notice.Notice, o Options) error {
@@ -47,23 +44,28 @@ func Check(doc []byte, n notice.Notice, o Options) error {
 	if !strings.HasPrefix(title, "# ") || strings.TrimSpace(title[2:]) == "" {
 		return fmt.Errorf("line 1 must be the H1 title (\"# ...\"), got %q", title)
 	}
-	if o.Strict {
-		if strings.HasPrefix(rest, "\n"+block+"\n\n") {
-			return nil
-		}
-		if strings.Contains(text, "\n\n"+block+"\n\n") {
-			return fmt.Errorf("the support notice is present but not directly under the H1; %s", fixHint)
-		}
+	if !strings.HasPrefix(rest, "\n") {
 		return describe(text, block)
 	}
-	i := strings.Index(text, "\n\n"+block+"\n\n")
-	if i < 0 {
-		return describe(text, block)
+	rest = rest[1:]
+	for strings.HasPrefix(rest, "<!--") {
+		end := strings.Index(rest, "-->")
+		if end < 0 {
+			return fmt.Errorf("an HTML comment under the H1 is never closed; close it with -->")
+		}
+		after := rest[end+len("-->"):]
+		if !strings.HasPrefix(after, "\n\n") {
+			return fmt.Errorf("an HTML comment under the H1 must end its line and be followed by a blank line; %s", fixHint)
+		}
+		rest = after[2:]
 	}
-	if h := strings.Index(text, "\n## "); h >= 0 && h < i {
-		return fmt.Errorf("the support notice sits below the first section heading; %s", fixHint)
+	if strings.HasPrefix(rest, block+"\n\n") {
+		return nil
 	}
-	return nil
+	if strings.Contains(text, "\n\n"+block+"\n\n") {
+		return fmt.Errorf("the support notice is present but not directly under the H1 and its comments; %s", fixHint)
+	}
+	return describe(text, block)
 }
 
 // describe explains why the notice block was not found where it belongs.

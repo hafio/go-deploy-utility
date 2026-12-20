@@ -43,5 +43,5 @@ func (c *Client) Version(ctx context.Context) (string, error) {
 // a failure, a podman that never started and a cancel are all alike. Version reports it.
 func (c *Client) supportsReplace(ctx context.Context) bool {
 	version, err := c.read(ctx)
-	return err == nil && SupportsReplace(version)
+	return err == nil && supportsReplace(version)
 }

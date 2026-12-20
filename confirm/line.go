@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-// Line writes prompt to out and returns one trimmed line read from in.
+// askLine writes prompt to out and returns one trimmed line read from in.
 //
 // answered is false when the stream ended before any input arrived. That is NOT
 // the same as a reply of "no": it means nobody was in a position to reply at all,
 // and callers report the two differently. A final line with no trailing newline
 // still counts as an answer.
-func Line(in io.Reader, out io.Writer, prompt string) (text string, answered bool) {
+func askLine(in io.Reader, out io.Writer, prompt string) (text string, answered bool) {
 	fmt.Fprint(out, prompt)
 	// Reuse the caller's reader when it already is one (a Prompter hands over the
 	// run's single memoised reader) so nothing buffered past this line is lost; wrap
@@ -32,10 +32,10 @@ func Line(in io.Reader, out io.Writer, prompt string) (text string, answered boo
 	return strings.TrimSpace(line), true
 }
 
-// YesNo returns true for y/yes (case-insensitive) -- the lenient form used to
-// confirm a reversible action. answered carries Line's meaning.
-func YesNo(in io.Reader, out io.Writer, prompt string) (yes, answered bool) {
-	line, ok := Line(in, out, prompt)
+// yesNo returns true for y/yes (case-insensitive) -- the lenient form used to
+// confirm a reversible action. answered carries askLine's meaning.
+func yesNo(in io.Reader, out io.Writer, prompt string) (yes, answered bool) {
+	line, ok := askLine(in, out, prompt)
 	if !ok {
 		return false, false
 	}
@@ -46,10 +46,10 @@ func YesNo(in io.Reader, out io.Writer, prompt string) (yes, answered bool) {
 	return false, true
 }
 
-// Yes returns true only for an exact "yes" (case-insensitive) -- the strict form
+// yesOnly returns true only for an exact "yes" (case-insensitive) -- the strict form
 // required before an irreversible purge.
-func Yes(in io.Reader, out io.Writer, prompt string) (yes, answered bool) {
-	line, ok := Line(in, out, prompt)
+func yesOnly(in io.Reader, out io.Writer, prompt string) (yes, answered bool) {
+	line, ok := askLine(in, out, prompt)
 	if !ok {
 		return false, false
 	}

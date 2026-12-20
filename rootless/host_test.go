@@ -155,7 +155,7 @@ func TestHostUserSessionOffLinuxReadsNothing(t *testing.T) {
 	}
 	got, err := h.UserSession(1000)
 	if err != nil || got != (Session{}) {
-		t.Errorf("UserSession off Linux = %+v, %v; want an empty Session", got, err)
+		t.Errorf("userSession off Linux = %+v, %v; want an empty Session", got, err)
 	}
 	if len(m.reads)+len(m.stats)+len(m.lookups) != 0 {
 		t.Errorf("read %v, statted %v, looked up %v; want nothing", m.reads, m.stats, m.lookups)
@@ -166,7 +166,7 @@ func TestUserSessionNoNeedToRepairOnNegativeEuid(t *testing.T) {
 	m := &fakeMachine{linux: true}
 	got, err := m.host().UserSession(-1)
 	if err != nil || got != (Session{}) {
-		t.Errorf("UserSession(-1) = %+v, %v; want an empty Session", got, err)
+		t.Errorf("userSession(-1) = %+v, %v; want an empty Session", got, err)
 	}
 	if len(m.reads)+len(m.stats)+len(m.lookups) != 0 {
 		t.Errorf("read %v, statted %v, looked up %v; want nothing", m.reads, m.stats, m.lookups)
@@ -202,7 +202,7 @@ func TestHostUserSessionMatchesTheOldFunction(t *testing.T) {
 			}
 			return c.dirs[d], nil
 		}
-		want, wantErr := UserSession(1000, env(c.env), isDir)
+		want, wantErr := userSession(1000, env(c.env), isDir)
 		if got != want {
 			t.Errorf("%s: Session = %+v, want %+v", c.name, got, want)
 		}
@@ -265,7 +265,7 @@ func TestHostHardLimitReadsProcSelfLimits(t *testing.T) {
 	m := &fakeMachine{files: map[string]string{"/proc/self/limits": procLimits()}}
 	for name, want := range map[string]int{"Max core file size": 0, "Max open files": 524288, "Max cpu time": Unbounded} {
 		if got, err := m.host().HardLimit(name); err != nil || got != want {
-			t.Errorf("HardLimit(%q) = %d, %v; want %d", name, got, err, want)
+			t.Errorf("hardLimit(%q) = %d, %v; want %d", name, got, err, want)
 		}
 	}
 	for _, r := range m.reads {

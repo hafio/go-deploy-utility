@@ -55,8 +55,8 @@ func TestStdinIsTerminalFalseForPipeFileAndClosed(t *testing.T) {
 
 	for name, f := range map[string]*os.File{"pipe": r, "regular file": file, "closed file": closed} {
 		swapStdin(t, f)
-		if StdinIsTerminal() {
-			t.Errorf("StdinIsTerminal() with stdin on a %s = true, want false", name)
+		if stdinIsTerminal() {
+			t.Errorf("stdinIsTerminal() with stdin on a %s = true, want false", name)
 		}
 	}
 }

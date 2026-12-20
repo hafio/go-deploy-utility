@@ -12,9 +12,9 @@ func TestSecretNames(t *testing.T) {
 	unit := "# Secret=commented,type=mount\n" +
 		"[Unit]\nDescription=x\nSecret=not-container\n" +
 		"[Container]\nImage=solace\n" +
-		Secret("app-cred", "/run/app/cred") + "\n" +
+		secret("app-cred", "/run/app/cred") + "\n" +
 		"  Secret=app-tls ,type=mount,target=/run/app/tls  \n" +
-		Secret("app-100%", "/run/app/pct") + "\n" +
+		secret("app-100%", "/run/app/pct") + "\n" +
 		"Secret=app-cred,type=mount,target=/other\n" +
 		"Secret=,type=mount,target=/empty\n" +
 		"SecretX=app-other\n" +
@@ -37,7 +37,7 @@ func TestStaleSecrets(t *testing.T) {
 	unit := func(names ...string) []byte {
 		s := "[Container]\nImage=x\n"
 		for _, n := range names {
-			s += Secret(n, "/run/app/"+n) + "\n"
+			s += secret(n, "/run/app/"+n) + "\n"
 		}
 		return []byte(s)
 	}

@@ -8,8 +8,7 @@ import (
 	"github.com/hafio/go-deploy-utility/runner"
 )
 
-// DefaultRolloutTimeout is how long RolloutStatus waits when given no timeout. The
-// string constant RolloutTimeout stays for the builders until adoption.
+// DefaultRolloutTimeout is how long RolloutStatus waits when given no timeout.
 const DefaultRolloutTimeout = 300 * time.Second
 
 // checkTarget holds the kind, the object name and the optional namespace of a scale or

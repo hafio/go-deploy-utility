@@ -1,12 +1,9 @@
 # Shared env keys
 
-> [!WARNING]
-> **Not a supported Solace product.** `go-deploy-utility` was created by Solace
-> Professional Services and is supported only by Solace Professional Services --
-> not by Solace Support. For help with this module, contact your Solace
-> Professional Services representative rather than opening a Solace Support
-> case. This notice covers this module only, not the Solace products that the
-> tools built on it deploy.
+> [!IMPORTANT]
+> **Supported by Solace Professional Services only.** `go-deploy-utility` was
+> created by Solace Professional Services, who support it. For help with this
+> module, contact your Solace Professional Services representative.
 
 These are the keys of the env file that both tools share. The package `envblock` holds them as
 typed blocks a tool embeds in its own structs, with one check and one mapping per platform, and

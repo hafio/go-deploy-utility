@@ -7,8 +7,7 @@ import (
 )
 
 // DisplayQuote renders a command line for display, one token at a time. Display only:
-// nothing that runs ever goes through it. It is Quote under its final name; Quote
-// stays, and calls this, until the last adoption step.
+// nothing that runs ever goes through it.
 func DisplayQuote(name string, args ...string) string {
 	var b strings.Builder
 	b.WriteString(quoteTok(name))

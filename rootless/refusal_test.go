@@ -216,7 +216,7 @@ func TestCheckIDMapErrorType(t *testing.T) {
 }
 
 // TestSubIDRefusalThreeTexts: whole lines for each of the three fixes, and the first
-// is what SubIDFix prints for the same values.
+// is what subIDFix prints for the same values.
 func TestSubIDRefusalThreeTexts(t *testing.T) {
 	cause := errors.New("refused")
 	ids := SubIDs{Readable: true}
@@ -249,8 +249,8 @@ func TestSubIDRefusalThreeTexts(t *testing.T) {
 		}
 	}
 	if got, want := SubIDRefusal(cause, Login{1000, "svc", ""}, 1000, 0, ids).Error(),
-		"refused.\n"+SubIDFix("svc", 100000, 165535, true); got != want {
-		t.Errorf("text 1 must equal SubIDFix, got\n%s\nwant\n%s", got, want)
+		"refused.\n"+subIDFix(adminHeader, "svc", 100000, 165535, true); got != want {
+		t.Errorf("text 1 must equal subIDFix, got\n%s\nwant\n%s", got, want)
 	}
 }
 

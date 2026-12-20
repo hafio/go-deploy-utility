@@ -16,7 +16,6 @@ func TestGoldenArtifactChecks(t *testing.T) {
 	for _, g := range goldens() {
 		got := string(g.output(t))
 		artifacttest.AssertAbsent(t, g.name, got, artifacttest.Widening())
-		artifacttest.AssertAbsent(t, g.name, got, artifacttest.HostNetwork())
 		artifacttest.AssertAbsent(t, g.name, got, []string{"stringData"})
 		if g.workload() {
 			artifacttest.AssertKubernetesPosture(t, g.name, got)

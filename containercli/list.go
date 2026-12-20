@@ -18,7 +18,7 @@ type ListOptions struct {
 
 // List lists the containers the engine knows about, stopped ones included unless
 // o.RunningOnly is set, as rows in listing order: the argv is the one the List builder
-// shows and the answer is read by ParseList. Match a name in Go (FindRow, HasName), since
+// shows and the answer is read by parseList. Match a name in Go (FindRow, HasName), since
 // the engines' name filter is an unanchored expression. A listing that ran and failed
 // is runner.ErrUnanswered, keeping the exit code and the stderr; no container is an
 // empty list and a nil error.
@@ -29,7 +29,7 @@ func (c *Client) List(ctx context.Context, o ListOptions) ([]Row, runner.Result,
 		return nil, res, answerless(op, err, "the container listing failed",
 			"check that the engine is reachable ("+c.program+" info says why not)")
 	}
-	return ParseList(string(out)), res, nil
+	return parseList(string(out)), res, nil
 }
 
 // SafeNames splits rows into the names that pass ValidName, in listing order, and the
@@ -145,7 +145,7 @@ func (c *Client) listing(ctx context.Context, op string, args []string, hint str
 	if err != nil {
 		return nil, res, answerless(op, err, "the container listing failed", hint)
 	}
-	return ParseList(string(out)), res, nil
+	return parseList(string(out)), res, nil
 }
 
 // findMatches reports whether row matches the name part or any image name.

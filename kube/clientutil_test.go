@@ -89,28 +89,8 @@ func TestChecks(t *testing.T) {
 	}
 }
 
-// TestBuildersShareTheClientsArgv: the builders and the Client's helpers write the same
-// words, so a change to one cannot leave the other behind.
-func TestBuildersShareTheClientsArgv(t *testing.T) {
-	base := []string{"kubectl"}
-	for _, tt := range []struct {
-		name    string
-		builder []string
-		helper  []string
-	}{
-		{"apply", Apply(base, nil).Argv, append(slices.Clone(base), applyArgs()...)},
-		{"delete", Delete(base, nil).Argv, append(slices.Clone(base), deleteManifestArgs("")...)},
-		{"get namespace", GetNamespace(base, "n").Argv, append(slices.Clone(base), getNamespaceArgs("n")...)},
-		{"delete namespace", DeleteNamespace(base, "n").Argv, append(slices.Clone(base), deleteNamespaceArgs("n", "")...)},
-		{"scale", Scale(base, "deployment", "d", "n", 2).Argv, append(slices.Clone(base), scaleArgs("deployment", "d", "n", 2)...)},
-		{"restart", RolloutRestart(base, "deployment", "d", "n").Argv, append(slices.Clone(base), rolloutRestartArgs("deployment", "d", "n")...)},
-		{"status", RolloutStatus(base, "deployment", "d", "n", "9s").Argv, append(slices.Clone(base), rolloutStatusArgs("deployment", "d", "n", "9s")...)},
-		{"get", Get(base, GetOptions{Namespace: "n", Output: "name"}, "pods").Argv, append(slices.Clone(base), getArgs(GetOptions{Namespace: "n", Output: "name"}, "pods")...)},
-	} {
-		if !slices.Equal(tt.builder, tt.helper) {
-			t.Errorf("%s: builder %q, helper %q", tt.name, tt.builder, tt.helper)
-		}
-	}
+// TestDeleteNamedArgs: delete of named objects, with the namespace and the timeout after them.
+func TestDeleteNamedArgs(t *testing.T) {
 	if got := deleteNamedArgs("pod", []string{"a", "b"}, "n", "5s"); !slices.Equal(got,
 		[]string{"delete", "pod", "a", "b", "-n", "n", "--ignore-not-found", "--timeout=5s"}) {
 		t.Errorf("deleteNamedArgs = %q", got)

@@ -129,7 +129,7 @@ func TestLogsArgv(t *testing.T) {
 }
 
 // TestLogsPreviousRefusedBeforeAnyRun: Previous is ErrUnsupported on both engines before
-// anything runs, in NoPrevious's words with the option named by meaning, not as a flag.
+// anything runs, in the words of the --previous refusal.
 func TestLogsPreviousRefusedBeforeAnyRun(t *testing.T) {
 	for _, e := range bothEngines {
 		r := newRig(t, containercli.Config{Engine: e.engine}, nil)
@@ -140,14 +140,16 @@ func TestLogsPreviousRefusedBeforeAnyRun(t *testing.T) {
 		if x := asError(t, err); x.Code != -1 || x.Op != string(e.engine)+" logs" {
 			t.Errorf("%s: Error = %+v, want code -1 and op %s logs", e.engine, x, e.engine)
 		}
-		for _, w := range []string{"previous container's log", "kubernetes option", e.engine.Title(),
+		for _, w := range []string{"--previous is a kubernetes option", e.engine.Title(),
 			"nothing to read", "leave it off"} {
 			if !strings.Contains(err.Error(), w) {
 				t.Errorf("%s: err = %q, want it to contain %q", e.engine, err, w)
 			}
 		}
-		if strings.Contains(err.Error(), "--previous") {
-			t.Errorf("%s: err = %q, which spells a flag", e.engine, err)
+		want := "--previous is a kubernetes option: " + e.engine.Title() +
+			" keeps no previous container's log, so there is nothing to read; leave it off"
+		if !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%s: err = %q, want it to end with %q", e.engine, err, want)
 		}
 		if res.ExitCode != -1 || res.Stdin != -1 || res.Argv != nil || len(r.fake.Calls()) != 0 {
 			t.Errorf("%s: Result = %+v, calls = %v; want the not-run Result and no command", e.engine, res, r.fake.Calls())

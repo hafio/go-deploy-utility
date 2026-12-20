@@ -264,7 +264,7 @@ func TestSessionEnvOnEveryCommand(t *testing.T) {
 }
 
 // TestNeverEscalates: every command runs systemctl or loginctl directly, and no argv
-// token is one of the escalation wrappers execguard refuses.
+// token is one of the escalation wrappers Escalator names.
 func TestNeverEscalates(t *testing.T) {
 	escalators := []string{"sudo", "sudoedit", "doas", "su", "pkexec", "run0", "runuser", "sg",
 		"systemd-run", "machinectl", "setpriv", "capsh", "unshare", "nsenter", "chroot",

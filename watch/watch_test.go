@@ -55,7 +55,7 @@ func run(t *testing.T, redraw bool, n int, refresh func(time.Time) error) (strin
 		Redraw: redraw,
 		Out:    &out,
 		Warn:   func(msg string) { warned = append(warned, msg) },
-		Now:    clock(),
+		now:    clock(),
 		Sleep:  stopAfter(n, cancel, &slept),
 	}, refresh)
 	if err != nil {
@@ -156,10 +156,10 @@ func TestDefaultSleepHonoursCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	start := time.Now()
-	if err := Sleep(ctx, time.Hour); !errors.Is(err, context.Canceled) || time.Since(start) > time.Second {
+	if err := pause(ctx, time.Hour); !errors.Is(err, context.Canceled) || time.Since(start) > time.Second {
 		t.Errorf("Sleep on a done context = %v after %s, want Canceled at once", err, time.Since(start))
 	}
-	if err := Sleep(context.Background(), time.Millisecond); err != nil {
+	if err := pause(context.Background(), time.Millisecond); err != nil {
 		t.Errorf("Sleep that runs out = %v, want nil", err)
 	}
 	// Loop falls back to it when no Sleep is given.
@@ -232,7 +232,7 @@ func runFrames(t *testing.T, redraw bool, n int, refresh func(time.Time, io.Writ
 		Redraw: redraw,
 		Out:    &out,
 		Warn:   func(msg string) { warned = append(warned, msg) },
-		Now:    clock(),
+		now:    clock(),
 		Sleep:  stopAfter(n, cancel, &slept),
 	}, refresh)
 	if err != nil {
@@ -294,7 +294,7 @@ func TestLoopFramesKeepsTheLastFrameUntilTheNextIsCollected(t *testing.T) {
 	var writesSoFar []int
 	err := LoopFrames(ctx, Options{
 		Every: time.Second, Title: "t", Redraw: true, Out: &out, Warn: func(string) {},
-		Now: clock(), Sleep: stopAfter(2, cancel, &slept),
+		now: clock(), Sleep: stopAfter(2, cancel, &slept),
 	}, func(_ time.Time, frame io.Writer) error {
 		onScreen = append(onScreen, out.String())
 		writesSoFar = append(writesSoFar, len(out.calls))
@@ -326,7 +326,7 @@ func TestLoopFramesWarnsAfterTheHeader(t *testing.T) {
 	err := LoopFrames(ctx, Options{
 		Every: time.Second, Title: "t", Redraw: true, Out: &out,
 		Warn: func(msg string) { events = append(events, "warn: "+msg) },
-		Now:  clock(), Sleep: stopAfter(2, cancel, &slept),
+		now:  clock(), Sleep: stopAfter(2, cancel, &slept),
 	}, func(_ time.Time, frame io.Writer) error {
 		calls++
 		if calls == 1 {
@@ -412,12 +412,15 @@ func TestCheckInterval(t *testing.T) {
 		time.Second: true, DefaultInterval: true, time.Hour: true,
 		999 * time.Millisecond: false, 0: false, -time.Second: false, time.Hour + time.Second: false,
 	} {
-		if err := CheckInterval(d); (err == nil) != ok {
-			t.Errorf("CheckInterval(%s) = %v, want ok %v", d, err, ok)
+		if err := checkInterval(d); (err == nil) != ok {
+			t.Errorf("checkInterval(%s) = %v, want ok %v", d, err, ok)
 		}
 	}
-	if err := CheckInterval(0); !strings.Contains(err.Error(), "1s to 1h0m0s") {
+	if err := checkInterval(0); !strings.Contains(err.Error(), "1s to 1h0m0s") {
 		t.Errorf("err = %v, want it to name the range", err)
+	}
+	if err := checkInterval(0); !exitcode.IsUsage(err) {
+		t.Errorf("err = %v, want a usage error", err)
 	}
 }
 
@@ -466,7 +469,7 @@ type usageRig struct {
 }
 
 func (r *usageRig) options() Options {
-	o := Options{Every: time.Second, Title: "t", Redraw: true, Out: &r.out, Now: clock()}
+	o := Options{Every: time.Second, Title: "t", Redraw: true, Out: &r.out, now: clock()}
 	o.Warn = func(m string) { r.warned = append(r.warned, m) }
 	o.Sleep = func(context.Context, time.Duration) error {
 		r.slept++
@@ -647,5 +650,24 @@ func TestLoopFramesDropsAWriteAfterTheRefreshReturned(t *testing.T) {
 		if strings.Contains(c, "LATE") || !strings.HasSuffix(c, "\nreport\n") {
 			t.Errorf("frame %d = %q, want only its own report", i, c)
 		}
+	}
+}
+
+// TestLoopBadEveryIsAUsageError: an interval out of range ends Loop and LoopFrames with a
+// usage error in the range's words, before anything is written or refreshed.
+func TestLoopBadEveryIsAUsageError(t *testing.T) {
+	var out bytes.Buffer
+	o := Options{Every: 500 * time.Millisecond, Out: &out, Warn: func(string) {}}
+	for name, err := range map[string]error{
+		"Loop": Loop(context.Background(), o, func(time.Time) error { t.Error("refreshed"); return nil }),
+		"LoopFrames": LoopFrames(context.Background(), o,
+			func(time.Time, io.Writer) error { t.Error("refreshed"); return nil }),
+	} {
+		if !exitcode.IsUsage(err) || !strings.Contains(err.Error(), "the interval 500ms is outside 1s to 1h0m0s") {
+			t.Errorf("%s: err = %v, want a usage error naming the range", name, err)
+		}
+	}
+	if out.Len() != 0 {
+		t.Errorf("wrote %q, want nothing", out.String())
 	}
 }

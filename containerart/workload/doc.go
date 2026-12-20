@@ -30,8 +30,8 @@
 // widest grammar. A field a sink cannot express is refused for that sink with an
 // error naming the field, never dropped silently.
 //
-// The package imports only the standard library, execguard and envref. It does
+// The package imports only the standard library, charset and envref. It does
 // not import kube or containercli: the DNS-label rule is written here, and
-// kube.ValidLabel delegates to ValidDNSLabel in a later step. No package variable
+// the kube package takes it from here. No package variable
 // holds state; the word lists are built by functions that return fresh slices.
 package workload

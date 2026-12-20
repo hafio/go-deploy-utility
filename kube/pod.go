@@ -35,7 +35,7 @@ func checkPod(op string, p Pod) error {
 	if err := checkOptionalNamespace(op, p.Namespace); err != nil {
 		return err
 	}
-	if p.Container != "" && !ValidLabel(p.Container) {
+	if p.Container != "" && !workload.ValidDNSLabel(p.Container) {
 		return notStarted(op, errors.New("the container must be a DNS label: 1 to 63 lower-case letters, digits "+
 			"and '-', starting and ending with a letter or digit (the value is not shown)"))
 	}

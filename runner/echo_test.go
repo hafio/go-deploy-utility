@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -70,8 +71,8 @@ func TestQuote(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Quote(tt.cmd, tt.args...); got != tt.want {
-				t.Errorf("Quote(%q, %q) = %q, want %q", tt.cmd, tt.args, got, tt.want)
+			if got := DisplayQuote(tt.cmd, tt.args...); got != tt.want {
+				t.Errorf("DisplayQuote(%q, %q) = %q, want %q", tt.cmd, tt.args, got, tt.want)
 			}
 		})
 	}
@@ -180,16 +181,22 @@ func TestEchoOutput(t *testing.T) {
 	}
 }
 
-// TestEchoDefaultWriter: a zero-value Echo (nil W) writes to os.Stdout.
-func TestEchoDefaultWriter(t *testing.T) {
+// TestEchoNilWriterRefuses: a zero-value Echo (nil W) fails Run and Attach with a message
+// naming the fix, runs nothing and writes nothing to os.Stdout.
+func TestEchoNilWriterRefuses(t *testing.T) {
 	got := captureStdout(t, func() {
-		if err := (Echo{}).Run(context.Background(), Cmd{Argv: []string{"kubectl", "get", "pods"}}, nil, nil); err != nil {
-			t.Errorf("Run: unexpected err %v", err)
+		err := (Echo{}).Run(context.Background(), Cmd{Argv: []string{"kubectl", "get", "pods"}}, nil, nil)
+		if err == nil || !strings.Contains(err.Error(), "set Echo.W to the writer that receives the echoed lines") {
+			t.Errorf("Run = %v, want an error naming Echo.W", err)
+		}
+		stdin, stdout, stderr := os.Stdin, os.Stdout, os.Stderr
+		code, err := (Echo{}).Attach(Cmd{Argv: []string{"bash"}}, stdin, stdout, stderr)
+		if err == nil || code != 0 || !strings.Contains(err.Error(), "Echo.W is nil") {
+			t.Errorf("Attach = %d, %v, want 0 and an error naming Echo.W", code, err)
 		}
 	})
-	want := "+ kubectl get pods\n"
-	if got != want {
-		t.Errorf("Echo{}.Run wrote %q, want %q", got, want)
+	if got != "" {
+		t.Errorf("Echo{} wrote %q to os.Stdout, want nothing", got)
 	}
 }
 

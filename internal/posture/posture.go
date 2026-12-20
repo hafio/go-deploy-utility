@@ -21,7 +21,7 @@ import "strings"
 
 // ComposeLines is the compose service's privilege posture, stated rather than
 // inherited: privileged off, every capability dropped, and no-new-privileges on, as
-// five lines at service indent. compose.Posture is this text.
+// five lines at service indent. the compose renderer writes this text.
 //
 // privileged is a bare boolean because the schema of compose v1 rejects a quoted
 // one. no-new-privileges takes the '=' separator because dockerd logs a
@@ -34,7 +34,7 @@ const ComposeLines = "    privileged: false\n" +
 
 // QuadletLines is the quadlet container's privilege posture: no-new-privileges on
 // and every capability dropped, as two lines that belong in [Container].
-// quadlet.Posture is this text. Quadlet has no Privileged= key, since a container
+// the quadlet renderer writes this text. Quadlet has no Privileged= key, since a container
 // is unprivileged unless asked, so there is nothing to state for it.
 const QuadletLines = "NoNewPrivileges=true\n" +
 	"DropCapability=all\n"

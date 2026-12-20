@@ -1,12 +1,9 @@
 # To do
 
-> [!WARNING]
-> **Not a supported Solace product.** `go-deploy-utility` was created by Solace
-> Professional Services and is supported only by Solace Professional Services --
-> not by Solace Support. For help with this module, contact your Solace
-> Professional Services representative rather than opening a Solace Support
-> case. This notice covers this module only, not the Solace products that the
-> tools built on it deploy.
+> [!IMPORTANT]
+> **Supported by Solace Professional Services only.** `go-deploy-utility` was
+> created by Solace Professional Services, who support it. For help with this
+> module, contact your Solace Professional Services representative.
 
 Planned work that no adoption step in [developer.md](developer.md) covers yet. Each item
 states the goal, what happens today, the scope and what is still undecided. Nothing here is
@@ -1076,8 +1073,8 @@ stay and a warning names them. A failed delete follows item 16.
 - The owner's ruling of 2026-12-09 (objects are found by name only, never by label) overrides
   the finding half of "Decided" above: no listing by label is built. Deleting by name exists
   (`podman.Client.RemoveSecrets`). "Failed removal" stands.
-- What replaces the label method is put to the owner as its own question in the adoption
-  plan (road piece 11), with item 18 and the fate of `podman.Client.SecretLabels`.
+- Stale secrets are found by name (step 3 of the adoption round, Closed 2026-12-17 below),
+  and no label lookup exists.
 - Parity rule 5 says both tools remove stale secrets today, and solace-util does not. The
   rule is reworded or made true with that answer.
 
@@ -1226,8 +1223,10 @@ Decided 2026-11-14:
 ### Ruled 2026-12-11 (plan Y, docs/design/2026-12-10-plan-package-table.md)
 
 - As in item 16: the ruling of 2026-12-09 overrides the listing by label selector. Deleting
-  by name exists (`kube.Client.DeleteNamed`). The replacement is put to the owner in the
-  adoption plan (road piece 11), together with item 16.
+  by name exists (`kube.Client.DeleteNamed`). With item 16, in step 3 of the adoption round:
+  Secrets that a config does not name are removed by name, in both tools (closed 2026-12-20
+  for Secrets). The other leftovers, the workloads and the PV, are
+  planned after the round.
 
 ## 19. One shape for the platform sections of the env file
 
@@ -1543,3 +1542,23 @@ Decided in solace-util on 2026-11-13. These add no item. The IDs are from solace
   loss, since it empties nothing (read 2026-11-13). Item 9 now holds the shared answer.
 - Parity body, Host limits: solace-util adds a cgroup v2 check for rootless podman
   (CR-0089). The check stays in the tool, and the list under Inherent differences gains it.
+
+## 26. Names no tool calls, left public for after v1
+
+Settled 2026-12-19 (choice 7B of [the last step](design/2026-12-19-plan-adoption-last-step.md)):
+these eight names are exported and no tool or module code calls them. They stay public for v1,
+and the owner decides after v1 whether each goes private or is removed. Until then they are part
+of the v1 promise.
+
+| Name | What it does |
+| --- | --- |
+| `envblock.KeyRootful` | the text `podman.rootful`, the key named when a rootful podman deploy is refused |
+| `rootless.Host.AccountName` | the login name for a user id, or the number when there is none |
+| `envblock.KubernetesEnv.ContainerRunAs` | reads `runAsUser` and `runAsGroup` from the container security keys |
+| `containercli.Client.Endpoint` | the address docker is reached at, to tell a remote docker from a local one |
+| `notice.Notice.Plain` | the support notice as plain words, for comparing a copy that is not Markdown |
+| `systemd.UnitState.Stopped` | whether the unit is confirmed not running; B reads only `Active` |
+| `output.SectionWidth` | the width of a section header line (60) |
+| `workload.CheckTargets` | checks that secret, config and mount paths do not clash; `Spec.Check` runs the same rules |
+
+`exitcode.ChildStatus` is used only in B's tests; it stays public whatever is decided.

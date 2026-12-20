@@ -42,7 +42,7 @@ type Host struct {
 	// LookupID names the account of uid, as the system's account database knows it.
 	LookupID func(uid int) (name string, err error)
 
-	// Linux is true where the user session repair applies: on Linux. UserSession
+	// Linux is true where the user session repair applies: on Linux. userSession
 	// reads nothing and repairs nothing when it is false.
 	Linux bool
 }
@@ -124,20 +124,20 @@ func (h Host) RuntimeDir(euid int) (dir string, exists bool, err error) {
 	return dir, exists, nil
 }
 
-// UserSession is the package's UserSession read through h: the same Session and the
+// UserSession is the package's userSession read through h: the same Session and the
 // same errors, with one difference. Where h.Linux is false or euid is negative there
 // is nothing to repair, and the Session is empty and nothing is read.
 func (h Host) UserSession(euid int) (Session, error) {
 	if !h.Linux || euid < 0 {
 		return Session{}, nil
 	}
-	return UserSession(euid, h.Getenv, func(dir string) (bool, error) { return statDir(h.Stat, dir) })
+	return userSession(euid, h.Getenv, func(dir string) (bool, error) { return statDir(h.Stat, dir) })
 }
 
 // HardLimit is the hard limit named name (such as "Max core file size") in
 // /proc/self/limits. A read that fails, or returns nothing, is ErrNoLimits (wrapping
 // the cause when there is one); a missing or malformed line is the plain error of
-// the package's HardLimit, which this calls.
+// the package's hardLimit, which this calls.
 func (h Host) HardLimit(name string) (int, error) {
 	b, err := h.ReadFile(procLimitsPath)
 	if err != nil {
@@ -146,7 +146,7 @@ func (h Host) HardLimit(name string) (int, error) {
 	if strings.TrimSpace(string(b)) == "" {
 		return 0, fmt.Errorf("%w: the file is empty; read it on the Linux host that runs podman", ErrNoLimits)
 	}
-	return HardLimit(string(b), name)
+	return hardLimit(string(b), name)
 }
 
 // AccountName is the login name of uid when the lookup finds one inside the login

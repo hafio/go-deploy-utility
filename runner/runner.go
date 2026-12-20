@@ -5,19 +5,10 @@
 //
 // A Runner has two methods. Run executes a command and hands its two output streams to
 // the writers the caller passes. Attach hands a terminal to an interactive session.
-// Every capture mode is a helper over Run (Combined, Split, Output), so a fake
-// implements two methods and supports all of them.
-//
-// How each tool's old calls map onto this one:
-//
-//	solmq-conn-util  Run(cmd)             -> Combined(ctx, r, cmd)
-//	                 RunSplit(cmd)        -> Split(ctx, r, cmd)
-//	                 Stream(ctx, cmd, ..) -> r.Run(ctx, cmd, stdout, stderr)
-//	                 Attach(cmd, files)   -> r.Attach(cmd, files)
-//	solace-util      Run, RunInput, RunEnv -> r.Run(ctx, cmd, os.Stdout, os.Stderr),
-//	                                         with Cmd.Stdin or Cmd.Env set
-//	                 Output, OutputInput   -> Output(ctx, r, cmd, os.Stderr)
-//	                 RunInteractive        -> r.Attach(cmd, os.Stdin, os.Stdout, os.Stderr)
+// Output, the capture helper a tool may call, is a helper over Run, so a fake implements
+// two methods and supports it. A tool streams with r.Run(ctx, cmd, os.Stdout, os.Stderr),
+// with Cmd.Stdin or Cmd.Env set where the command needs them, and hands a terminal to
+// an interactive session with r.Attach(cmd, os.Stdin, os.Stdout, os.Stderr).
 //
 // Cancellation. Exec interrupts a running command when its context is done, and kills
 // it if it is still running when the grace period ends. A cancelled run is reported as
@@ -276,18 +267,18 @@ func (e Exec) Attach(c Cmd, stdin, stdout, stderr *os.File) (int, error) {
 	return 0, nil
 }
 
-// Combined runs c with stdout and stderr merged into one string, in arrival order. The
+// combined runs c with stdout and stderr merged into one string, in arrival order. The
 // output is returned even when the run fails: a CLI usually says why in it.
-func Combined(ctx context.Context, r Runner, c Cmd) (string, error) {
+func combined(ctx context.Context, r Runner, c Cmd) (string, error) {
 	var buf bytes.Buffer
 	err := r.Run(ctx, c, &buf, &buf)
 	return buf.String(), err
 }
 
-// Split runs c with each stream captured on its own, for output that is parsed: a
+// split runs c with each stream captured on its own, for output that is parsed: a
 // warning on stderr must not corrupt JSON on stdout. Both are returned even when the
 // run fails.
-func Split(ctx context.Context, r Runner, c Cmd) (stdout, stderr string, err error) {
+func split(ctx context.Context, r Runner, c Cmd) (stdout, stderr string, err error) {
 	var out, errOut bytes.Buffer
 	err = r.Run(ctx, c, &out, &errOut)
 	return out.String(), errOut.String(), err

@@ -97,8 +97,7 @@ func ProgramName(cli string) string {
 }
 
 // Escalator reports the privilege-escalation wrapper cli names, lower-cased, or "" for
-// any other program. It is execguard's list, kept here so the clients need not import
-// that package; the name is compared as ProgramName gives it, without regard to case.
+// any other program. It is the list of wrappers the clients refuse; the name is compared as ProgramName gives it, without regard to case.
 func Escalator(cli string) string {
 	switch name := strings.ToLower(ProgramName(cli)); name {
 	case "sudo", "sudoedit", "doas", "su", "pkexec", "run0", "runuser", "sg",

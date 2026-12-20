@@ -3,11 +3,11 @@ package output_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/hafio/go-deploy-utility/goldentest"
-	"github.com/hafio/go-deploy-utility/kube"
 	"github.com/hafio/go-deploy-utility/output"
 	"github.com/hafio/go-deploy-utility/rootless"
 )
@@ -143,7 +143,7 @@ func TestTheFiveScreensRenderAsPlanned(t *testing.T) {
 	}
 }
 
-// TestTheModulesOwnMultiLineErrorsComeOutEven prints the errors of kube.MissingNamespace and
+// TestTheModulesOwnMultiLineErrorsComeOutEven prints the errors of the kube client's missing-namespace refusal and
 // rootless.SubIDRefusal through Fail: each carries further lines with their own leading
 // spaces, and each further line must start with the arrow and a non-space character.
 func TestTheModulesOwnMultiLineErrorsComeOutEven(t *testing.T) {
@@ -155,7 +155,8 @@ func TestTheModulesOwnMultiLineErrorsComeOutEven(t *testing.T) {
 		err     error
 		further int
 	}{
-		{"kube.MissingNamespace", kube.MissingNamespace([]string{"kubectl", "--context", "prod"}, "solace", cause), 1},
+		{"a missing namespace", fmt.Errorf("namespace \"solace\" does not exist, and this identity may not create it (%w).\n"+
+			"  Or have a cluster admin create it: kubectl --context prod create namespace solace", cause), 1},
 		{"rootless.SubIDRefusal", rootless.SubIDRefusal(cause, login, 1000, 1000, ids), 3},
 	} {
 		s, buf := newSink()

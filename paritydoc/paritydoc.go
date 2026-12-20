@@ -2,8 +2,8 @@
 // Podman and Kubernetes contract that solmq-conn-util and solace-util share, and
 // the check each tool runs on its own copy.
 //
-// Each tool's docs/parity.md is the Title, a blank line, the tool's own support
-// notice, a blank line, then Body unchanged. The body is owned here: a change is
+// Each tool's docs/parity.md is the title, a blank line, the tool's own support
+// notice, a blank line, then the body unchanged. The body is owned here: a change is
 // made in body.md, released, and picked up by both tools in the same step.
 package paritydoc
 
@@ -14,12 +14,12 @@ import (
 	"strings"
 )
 
-// Title is the H1 both tools' docs/parity.md carry.
-const Title = "# Platform parity: solmq-conn-util and solace-util"
+// title is the H1 both tools' docs/parity.md carry.
+const title = "# Platform parity: solmq-conn-util and solace-util"
 
 // body is the canonical text. go:embed needs a package-level variable; this is
 // the module's one exception to "no globals". It is unexported, read only through
-// Body and Check, and never assigned.
+// Check, and never assigned.
 //
 //go:embed body.md
 var body string
@@ -28,47 +28,25 @@ var body string
 const remedy = "The body below the notice is shared and owned by go-deploy-utility (paritydoc/body.md): " +
 	"do not edit one tool's copy. Change paritydoc/body.md, tag a release, and bump both tools."
 
-// Body returns a copy of the canonical body.
-func Body() []byte { return []byte(body) }
-
-// Compose builds a whole docs/parity.md from a tool's notice block (as
-// notice.Markdown renders it), so a tool can regenerate its page.
-func Compose(noticeBlock string) ([]byte, error) {
-	nb := strings.TrimSuffix(noticeBlock, "\n")
-	if nb == "" {
-		return nil, errors.New("paritydoc: notice block is empty; pass notice.Markdown() for the tool")
-	}
-	lines := strings.Split(nb, "\n")
-	if lines[0] != "> [!WARNING]" {
-		return nil, fmt.Errorf("paritydoc: notice block line 1 is %q, want \"> [!WARNING]\"; pass notice.Markdown() for the tool", lines[0])
-	}
-	for i, ln := range lines {
-		if !strings.HasPrefix(ln, ">") {
-			return nil, fmt.Errorf("paritydoc: notice block line %d is %q, not a quoted line; pass notice.Markdown() for the tool", i+1, ln)
-		}
-	}
-	return []byte(Title + "\n\n" + nb + "\n\n" + body), nil
-}
-
-// Check verifies a tool's whole docs/parity.md: the Title on line 1, a blank line,
-// a quoted notice starting "> [!WARNING]" on line 3, exactly one blank line, then
-// Body byte for byte to the end of the file. CRLF endings are normalised first.
+// Check verifies a tool's whole docs/parity.md: the title on line 1, a blank line,
+// a quoted notice starting "> [!IMPORTANT]" on line 3, exactly one blank line, then
+// the body byte for byte to the end of the file. CRLF endings are normalised first.
 // The notice's wording is not judged here; package noticetest owns that.
 func Check(doc []byte) error {
 	text := strings.ReplaceAll(string(doc), "\r\n", "\n")
 	if text == "" {
-		return errors.New("paritydoc: docs/parity.md is empty; regenerate it with paritydoc.Compose(notice.Markdown())")
+		return errors.New("paritydoc: docs/parity.md is empty; write the title, the support notice, then a copy of paritydoc/body.md below the notice")
 	}
 	lines := strings.Split(text, "\n")
-	if lines[0] != Title {
-		return fmt.Errorf("paritydoc: docs/parity.md line 1 is the title:\n  got:  %q\n  want: %q", clip(lines[0]), Title)
+	if lines[0] != title {
+		return fmt.Errorf("paritydoc: docs/parity.md line 1 is the title:\n  got:  %q\n  want: %q", clip(lines[0]), title)
 	}
 	if len(lines) < 2 || lines[1] != "" {
 		return errors.New("paritydoc: docs/parity.md line 2 must be blank, between the title and the support notice")
 	}
-	if len(lines) < 3 || lines[2] != "> [!WARNING]" {
-		return errors.New("paritydoc: docs/parity.md line 3 must open the support notice with \"> [!WARNING]\"; " +
-			"regenerate the page with paritydoc.Compose(notice.Markdown())")
+	if len(lines) < 3 || lines[2] != "> [!IMPORTANT]" {
+		return errors.New("paritydoc: docs/parity.md line 3 must open the support notice with \"> [!IMPORTANT]\"; " +
+			"copy paritydoc/body.md below the notice instead")
 	}
 	end := 2
 	for end < len(lines) && strings.HasPrefix(lines[end], ">") {

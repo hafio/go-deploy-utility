@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/hafio/go-deploy-utility/execguard"
+	"github.com/hafio/go-deploy-utility/charset"
 )
 
 // Echo is a Runner that prints the command it would run instead of running it, one line
@@ -23,15 +24,17 @@ import (
 // mistaking the echoed line for an answer. A tool may type-assert a Runner against Echo
 // (a value type) to skip work that only makes sense against a real engine.
 type Echo struct {
-	// W receives the echoed lines; nil means os.Stdout.
+	// W receives the echoed lines. It must be set: a nil W makes Run and Attach fail
+	// before anything is echoed, so a forgotten writer never prints to a stream the
+	// caller did not choose. Pass os.Stdout for the terminal.
 	W io.Writer
 }
 
-func (e Echo) w() io.Writer {
-	if e.W != nil {
-		return e.W
-	}
-	return os.Stdout
+// errNoEchoWriter is what Run and Attach return for an Echo with no writer: nothing was
+// echoed and no command ran.
+func errNoEchoWriter() error {
+	return errors.New("runner: Echo.W is nil, so nothing was echoed and no command ran; " +
+		"set Echo.W to the writer that receives the echoed lines, such as os.Stdout")
 }
 
 // echo prints the line. The stdin bytes are never shown, only their count, and every
@@ -39,14 +42,14 @@ func (e Echo) w() io.Writer {
 // child without passing through an argv, and echoed output is logged and pasted into
 // tickets.
 func (e Echo) echo(c Cmd) {
-	line := "+ " + Quote(c.Argv[0], c.Argv[1:]...)
+	line := "+ " + DisplayQuote(c.Argv[0], c.Argv[1:]...)
 	if c.Stdin != nil {
 		line += fmt.Sprintf("  <<< (%d bytes on stdin)", len(c.Stdin))
 	}
 	if len(c.Env) > 0 {
 		line += "  <<< (env: " + MaskEnv(c.Env) + ")"
 	}
-	fmt.Fprintln(e.w(), line)
+	fmt.Fprintln(e.W, line)
 }
 
 // Run implements Runner. A done ctx is refused as Exec refuses it, and nothing is
@@ -54,6 +57,9 @@ func (e Echo) echo(c Cmd) {
 func (e Echo) Run(ctx context.Context, c Cmd, stdout, stderr io.Writer) error {
 	if err := CheckRun(c, stdout, stderr); err != nil {
 		return err
+	}
+	if e.W == nil {
+		return errNoEchoWriter()
 	}
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("%s: not started: %w", c.Argv[0], err)
@@ -66,6 +72,9 @@ func (e Echo) Run(ctx context.Context, c Cmd, stdout, stderr io.Writer) error {
 func (e Echo) Attach(c Cmd, stdin, stdout, stderr *os.File) (int, error) {
 	if err := CheckAttach(c, stdin, stdout, stderr); err != nil {
 		return 0, err
+	}
+	if e.W == nil {
+		return 0, errNoEchoWriter()
 	}
 	e.echo(c)
 	return 0, nil
@@ -87,11 +96,6 @@ func MaskEnv(env []string) string {
 	return strings.Join(masked, " ")
 }
 
-// Quote renders a command line for display, one token at a time. Display only: nothing
-// that runs ever goes through it. It is DisplayQuote under its old name, kept until the
-// last adoption step.
-func Quote(name string, args ...string) string { return DisplayQuote(name, args...) }
-
 // quoteTok renders one token. A token with a rune that does not print -- a control
 // character other than tab and newline, an invisible or non-ASCII space rune, invalid
 // UTF-8 -- is written Go-escaped, so a display line can never carry a raw terminal
@@ -105,7 +109,7 @@ func quoteTok(s string) string {
 	if !printable(s) {
 		return strconv.QuoteToASCII(s)
 	}
-	if strings.HasPrefix(s, "~") || strings.ContainsAny(s, " \t\n"+execguard.UnsafeChars) {
+	if strings.HasPrefix(s, "~") || strings.ContainsAny(s, " \t\n"+charset.UnsafeChars) {
 		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 	}
 	return s

@@ -1,27 +1,23 @@
-// Package compose holds the pieces of a docker compose file that solmq-conn-util
-// and solace-util write the same way: the escaping and quoting of scalars, the
-// service's privilege posture, and the secret wiring.
+// Package compose renders the docker compose file that solmq-conn-util and
+// solace-util write the same way, and the file `down` needs.
 //
 // File.Render is the renderer: one description in, one docker-compose.yml out, in
-// one field order. The helpers below stay exported until the last adoption step
-// (R3 plan, open 5), because both tools still call them; each says File.Render
-// replaces it. A block here ends in a newline and is written as it is; a scalar
+// one field order. A block here ends in a newline and is written as it is; a scalar
 // has none. Both tools put the service at indent 4, so the blocks carry that
-// indent.
+// indent. The package's own helpers (the scalar escaping and quoting and the secret
+// lines) are private; the renderer is the one way to write a file.
 //
 // Quoting follows one policy in both tools: a scalar derived from operator input
-// or from a name goes through Quote, while the image reference, numbers and the
+// or from a name goes through the quote helper, while the image reference, numbers and the
 // tool's own constants are written bare.
 package compose
 
 import (
 	"strconv"
 	"strings"
-
-	"github.com/hafio/go-deploy-utility/internal/posture"
 )
 
-// Escape doubles every '$'. Docker Compose interpolates the whole document,
+// escape doubles every '$'. Docker Compose interpolates the whole document,
 // inline config content included, and turns "$$" back into one "$", so an
 // escaped value reaches the container exactly as it was written. Unescaped, a
 // shell script's variables are blanked, compose refuses a "$(" outright, and a
@@ -30,11 +26,9 @@ import (
 //
 // A value that is meant to be interpolated, such as a digest label written as
 // "${VAR}", must not go through Escape.
-//
-// File.Render replaces it: the writer doubles '$' in every value it writes.
-func Escape(s string) string { return strings.ReplaceAll(s, "$", "$$") }
+func escape(s string) string { return strings.ReplaceAll(s, "$", "$$") }
 
-// Quote renders s as a double-quoted YAML scalar with every '$' doubled. It is
+// quote renders s as a double-quoted YAML scalar with every '$' doubled. It is
 // strconv.Quote, which is what fmt's %q produces, so the bytes match what
 // solace-util's renderer has always written.
 //
@@ -46,48 +40,25 @@ func Escape(s string) string { return strings.ReplaceAll(s, "$", "$$") }
 // meaning: the single-letter ones, \xNN for a control character, and \u or \U for
 // any other rune that does not print. Invalid UTF-8 is the exception. A raw byte
 // comes out as \xNN, which YAML reads as the code point U+00NN, a different value.
-// A tool checks every value it routes here against execguard's charset when the
+// A tool checks every value it routes here against the charset package's rules when the
 // config is loaded.
-//
-// File.Render replaces it: writer.Str quotes the same way.
-func Quote(s string) string { return strconv.Quote(Escape(s)) }
+func quote(s string) string { return strconv.Quote(escape(s)) }
 
-// FlowList renders items as a one-line YAML flow sequence, each item through
+// flowList renders items as a one-line YAML flow sequence, each item through
 // Quote, the way a healthcheck test: or an entrypoint: is written. No items give
 // an empty sequence.
-//
-// File.Render replaces it for the healthcheck, which it writes as a block list; a
-// tool writes entrypoint and command as File.Extra with writer.Seq.
-func FlowList(items []string) string {
+func flowList(items []string) string {
 	q := make([]string, len(items))
 	for i, it := range items {
-		q[i] = Quote(it)
+		q[i] = quote(it)
 	}
 	return "[" + strings.Join(q, ", ") + "]"
 }
 
-// Posture is the service's privilege posture, stated rather than inherited:
-// privileged off, every capability dropped, and no-new-privileges on, as five
-// lines at service indent. The text lives in internal/posture, one copy for this
-// package, the renderers and artifacttest; this is that constant under its
-// exported name, and it keeps the same bytes.
-//
-// privileged is a bare boolean because the schema of compose v1 rejects a quoted
-// one. no-new-privileges takes the '=' separator because dockerd logs a
-// deprecation warning for ':' on every container create. The user: line is not
-// part of the block: a tool may leave the image's own user in place, so it writes
-// that line itself.
-//
-// File.Render replaces it: the renderer states the same five lines, and a test
-// pins that the bytes are equal.
-const Posture = posture.ComposeLines
-
-// Secret is one secret the service mounts. Its value never appears in the file:
+// secret is one secret the service mounts. Its value never appears in the file:
 // compose reads it from the environment it runs with (the environment provider,
 // which needs Docker Compose 2.23.1 or later).
-//
-// File.Render replaces it: a tool fills workload.Secret in Spec.Secrets.
-type Secret struct {
+type secret struct {
 	// Name is the compose secret's name. It is written through Quote.
 	Name string
 
@@ -101,36 +72,32 @@ type Secret struct {
 	EnvVar string
 }
 
-// ServiceSecrets renders the service's secrets: block in the long syntax, one
+// serviceSecrets renders the service's secrets: block in the long syntax, one
 // source and target per secret, in the order given. It is empty when there are no
 // secrets, so no key is left holding a null.
-//
-// File.Render replaces it.
-func ServiceSecrets(secrets []Secret) string {
+func serviceSecrets(secrets []secret) string {
 	if len(secrets) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("    secrets:\n")
 	for _, s := range secrets {
-		b.WriteString("      - source: " + Quote(s.Name) + "\n")
+		b.WriteString("      - source: " + quote(s.Name) + "\n")
 		b.WriteString("        target: " + s.Target + "\n")
 	}
 	return b.String()
 }
 
-// TopSecrets renders the top-level secrets: map, each entry read through the
+// topSecrets renders the top-level secrets: map, each entry read through the
 // environment provider from its EnvVar. It is empty when there are no secrets.
-//
-// File.Render replaces it, and writes the variable quoted where this writes it bare.
-func TopSecrets(secrets []Secret) string {
+func topSecrets(secrets []secret) string {
 	if len(secrets) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("secrets:\n")
 	for _, s := range secrets {
-		b.WriteString("  " + Quote(s.Name) + ":\n")
+		b.WriteString("  " + quote(s.Name) + ":\n")
 		b.WriteString("    environment: " + s.EnvVar + "\n")
 	}
 	return b.String()

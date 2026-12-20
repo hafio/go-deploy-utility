@@ -131,7 +131,7 @@ function Invoke-Pin {
     $lines = [IO.File]::ReadAllText((Join-Path $tool 'docs\parity.md')) -split "`n"
     if ((Get-NoticeEnd $lines) -lt 0) {
       Die ("pin: $tool\docs\parity.md has no support notice closed by a blank line, so its shared body cannot " +
-        "be found; regenerate the page with paritydoc.Compose(notice.Markdown())")
+        "be found; write the title, the support notice, then a copy of paritydoc/body.md")
     }
   }
   $changed = $false

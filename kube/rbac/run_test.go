@@ -53,7 +53,7 @@ func asRunnerError(t *testing.T, err error) *runner.Error {
 	return e
 }
 
-// TestRunArgv: each probe shape is asked as CanI asks it, after the program, with a named
+// TestRunArgv: each probe shape is asked as canI asks it, after the program, with a named
 // namespace asked in itself, and the Result names the command.
 func TestRunArgv(t *testing.T) {
 	for _, c := range []struct {

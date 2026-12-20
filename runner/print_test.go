@@ -6,8 +6,8 @@ import (
 	"github.com/hafio/go-deploy-utility/runner"
 )
 
-// TestDisplayQuoteIsQuote: DisplayQuote is Quote under its final name, so the two agree on
-// every command line, and each quotes as the existing table of echo_test.go says.
+// TestDisplayQuoteIsQuote: DisplayQuote quotes each token as the table of echo_test.go says,
+// from outside the package.
 func TestDisplayQuoteIsQuote(t *testing.T) {
 	tests := []struct {
 		name string
@@ -28,9 +28,6 @@ func TestDisplayQuoteIsQuote(t *testing.T) {
 			got := runner.DisplayQuote(tt.prog, tt.args...)
 			if got != tt.want {
 				t.Errorf("DisplayQuote = %q, want %q", got, tt.want)
-			}
-			if q := runner.Quote(tt.prog, tt.args...); q != got {
-				t.Errorf("Quote = %q, DisplayQuote = %q; want the same", q, got)
 			}
 		})
 	}

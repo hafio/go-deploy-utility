@@ -11,6 +11,6 @@ import (
 // such as /dev/null. A nil or closed file is not.
 func IsCharDevice(f *os.File) bool { return term.IsCharDevice(f) }
 
-// StdinIsTerminal is the default answer to "is the operator here to answer":
+// stdinIsTerminal is the default answer to "is the operator here to answer":
 // stdin is a character device.
-func StdinIsTerminal() bool { return IsCharDevice(os.Stdin) }
+func stdinIsTerminal() bool { return IsCharDevice(os.Stdin) }

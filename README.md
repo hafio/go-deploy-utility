@@ -1,12 +1,9 @@
 # go-deploy-utility
 
-> [!WARNING]
-> **Not a supported Solace product.** `go-deploy-utility` was created by Solace
-> Professional Services and is supported only by Solace Professional Services --
-> not by Solace Support. For help with this module, contact your Solace
-> Professional Services representative rather than opening a Solace Support
-> case. This notice covers this module only, not the Solace products that the
-> tools built on it deploy.
+> [!IMPORTANT]
+> **Supported by Solace Professional Services only.** `go-deploy-utility` was
+> created by Solace Professional Services, who support it. For help with this
+> module, contact your Solace Professional Services representative.
 
 `go-deploy-utility` is the shared Go module behind two Solace Professional
 Services tools. `solmq-conn-util` deploys the Solace PubSub+ Connector for IBM
@@ -34,7 +31,7 @@ may change the API.
 | `confirm` | Confirmation prompts for destructive commands, a prompt answered by typing a name, and a numbered menu | available |
 | `charset` | The character rules (control, invisible and unsafe characters), the check for a plain value and the host-path check | available |
 | `tilde` | The leading-`~` expansion for a path key, with the home directory handed in | available |
-| `execguard`, `envref` | Command allowlist and token checks; environment-name references | available |
+| `envref` | Environment-name references | available |
 | `runner`, `runner/runnertest` | The command runner seam and its test fake, with scripts that match on whole tokens and a recorder for the two streams | available |
 | `containerart/workload` | The shared container description: value types and the checks that decide whether a value may be written into a compose file, a quadlet unit or a Kubernetes Deployment | available |
 | `containerart/writer` | The text of the renderers' artifacts: quoted scalars, a small YAML tree and the lines of a quadlet unit | available |

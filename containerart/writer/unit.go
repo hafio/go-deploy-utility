@@ -127,7 +127,7 @@ func (u *Unit) Bare(key, value string) {
 // the value be read as further keys of the unit. The caller passes the whole
 // assignment as the value, such as "TZ=Europe/Paris". Invalid UTF-8 passes through
 // as it is, so a caller checks its text first. These are the bytes of
-// quadlet.Environment.
+// the quadlet package's environment helper.
 func (u *Unit) Quoted(key, value string) {
 	if _, ok := u.target(key); !ok {
 		return

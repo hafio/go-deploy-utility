@@ -51,8 +51,8 @@ func TestQuoteDollar(t *testing.T) {
 	}
 }
 
-// TestQuoteMatchesComposeQuote: QuoteDollar writes the bytes compose.Quote writes
-// today. The vectors are copied from compose_test.go (TestComposeQuoteEscapes,
+// TestQuoteMatchesComposeQuote: QuoteDollar writes the bytes the compose package's private
+// quote helper writes. The vectors are copied from compose_test.go (TestComposeQuoteEscapes,
 // TestQuoteMatchesBothTools, TestQuoteEscapesUnprintable), not imported.
 func TestQuoteMatchesComposeQuote(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
@@ -78,7 +78,7 @@ func TestQuoteMatchesComposeQuote(t *testing.T) {
 		{"\xef\xbb\xbfname", `"\ufeffname"`},
 	} {
 		if got := writer.QuoteDollar(c.in); got != c.want {
-			t.Errorf("QuoteDollar(%q) = %s, compose.Quote writes %s", c.in, got, c.want)
+			t.Errorf("QuoteDollar(%q) = %s, the compose quote helper writes %s", c.in, got, c.want)
 		}
 	}
 }

@@ -19,8 +19,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hafio/go-deploy-utility/containerart/compose"
-	"github.com/hafio/go-deploy-utility/containerart/quadlet"
 	"github.com/hafio/go-deploy-utility/containerart/workload"
 	"github.com/hafio/go-deploy-utility/internal/libver"
 	"github.com/hafio/go-deploy-utility/internal/posture"
@@ -35,7 +33,7 @@ import (
 //
 // The four podman flag spellings of host networking are in it, since a quadlet
 // PodmanArgs= line must never carry one. The compose key and the quadlet key of host
-// networking are not (see HostNetwork and AssertNetwork: solace-util writes them when
+// networking are not (see AssertNetwork: solace-util writes them when
 // the operator asks), and neither are the Kubernetes spellings (see KubernetesWidening).
 // Each call returns a new slice.
 func Widening() []string {
@@ -52,20 +50,6 @@ func Widening() []string {
 		"--pid=host", "--pid host", "--ipc=host", "--ipc host", "--userns=host", "--userns host",
 		"--network=host", "--network host", "--net=host", "--net host",
 	}
-}
-
-// HostNetwork returns the compose and quadlet spellings of host networking, then
-// the podman flags that can ride a quadlet PodmanArgs= line. The compose spelling
-// is always first and the quadlet key second, so a caller can pick either. The four
-// flags are also in Widening.
-// solmq-conn-util forbids host networking in every artifact. solace-util writes it
-// only when the operator asks, and checks that no other shape carries it.
-//
-// HostNetwork stays exported until the last adoption step, when AssertNetwork, which
-// checks the one network an artifact states, replaces it.
-func HostNetwork() []string {
-	return []string{"network_mode: host", "Network=host",
-		"--network=host", "--network host", "--net=host", "--net host"}
 }
 
 // CheckAbsent reports every token found in the artifact. Spaces, tabs and quotes
@@ -107,34 +91,34 @@ func squeeze(s string) string {
 	}, s))
 }
 
-// CheckComposePosture reports a compose file that does not carry compose.Posture
+// CheckComposePosture reports a compose file that does not carry posture.ComposeLines
 // exactly once at service indent, or that spells no-new-privileges with the
 // deprecated ':' separator. Both tools render one service per file.
 func CheckComposePosture(artifact string) error {
 	var errs []error
 	// Counted by its first line: the block ends in a newline, so counting the
 	// whole block would miss a second copy written straight after the first.
-	first := compose.Posture[:strings.Index(compose.Posture, "\n")+1]
+	first := posture.ComposeLines[:strings.Index(posture.ComposeLines, "\n")+1]
 	switch n := strings.Count(artifact, "\n"+first); {
 	case n != 1:
-		errs = append(errs, fmt.Errorf("want the posture block (compose.Posture) exactly once at service indent, got %d: privileged: false, cap_drop ALL and no-new-privileges=true are stated, never inherited", n))
-	case !strings.Contains(artifact, "\n"+compose.Posture):
-		errs = append(errs, errors.New("the posture block is incomplete or out of order; write compose.Posture as it is"))
+		errs = append(errs, fmt.Errorf("want the posture block (posture.ComposeLines) exactly once at service indent, got %d: privileged: false, cap_drop ALL and no-new-privileges=true are stated, never inherited", n))
+	case !strings.Contains(artifact, "\n"+posture.ComposeLines):
+		errs = append(errs, errors.New("the posture block is incomplete or out of order; write posture.ComposeLines as it is"))
 	}
 	if strings.Contains(artifact, "no-new-privileges:") {
-		errs = append(errs, errors.New("no-new-privileges uses the deprecated ':' separator, which dockerd warns about on every create; write it as compose.Posture does, with '='"))
+		errs = append(errs, errors.New("no-new-privileges uses the deprecated ':' separator, which dockerd warns about on every create; write it as posture.ComposeLines does, with '='"))
 	}
 	return errors.Join(errs...)
 }
 
-// CheckQuadletPosture reports a unit in which a line of quadlet.Posture is
+// CheckQuadletPosture reports a unit in which a line of posture.QuadletLines is
 // missing, written more than once, or outside [Container]. Elsewhere quadlet does
 // not read it: in [Service], NoNewPrivileges is systemd's own key and binds podman
 // instead of the container.
 func CheckQuadletPosture(unit string) error {
 	var errs []error
 	lines := unitLines(unit)
-	for _, want := range strings.Split(strings.TrimSuffix(quadlet.Posture, "\n"), "\n") {
+	for _, want := range strings.Split(strings.TrimSuffix(posture.QuadletLines, "\n"), "\n") {
 		in, out := 0, 0
 		for _, l := range lines {
 			switch {
@@ -147,7 +131,7 @@ func CheckQuadletPosture(unit string) error {
 		}
 		switch {
 		case in+out == 0:
-			errs = append(errs, fmt.Errorf("%s is missing; write quadlet.Posture into [Container]", want))
+			errs = append(errs, fmt.Errorf("%s is missing; write posture.QuadletLines into [Container]", want))
 		case out > 0:
 			errs = append(errs, fmt.Errorf("%s sits outside [Container], where quadlet does not read it; move it into [Container]", want))
 		case in > 1:
@@ -253,7 +237,7 @@ func parseRelease(v string) ([2]int, error) {
 // reported rather than skipped, since a check that cannot read a block would pass
 // it: a value on the key's own line (a flow list), or a block with no item. An item
 // is a "- " line at indent 4, the key's own indent, as writer.Marshal lays it out, or
-// at indent 6, as the parked compose.ServiceSecrets does. The top-level secrets: map and inline
+// at indent 6, as the compose renderer does. The top-level secrets: map and inline
 // content: blocks are never read. In a quadlet unit it reads every Secret= line in
 // [Container], which must carry a target= option that starts with '/'. CRLF line
 // endings are read as LF.
@@ -745,8 +729,8 @@ func checkOwnerLabels(what string, got, want []string, keyOf func(string) string
 // KubernetesWidening returns the spellings that would widen a pod's privileges: privilege
 // escalation or a privileged container, a writable root or a root user turned back on,
 // the host's network, pid, ipc and user namespaces, host paths and ports, an unconfined
-// profile and the capability SYS_ADMIN. Each call returns a new slice. Host networking is
-// also in HostNetwork, for the compose and quadlet spellings.
+// profile and the capability SYS_ADMIN. Each call returns a new slice. Host networking in
+// a compose file or quadlet unit is AssertNetwork's.
 func KubernetesWidening() []string {
 	return []string{
 		"allowPrivilegeEscalation: true", "privileged: true", "runAsNonRoot: false", "readOnlyRootFilesystem: false",
@@ -888,7 +872,7 @@ func checkContainers(lines []string, open, last, n int) []error {
 }
 
 // AssertAbsent fails the test when the artifact carries any of the tokens, such
-// as Widening() or HostNetwork().
+// as Widening().
 func AssertAbsent(t testing.TB, name, artifact string, tokens []string) {
 	t.Helper()
 	report(t, name, artifact, CheckAbsent(artifact, tokens))

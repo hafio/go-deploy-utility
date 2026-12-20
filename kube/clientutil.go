@@ -36,7 +36,7 @@ func notStarted(op string, cause error) *runner.Error {
 // never shows it. A method that takes one calls it before anything runs; the error is
 // nil, or a *runner.Error returned as an error.
 func checkNamespace(op, ns string) error {
-	if !ValidLabel(ns) {
+	if !workload.ValidDNSLabel(ns) {
 		return notStarted(op, errors.New("the namespace must be a DNS label: 1 to 63 lower-case letters, "+
 			"digits and '-', starting and ending with a letter or digit (the value is not shown)"))
 	}

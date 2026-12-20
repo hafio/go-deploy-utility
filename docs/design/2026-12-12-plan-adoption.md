@@ -4,6 +4,9 @@ Road piece 11 of "Road to the breaking tag" ([plan T](2026-12-06-plan-t-clients.
 Drafted 2026-12-12. Shape approved 2026-12-13 (the steps 0 to 6 and the order M, A, B; each
 step still needs its own yes). The seven choices put with it were answered the same day
 (see "Open choices") and are built by [plan AG](2026-12-12-plan-module-gaps.md).
+The round is complete: steps 0 to 6 are committed in M, A and B, and the last step was built
+and gated in four stages on 2026-12-20 (its commits are the owner's). See "As built" in
+[the last step](2026-12-19-plan-adoption-last-step.md).
 
 It fixes the order in which each tool moves onto the module's final API, what each step
 holds, what the module still owes before and after, and which questions go to the owner at
@@ -207,16 +210,19 @@ keys are gone after step 1. Until step 3 each tool builds that command line from
 
 ## Part 3: the last step
 
+Built 2026-12-20 (see "As built" in [the last step](2026-12-19-plan-adoption-last-step.md)).
 After step 6 in both tools, M removes or changes what it parked, and each tool takes one small
 commit for the few call sites left. The readers found 36 parked items still open (the table
-is `findings/m-last-breaks.md`):
+is `findings/m-last-breaks.md`; re-checked 2026-12-19 in
+[the last step](2026-12-19-plan-adoption-last-step.md)):
 
 - Builders go private in `containercli`, `inspect`, `podman`, `systemd`, `kube`, `rbac`,
-  `nsgate`; `runner.Combined`, `Split`, `Output` and `Quote` go private.
+  `nsgate`; `runner.Combined`, `Split` and `Quote` go private; `Output` stays.
 - The compose and quadlet line helpers go private; `quadlet.Secret` stops being a function.
 - `execguard` is deleted: its character names are `charset`'s, the rest goes with E24.
 - `confirm`: the old `Gate`, `Options.NoPromptFlag`, `Line`, `Yes`, `YesNo`,
-  `StdinIsTerminal`, `IsNotTerminal` go; the two errors become plain values (N18, N19).
+  `StdinIsTerminal`, `IsNotTerminal` go; the two errors become the values `ErrNotTerminal` and
+  `ErrNoReply` (N18, N19).
 - `watch.CheckInterval`, `Sleep`, `Options.Now` go private (N23, N24); `noticetest` and
   `paritydoc` take N66 to N70; `artifacttest` takes N36.
 - Old forms: `kube.ValidLabel`, `NamespaceManifest`, `MissingNamespace`, `RolloutTimeout`;
@@ -309,9 +315,13 @@ Asked at a step's go-ahead, with that step's note (each is listed in the readers
 - Step 6: the parity body (list 1 of plan AD, the floor, "refuse what cannot be applied") and
   both tools' docs. Drafted 2026-12-18 in [step 6](2026-12-18-plan-adoption-step-6.md), with
   seven choices, answered 2026-12-19 with 1B (the four rules of list 1 built in the step),
-  then choices 8 to 12; approved ("start"), built and gated 2026-12-19 in three stages.
-- Last step: N35 (drop it, or apply it to every `Check` twin); the names N19, N66 and N32
-  left open.
+  then choices 8 to 12; approved ("start"), built and gated 2026-12-19 in three stages;
+  committed (M e85adeb, A c273ebf, B b87d380).
+- Last step: N35 (dropped: all 15 `Check` twins stay exported), N19 (`confirm.ErrNotTerminal`
+  and `ErrNoReply`), N66 (`Strict` goes) and N32 (settled in the note). Drafted 2026-12-19 in
+  [the last step](2026-12-19-plan-adoption-last-step.md) with seven choices, answered the same
+  day; approved 2026-12-20 and built and gated in four stages (M, A and B; coverage floors
+  M 99.8%, A 96.5%, B 98.1%). Its commits are pending the owner's word.
 
 The first of these notes is [steps 0 and 1](2026-12-12-plan-adoption-step-1.md), drafted
 2026-12-12 with the owner's answers to its choices 1 to 8; its last points (upper case,

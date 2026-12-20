@@ -1,7 +1,7 @@
 // Package runnertest is the recording fake both tools test against instead of starting
 // processes. A Fake implements runner.Runner: it records every call, answers each from
 // its Script, and writes the scripted output to whatever writers the caller passed, so
-// runner.Combined, runner.Split and runner.Output all work against it unchanged.
+// runner.Output and every capture helper over Run work against it unchanged.
 //
 // Scripts match by position (Seq, for tests that know the call order) or by argv content
 // (FailOn and Match, or any function of the Call, for tests that know only which command
@@ -133,7 +133,7 @@ func (c Call) String() string {
 	if len(c.Argv) == 0 {
 		return ""
 	}
-	return runner.Quote(c.Argv[0], c.Argv[1:]...)
+	return runner.DisplayQuote(c.Argv[0], c.Argv[1:]...)
 }
 
 func (c Call) clone() Call {

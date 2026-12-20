@@ -42,7 +42,7 @@ type Config struct {
 	// start with `-`. Podman takes none, and standalone compose cannot honour one.
 	Context string
 
-	// Rootless says the engine runs without root, which picks EngineHint's wording.
+	// Rootless says the engine runs without root, which picks engineHint's wording.
 	Rootless bool
 
 	// Env holds KEY=VALUE entries every command carries.
@@ -208,7 +208,7 @@ func (c *Client) Output(ctx context.Context, args []string, o RunOptions) ([]byt
 
 // Info is `<engine> info`, the preflight that runs before any other engine command. A
 // command that ran and failed is runner.ErrUnanswered: "cannot talk to the <Title>
-// engine: <cause>; <hint>", the hint being EngineHint's, and it keeps the exit code and
+// engine: <cause>; <hint>", the hint being engineHint's, and it keeps the exit code and
 // the stderr. A command that never started, or was cancelled, keeps the core's error.
 func (c *Client) Info(ctx context.Context) (runner.Result, error) {
 	op := c.op("info")
@@ -217,7 +217,7 @@ func (c *Client) Info(ctx context.Context) (runner.Result, error) {
 		return res, nil
 	}
 	return res, answerless(op, err, "cannot talk to the "+c.engine.Title()+" engine",
-		EngineHint(c.engine, c.rootless))
+		engineHint(c.engine, c.rootless))
 }
 
 // ComposeVersion is `<compose> version`, the probe that says whether compose can run

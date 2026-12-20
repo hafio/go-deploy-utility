@@ -33,7 +33,7 @@ func Quote(s string) string { return strconv.Quote(s) }
 // Docker Compose interpolates the whole document and turns "$$" back into one "$",
 // and the kubelet does the same for a container's command, args and env, so an
 // escaped value reaches the container exactly as it was written. It is the bytes
-// compose.Quote writes today, and it has the same invalid UTF-8 caveat as Quote.
+// the compose package's quote helper writes, and it has the same invalid UTF-8 caveat as Quote.
 //
 // A value that is meant to be interpolated, such as a digest label written as
 // "${VAR:-}", is written by Interp and never goes through QuoteDollar.

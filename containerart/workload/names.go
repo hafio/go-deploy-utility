@@ -8,8 +8,8 @@ import (
 )
 
 // ValidDNSLabel reports whether s is a DNS-1123 label: 1 to 63 lower-case letters,
-// digits and '-', starting and ending with a letter or digit. It is the grammar
-// kube.ValidLabel will delegate to.
+// digits and '-', starting and ending with a letter or digit. The kube
+// package and the tools hold their names to it.
 func ValidDNSLabel(s string) bool {
 	if s == "" || len(s) > 63 {
 		return false

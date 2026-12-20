@@ -645,7 +645,7 @@ func TestCheckName(t *testing.T) {
 }
 
 // TestNeverEscalates: every command runs docker, docker-compose or podman directly, and
-// no argv token is one of the escalation wrappers execguard refuses.
+// no argv token is one of the escalation wrappers Escalator names.
 func TestNeverEscalates(t *testing.T) {
 	escalators := []string{"sudo", "sudoedit", "doas", "su", "pkexec", "run0", "runuser", "sg",
 		"systemd-run", "machinectl", "setpriv", "capsh", "nsenter", "chroot",

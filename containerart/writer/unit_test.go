@@ -29,7 +29,7 @@ func containerLines(t *testing.T, fn func(u *writer.Unit)) string {
 	return body
 }
 
-// TestUnitQuoted: Quoted writes the bytes of quadlet.Environment and quadlet.Escape.
+// TestUnitQuoted: Quoted writes the bytes of the quadlet package's private environment and escape helpers.
 // The vectors are copied from quadlet_test.go (TestSystemdEnvEscapes,
 // TestEscapeWritesControlsAsCEscapes, TestEnvironmentIsAlwaysQuoted), not imported.
 func TestUnitQuoted(t *testing.T) {

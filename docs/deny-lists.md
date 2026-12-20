@@ -1,12 +1,9 @@
 # Deny lists
 
-> [!WARNING]
-> **Not a supported Solace product.** `go-deploy-utility` was created by Solace
-> Professional Services and is supported only by Solace Professional Services --
-> not by Solace Support. For help with this module, contact your Solace
-> Professional Services representative rather than opening a Solace Support
-> case. This notice covers this module only, not the Solace products that the
-> tools built on it deploy.
+> [!IMPORTANT]
+> **Supported by Solace Professional Services only.** `go-deploy-utility` was
+> created by Solace Professional Services, who support it. For help with this
+> module, contact your Solace Professional Services representative.
 
 These are the keys a tool may not pass as extras to a renderer: the keys M writes itself and the
 keys that reach the host, another workload or the cluster. A refused key is reported with its

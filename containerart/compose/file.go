@@ -62,9 +62,7 @@ func ValidProject(s string) bool {
 // errors.As reaches the *workload.FieldError and the *writer.Error. No message holds
 // free text (S8).
 //
-// Render replaces the helpers of this package that a tool called to write its own
-// file: Quote, Escape, FlowList, Secret, ServiceSecrets, TopSecrets and Posture. The
-// service keys come in the order of draft 5.3: image, pull_policy, container_name,
+// The service keys come in the order of draft 5.3: image, pull_policy, container_name,
 // hostname, user, restart, the posture block, read_only, mem_limit, cpus, cpuset,
 // shm_size, ulimits, the extras, networks or network_mode, ports, extra_hosts,
 // environment, secrets, volumes, healthcheck and labels. A config is written as a

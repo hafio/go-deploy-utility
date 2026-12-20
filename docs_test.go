@@ -20,11 +20,11 @@ import (
 // with this module's support notice, directly under the title. The glob does not
 // descend, so docs/handoff/ (planning history) is not held to it.
 func TestEveryDocCarriesTheSupportNotice(t *testing.T) {
-	n, err := notice.New("go-deploy-utility", "module", "the Solace products that the tools built on it deploy")
+	n, err := notice.New("go-deploy-utility", "module")
 	if err != nil {
 		t.Fatal(err)
 	}
-	noticetest.AssertDocs(t, n, ".", noticetest.Options{Strict: true})
+	noticetest.AssertDocs(t, n, ".", noticetest.Options{})
 }
 
 // TestTheCatalogueMatchesTheTests: docs/test.md lists every test function in

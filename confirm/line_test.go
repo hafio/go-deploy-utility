@@ -27,9 +27,9 @@ func TestPromptYesNo(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var out strings.Builder
-		got, answered := YesNo(strings.NewReader(tc.in), &out, "? ")
+		got, answered := yesNo(strings.NewReader(tc.in), &out, "? ")
 		if got != tc.want || answered != tc.wantAnswered {
-			t.Errorf("YesNo(%q) = (%v, %v), want (%v, %v)", tc.in, got, answered, tc.want, tc.wantAnswered)
+			t.Errorf("yesNo(%q) = (%v, %v), want (%v, %v)", tc.in, got, answered, tc.want, tc.wantAnswered)
 		}
 	}
 }
@@ -50,9 +50,9 @@ func TestPromptYes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var out strings.Builder
-		got, answered := Yes(strings.NewReader(tc.in), &out, "? ")
+		got, answered := yesOnly(strings.NewReader(tc.in), &out, "? ")
 		if got != tc.want || answered != tc.wantAnswered {
-			t.Errorf("Yes(%q) = (%v, %v), want (%v, %v)", tc.in, got, answered, tc.want, tc.wantAnswered)
+			t.Errorf("yesOnly(%q) = (%v, %v), want (%v, %v)", tc.in, got, answered, tc.want, tc.wantAnswered)
 		}
 	}
 }
@@ -62,19 +62,19 @@ func TestPromptYes(t *testing.T) {
 func TestLineReusesBufferedReader(t *testing.T) {
 	br := bufio.NewReader(strings.NewReader("first\nsecond\n"))
 	var out strings.Builder
-	if got, ok := Line(br, &out, "1? "); !ok || got != "first" {
-		t.Errorf("first Line = %q, %v; want first, true", got, ok)
+	if got, ok := askLine(br, &out, "1? "); !ok || got != "first" {
+		t.Errorf("first askLine = %q, %v; want first, true", got, ok)
 	}
-	if got, ok := Line(br, &out, "2? "); !ok || got != "second" {
-		t.Errorf("second Line = %q, %v; want second, true -- the buffered answer was lost", got, ok)
+	if got, ok := askLine(br, &out, "2? "); !ok || got != "second" {
+		t.Errorf("second askLine = %q, %v; want second, true -- the buffered answer was lost", got, ok)
 	}
 	if out.String() != "1? 2? " {
 		t.Errorf("prompts written = %q, want both prompts and nothing else", out.String())
 	}
 	// End of input: the prompt gets its own newline so the next message starts clean.
 	out.Reset()
-	if _, ok := Line(br, &out, "3? "); ok {
-		t.Error("Line at end of input reported an answer")
+	if _, ok := askLine(br, &out, "3? "); ok {
+		t.Error("askLine at end of input reported an answer")
 	}
 	if out.String() != "3? \n" {
 		t.Errorf("unanswered prompt output = %q, want the prompt and a newline", out.String())

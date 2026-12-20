@@ -10,9 +10,9 @@ import (
 )
 
 // noticeBlock renders a tool's notice the way its docs/parity.md carries it.
-func noticeBlock(t *testing.T, name, covers string) string {
+func noticeBlock(t *testing.T, name string) string {
 	t.Helper()
-	n, err := notice.New(name, "tool", covers)
+	n, err := notice.New(name, "tool")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,30 +20,31 @@ func noticeBlock(t *testing.T, name, covers string) string {
 }
 
 func connectorBlock(t *testing.T) string {
-	return noticeBlock(t, "solmq-conn-util", "the Solace PubSub+ Connector for IBM MQ that it configures and deploys")
+	return noticeBlock(t, "solmq-conn-util")
 }
 
 func brokerBlock(t *testing.T) string {
-	return noticeBlock(t, "solace-util", "the Solace PubSub+ Event Broker or the EventBroker Operator that it deploys and operates")
+	return noticeBlock(t, "solace-util")
 }
 
 // page is a valid docs/parity.md for the connector tool.
 func page(t *testing.T) string {
 	t.Helper()
-	b, err := Compose(connectorBlock(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	return compose(connectorBlock(t))
+}
+
+// compose builds a whole docs/parity.md from a notice block: the title, the notice, the body.
+func compose(noticeBlock string) string {
+	return title + "\n\n" + strings.TrimSuffix(noticeBlock, "\n") + "\n\n" + body
 }
 
 // TestBodyShape guards the embedded file against an editor adding a BOM, CRLF
 // endings, a tab, non-ASCII text or a trailing blank line, any of which would
 // break every tool's parity check at once.
 func TestBodyShape(t *testing.T) {
-	b := Body()
+	b := []byte(body)
 	if len(b) == 0 {
-		t.Fatal("Body() is empty")
+		t.Fatal("the body is empty")
 	}
 	if err := goldentest.CheckASCII(b); err != nil {
 		t.Fatalf("body must be plain ASCII with LF endings: %v", err)
@@ -58,29 +59,16 @@ func TestBodyShape(t *testing.T) {
 	}
 }
 
-// TestBodyIsACopy: a caller that edits the returned bytes cannot change the next caller's.
-func TestBodyIsACopy(t *testing.T) {
-	b := Body()
-	b[0] = 'X'
-	if Body()[0] == 'X' {
-		t.Error("Body() shares its backing array between calls")
-	}
-}
-
 // TestCheckAcceptsEitherToolsNotice: the tool-specific notice sits outside the
 // compared region, so both tools' pages pass with their own wording.
 func TestCheckAcceptsEitherToolsNotice(t *testing.T) {
 	for name, block := range map[string]string{"solmq-conn-util": connectorBlock(t), "solace-util": brokerBlock(t)} {
-		doc, err := Compose(block)
-		if err != nil {
-			t.Fatalf("%s: Compose: %v", name, err)
-		}
-		if err := Check(doc); err != nil {
+		if err := Check([]byte(compose(block))); err != nil {
 			t.Errorf("%s: Check: %v", name, err)
 		}
 	}
 	// A longer notice is still a notice: its wording belongs to noticetest.
-	longer := Title + "\n\n" + strings.TrimSuffix(connectorBlock(t), "\n") + "\n> one more quoted line\n\n" + string(Body())
+	longer := title + "\n\n" + strings.TrimSuffix(connectorBlock(t), "\n") + "\n> one more quoted line\n\n" + body
 	if err := Check([]byte(longer)); err != nil {
 		t.Errorf("longer notice: %v", err)
 	}
@@ -96,11 +84,11 @@ func TestCheckCRLF(t *testing.T) {
 // TestCheckTitle: the H1 is shared too, so a changed or padded title fails with
 // both versions shown.
 func TestCheckTitle(t *testing.T) {
-	for _, title := range []string{"# Platform parity", Title + " "} {
-		doc := strings.Replace(page(t), Title, title, 1)
+	for _, bad := range []string{"# Platform parity", title + " "} {
+		doc := strings.Replace(page(t), title, bad, 1)
 		err := Check([]byte(doc))
-		if err == nil || !strings.Contains(err.Error(), "line 1 is the title") || !strings.Contains(err.Error(), Title) {
-			t.Errorf("title %q: err = %v, want got and want titles", title, err)
+		if err == nil || !strings.Contains(err.Error(), "line 1 is the title") || !strings.Contains(err.Error(), title) {
+			t.Errorf("title %q: err = %v, want got and want titles", bad, err)
 		}
 	}
 }
@@ -109,17 +97,16 @@ func TestCheckTitle(t *testing.T) {
 // reported with what to fix.
 func TestCheckBoundaryStructure(t *testing.T) {
 	block := strings.TrimSuffix(connectorBlock(t), "\n")
-	body := string(Body())
 	for _, tc := range []struct {
 		name, doc, want string
 	}{
-		{"title only", Title, "line 2 must be blank"},
-		{"no blank line 2", Title + "\nprose\n" + block + "\n\n" + body, "line 2 must be blank"},
-		{"line 3 is not the alert", Title + "\n\n> [!NOTE]\n> x\n\n" + body, "line 3 must open"},
-		{"no notice at all", Title + "\n\n" + body, "line 3 must open"},
-		{"notice runs to the end", Title + "\n\n" + block, "line 10 must be blank"},
-		{"no blank line after the notice", Title + "\n\n" + block + "\n" + body, "line 10 must be blank"},
-		{"two blank lines after the notice", Title + "\n\n" + block + "\n\n\n" + body, "more than one blank line"},
+		{"title only", title, "line 2 must be blank"},
+		{"no blank line 2", title + "\nprose\n" + block + "\n\n" + body, "line 2 must be blank"},
+		{"line 3 is not the alert", title + "\n\n> [!NOTE]\n> x\n\n" + body, "line 3 must open"},
+		{"no notice at all", title + "\n\n" + body, "line 3 must open"},
+		{"notice runs to the end", title + "\n\n" + block, "line 7 must be blank"},
+		{"no blank line after the notice", title + "\n\n" + block + "\n" + body, "line 7 must be blank"},
+		{"two blank lines after the notice", title + "\n\n" + block + "\n\n\n" + body, "more than one blank line"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := Check([]byte(tc.doc))
@@ -135,8 +122,8 @@ func TestCheckBoundaryStructure(t *testing.T) {
 func TestCheckReportsFirstDifference(t *testing.T) {
 	good := page(t)
 	lines := strings.Split(strings.TrimSuffix(good, "\n"), "\n")
-	// Doc lines 1-10 are title, blank, the 7-line notice and a blank; body line N
-	// is doc line N+10.
+	// Doc lines 1-7 are title, blank, the 4-line notice and a blank; body line N
+	// is doc line N+7.
 	edit := func(docLine int, text string) string {
 		c := append([]string(nil), lines...)
 		c[docLine-1] = text
@@ -144,14 +131,14 @@ func TestCheckReportsFirstDifference(t *testing.T) {
 	}
 	// last is the doc's last line and the body's; derived, so a body edit moves
 	// them without touching this test.
-	last, bodyLast := len(lines), len(lines)-10
+	last, bodyLast := len(lines), len(lines)-7
 	for _, tc := range []struct {
 		name string
 		doc  string
 		want []string
 	}{
 		{"a changed line", edit(41, "changed by hand"),
-			[]string{"doc line 41", "body line 31", "changed by hand", "Change paritydoc/body.md"}},
+			[]string{"doc line 41", "body line 34", "changed by hand", "Change paritydoc/body.md"}},
 		{"the last line changed", edit(last, "changed last line"),
 			[]string{fmt.Sprintf("doc line %d", last), fmt.Sprintf("body line %d", bodyLast), "changed last line"}},
 		{"the last line deleted", strings.Join(lines[:len(lines)-1], "\n") + "\n",
@@ -186,31 +173,16 @@ func TestCheckReportsFirstDifference(t *testing.T) {
 
 // TestCheckEmptyAndNil: no input panics; each is reported.
 func TestCheckEmptyAndNil(t *testing.T) {
+	if err := Check(nil); err == nil || !strings.Contains(err.Error(), "a copy of paritydoc/body.md below the notice") {
+		t.Errorf("Check(nil) = %v, want it to say to copy paritydoc/body.md below the notice", err)
+	}
+	err := Check([]byte(title + "\n\n> [!NOTE]\n> x\n\n" + body))
+	if err == nil || !strings.HasSuffix(err.Error(), "copy paritydoc/body.md below the notice instead") {
+		t.Errorf("a notice that is not the alert = %v, want it to say to copy paritydoc/body.md below the notice instead", err)
+	}
 	for name, doc := range map[string][]byte{"nil": nil, "empty": {}, "only a newline": []byte("\n")} {
 		if err := Check(doc); err == nil {
 			t.Errorf("%s: Check accepted it", name)
-		}
-	}
-}
-
-// TestComposeRoundTrip: Compose output always passes Check, and Compose refuses
-// a block that is not a quoted notice.
-func TestComposeRoundTrip(t *testing.T) {
-	doc, err := Compose(brokerBlock(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := Check(doc); err != nil {
-		t.Errorf("Check(Compose(block)): %v", err)
-	}
-	for _, tc := range []struct{ block, want string }{
-		{"", "empty"},
-		{"\n", "empty"},
-		{"> [!NOTE]\n> x\n", "line 1"},
-		{"> [!WARNING]\nnot quoted\n", "line 2"},
-	} {
-		if _, err := Compose(tc.block); err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("Compose(%q): err = %v, want it to mention %q", tc.block, err, tc.want)
 		}
 	}
 }

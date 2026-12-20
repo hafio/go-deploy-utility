@@ -126,7 +126,6 @@ func exerciseAll(c *podman.Client) {
 	_, _ = c.CreateSecret(ctx, secretName, []byte("v"), fullID())
 	_, _ = c.RemoveSecrets(ctx, secretName)
 	_, _, _ = c.SecretMatches(ctx, secretName, []byte("v"))
-	_, _, _ = c.SecretLabels(ctx)
 	_, _, _ = c.SecretIDs(ctx, secretName)
 	_, _, _ = c.IDMap(ctx)
 	_, _ = c.Unshare(ctx, "test", "-w", "/srv/data")
@@ -248,7 +247,7 @@ func TestWithMovesWritersAndLeavesTheOriginal(t *testing.T) {
 }
 
 // TestNeverEscalates: every command runs podman directly, and no argv token is one of the
-// escalation wrappers execguard refuses ("unshare" is podman's own subcommand, and
+// escalation wrappers Escalator names ("unshare" is podman's own subcommand, and
 // follows podman).
 func TestNeverEscalates(t *testing.T) {
 	escalators := []string{"sudo", "sudoedit", "doas", "su", "pkexec", "run0", "runuser", "sg",
@@ -281,10 +280,6 @@ func TestErrorsNameOpAndNoValue(t *testing.T) {
 			return c.CreateSecret(ctx, secretName, []byte(secret), fullID())
 		}},
 		{"podman secret rm", func(c *podman.Client) (runner.Result, error) { return c.RemoveSecrets(ctx, secretName) }},
-		{"podman secret ls", func(c *podman.Client) (runner.Result, error) {
-			_, res, err := c.SecretLabels(ctx)
-			return res, err
-		}},
 		{"podman secret inspect", func(c *podman.Client) (runner.Result, error) {
 			_, res, err := c.SecretIDs(ctx, secretName)
 			return res, err

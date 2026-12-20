@@ -6,7 +6,7 @@
 // says what it wants on its command line rather than through a pipe that might be
 // stale.
 //
-// "Is a terminal" means stdin is a character device (StdinIsTerminal). That test
+// "Is a terminal" means stdin is a character device (a character device). That test
 // cannot tell a real terminal from /dev/null, so `cmd </dev/null` and cron runs
 // are asked, read end of file at once, and fail with an error that also names
 // --no-prompt, with "reading input: EOF" as its cause.

@@ -1,12 +1,9 @@
 # Developer guide
 
-> [!WARNING]
-> **Not a supported Solace product.** `go-deploy-utility` was created by Solace
-> Professional Services and is supported only by Solace Professional Services --
-> not by Solace Support. For help with this module, contact your Solace
-> Professional Services representative rather than opening a Solace Support
-> case. This notice covers this module only, not the Solace products that the
-> tools built on it deploy.
+> [!IMPORTANT]
+> **Supported by Solace Professional Services only.** `go-deploy-utility` was
+> created by Solace Professional Services, who support it. For help with this
+> module, contact your Solace Professional Services representative.
 
 This module holds the code that `solmq-conn-util` and `solace-util` share. The
 packages are built here first. Each tool then adopts them one component at a
@@ -302,14 +299,13 @@ its restore may be called more than once.
 `internal/posture` sits at the module root, not under `containerart`, so that the
 renderers and `containerart/artifacttest` can both import it and no tool can.
 It holds the posture lines and the deny lists as constants and functions that
-return fresh slices, so no package variable holds state. `compose.Posture` and
-`quadlet.Posture` are those constants under their exported names, with the same
-bytes; making them private is the last adoption step's job (N25, R3 plan open 5). Each deny list
+return fresh slices, so no package variable holds state. The renderers and
+`artifacttest` read the posture lines there. Each deny list
 entry carries its group, as a fixed reason sentence the renderer prints after the
 key (a name, so S8 lets it echo). A key a later engine adds passes until it is
 listed, so `ComposeCheckedAgainst` and `QuadletCheckedAgainst` name the releases
-the lists were written against. `artifacttest`'s `Widening()` and `HostNetwork()`
-stay substrings searched in rendered text; a test pins that every `Widening()`
+the lists were written against. `artifacttest`'s `Widening()`
+stays a set of substrings searched in rendered text; a test pins that every `Widening()`
 token that is a key name is denied by `posture` (the flag spellings are not key names).
 [docs/deny-lists.md](deny-lists.md) lists every denied key with its reason and the release
 its list was checked against, and the root test `TestTheDenyListPageMatchesTheLists` holds it
@@ -500,43 +496,40 @@ Notes on the available packages:
   `EnvFileMissing`). Each tool's tests call `exitcodetest.Assert(t, run, cases)` with a `run`
   over the tool's own fakes and at least one argument list per situation; the empty argument
   list is always run for `NoCommand`.
-- `notice.New` takes the name, the kind word and the covers clause without its
-  final period. One greedy wrap at 80 columns reproduces every committed notice.
-- `noticetest` checks `README.md` plus `docs/*.md` by default. The glob does not
-  descend, so a doc in a subfolder of `docs/` is not checked unless listed in
-  `Options.Files`.
+- `notice.New` takes the name and the kind word; `notice.Support` is the support
+  line the notice opens with and `version` prints. One greedy wrap at 80 columns
+  reproduces every committed notice.
+- `noticetest` has one form: a doc opens with its title, then any number of HTML
+  comments, then the notice. It checks `README.md` plus `docs/*.md` by default. The
+  glob does not descend, so a doc in a subfolder of `docs/` is not checked unless
+  listed in `Options.Files`.
 - `paritydoc/body.md` is the only copy of the shared parity text that is edited.
   A change there is tagged and then picked up by both tools in one step.
 - `confirm` holds one buffered reader per `Prompter`, so a tool keeps one
   Prompter per run. A destructive question goes through `Confirm` (the approval the tool's
-  flags already hold, and the whole way out named in the error; `Gate` is the older form
-  that names only the no-prompt flag); a question `--no-prompt` must never answer
+  flags already hold, and the whole way out named in the error); a question `--no-prompt`
+  must never answer
   (solace-util's widening of the operator watch to every namespace) goes through `Confirm`
   with approved false, so it is refused without a terminal and names the env-file setting
   instead. `AskName`
   (T9) is the question answered by typing a given name, such as the namespace a delete
   would remove: it matches the trimmed reply byte for byte, an empty name never
-  matches, and it refuses a non-terminal like `Ask`.
-- `execguard.Check` is the one command guard. A tool calls it from its
-  validator and again in every executor right before argv is built, with one
-  `Rules` value per command field. `Approve` turns `--allow-command` values into
-  `Approvals`, and is the only way to widen an allowlist. A privilege-escalation
-  wrapper (22 names, case-folded, `.exe` stripped) is never permitted, by either
-  route. A leading `~` is expanded in path keys only (`tilde`, below); the guard
-  refuses a leading `~` it is handed.
+  matches, and it refuses a non-terminal like `Ask`. `Choose` and `AskName` return
+  `confirm.ErrNoReply` when no reply came and `confirm.ErrNotTerminal` when there is no
+  terminal to ask on; both answer `errors.Is`. `Ask` refuses a `Form` that is neither `Lenient`
+  nor `Strict`.
+- The command guard: `charset.CheckValue` holds the characters of every command word, and the
+  `cli` key of `containercli`, `podman` and `kube` takes one program, never a
+  privilege-escalation wrapper (22 names, case-folded, `.exe` stripped). A leading `~` is
+  expanded in path keys only (`tilde`, below); `charset` refuses a leading `~` it is handed.
   A client checks its structured words once in `New` (E24); `Run` and `Output`
-  check their arguments with the core's control-character rule (below). `Check`,
-  `Rules`, `Approvals` and `Approve` stay until the last adoption step and go
-  with it.
+  check their arguments with the core's control-character rule (below).
 - `charset` (T1) is the one charset definition: `IsControl`, `IsInvisible`,
   `IsSpace`, `UnsafeChars`, `PathSeparators` and `CheckValue`, the check for a
   plain value written bare (valid UTF-8, not empty, no control, whitespace or
   invisible character, none of `UnsafeChars`, no leading `~`; a leading `-` and
-  an embedded `~` pass). U+0085 is a control character there. `execguard`
-  re-exports the names under their old spelling until the last adoption step,
-  with one difference kept on purpose: `execguard.IsControl` still leaves NEL to
-  the whitespace check, so no tool changes through `go.work`; the adoption step
-  turns it into a plain re-export. `charset.CheckHostPath` is the host-path
+  an embedded `~` pass). U+0085 is a control character there.
+  `charset.CheckHostPath` is the host-path
   gate: valid UTF-8, no control, invisible or whitespace character, none of
   `UnsafeChars` except the backslash, no leading `~` (the tool expands it), an
   empty path passes, and no message shows the path.
@@ -566,8 +559,8 @@ Notes on the available packages:
   `_GEN_` prefix, stay in the tool. The shared image keys are `image.pass` and
   `image.passEnv`, the module's own since P6 (`envblock.Image`).
 - `runner.Runner` has two methods, `Run` and `Attach`. Every capture mode is a
-  helper over `Run`: `Combined` (A's `Run`), `Split` (A's `RunSplit`) and
-  `Output` (B's `Output`). Each returns what was captured even when the run
+  helper over `Run`: `Output` (B's `Output`), and the package's own capture
+  helpers behind it. Each returns what was captured even when the run
   fails. The package doc maps every old method of both tools.
 - `runner.Setup{Runner, Stdout, Stderr}` is what a client's `New` takes; its
   `Check` refuses a nil `Runner` and a typed-nil `*os.File`. A real `*os.File`
@@ -584,7 +577,7 @@ Notes on the available packages:
   the cause; `errors.Is` matches the kind, `Unwrap` reaches the cause, and
   `ExitCode()` is what `exitcode.ChildStatus` reads. Its text is `Op: cause`
   and never holds stdout, an argument value or an env value. `DisplayQuote` is
-  `Quote` under its final name (`Quote` calls it until the last adoption step);
+  the display quote of a token;
   `Printable` and `PrintableLines` drop control and format characters, the
   second keeping newline and tab. `runnertest.Fake.Setup` builds a `Setup`,
   `AssertResult` checks a `Result`'s argv, and a `Reply.Code` on a `Run` is an
@@ -600,9 +593,9 @@ Notes on the available packages:
   `Exec`, `Echo` and the fake all apply them.
 - `Echo` is a value type, so a tool may type-assert against it. It prints
   `+ argv`, with the stdin size and the env keys with masked values, and writes
-  nothing to the command's own streams. `W` becomes required at the last adoption
-  step. `Quote` is for display only. It
-  single-quotes a token with shell syntax from `execguard.UnsafeChars` or a
+  nothing to the command's own streams. `W` is required: an `Echo` without it fails
+  every run and runs nothing, with a message naming the fix. `DisplayQuote` is for display only. It
+  single-quotes a token with shell syntax from `charset.UnsafeChars` or a
   leading `~`, and Go-escapes a token with an unprintable rune.
 - `runnertest.Fake` records calls and answers each from its `Script`: `Seq`
   matches by position, while `FailOn` or any other function matches by argv
@@ -627,34 +620,27 @@ Notes on the available packages:
     returns `exitcode.Exited`.
   - B's `EnvRunner` narrowing becomes `engine.NoEnv`, a wrapper that refuses
     `Cmd.Env` for every holder except compose. `engine.IsEcho` sees through it.
-- `containerart/compose` is a renderer since R3b (`File.Render`); its older
-  helpers (`Quote`, `Escape`, `FlowList`, `Secret`, `ServiceSecrets`,
-  `TopSecrets`, `Posture`) stay exported until the last adoption step, because
-  both tools still call them. `containerart/quadlet` is a renderer since R4
-  (`Unit.Render`); its helpers (`Escape`, `EscapePercent`, `Environment`, `Secret`,
-  `Posture`) stay exported until the last adoption step, for the same reason. A
+- `containerart/compose` is a renderer (`File.Render`) and `containerart/quadlet` is a renderer
+  (`Unit.Render`); their line helpers are private. A
   block ends in a newline and is written as it is; a line or scalar has none.
   Both tools put the service at indent 4.
 - One quoting policy, solace-util's, decided 2026-11-04: a compose scalar
-  derived from operator input or from a name goes through `compose.Quote`
-  (`strconv.Quote` after `Escape` doubles every `$`); the image, numbers and
-  tool constants stay bare; every quadlet assignment is `quadlet.Environment`,
-  quoted whole. A value meant for interpolation, such as a digest label
-  `"${VAR}"`, is written by the tool and never escaped.
-- `writer.Quote` and `writer.QuoteDollar` (R2; `QuoteDollar` is the bytes of
-  `compose.Quote`) cannot carry invalid UTF-8, since YAML has no escape for a raw
+  derived from operator input or from a name is quoted by the renderer
+  (`strconv.Quote` after every `$` is doubled); the image, numbers and
+  tool constants stay bare; every quadlet assignment is quoted whole. A value meant for
+  interpolation, such as a digest label `"${VAR}"`, is written by the tool and never escaped.
+- `writer.Quote` and `writer.QuoteDollar` (R2; `QuoteDollar` is the compose quote) cannot carry
+  invalid UTF-8, since YAML has no escape for a raw
   byte: a raw byte comes out as `\xNN`, a different code point. The node writer
-  (`writer.Marshal`) refuses invalid UTF-8 instead. `compose.Quote` stays until the
-  last adoption step makes it private. `quadlet.Escape` writes a control character as a C escape that podman
+  (`writer.Marshal`) refuses invalid UTF-8 instead. The quadlet renderer writes a control
+  character as a C escape that podman
   decodes, so a newline cannot add keys to a unit. Each tool still checks every
-  value it routes to either against execguard's charset at load.
-- `compose.Posture` and `quadlet.Posture` are the privilege lines, and are
-  aliases of `internal/posture` since R2: one source, the same bytes. The S1 deny
+  value it routes to either against `charset` at load.
+- The privilege lines of both renderers come from `internal/posture`. The S1 deny
   lists for compose and quadlet extras live there too (`ComposeExtra`,
   `QuadletExtra`); a renderer asks them and names the key in its own error. The user line
-  stays with the tool, which may keep the image's own user.
-  `compose.ServiceSecrets`, `compose.TopSecrets` and `quadlet.Secret` are the
-  secret wiring: values come from the environment compose runs with or from
+  stays with the tool, which may keep the image's own user. The secret wiring of both
+  renderers takes values from the environment compose runs with or from
   podman's secret store, never from the file, and targets are absolute.
 - `goldentest.Diff(got, want)` is what a golden test puts in its mismatch message: "" for
   equal texts, else the first line where they part with up to three lines before it, the got
@@ -680,9 +666,6 @@ Notes on the available packages:
   - the widening spellings of both tools (`Widening()`), with the four podman flag
     spellings of host networking (`--network=host`, `--network host`, `--net=host`,
     `--net host`);
-  - host networking as a compose or quadlet key (`HostNetwork()`), kept separate because
-    solace-util writes it when asked; it stays exported until the last adoption step, which
-    replaces it with `AssertNetwork`;
   - the one network a file states (`CheckNetwork`, `AssertNetwork`): `want` is `""` for the
     default M writes (compose: the service lists `default` under `networks:` and has no
     `network_mode`; quadlet: `Network=private`) or a network word (compose `network_mode:`
@@ -726,12 +709,10 @@ Notes on the available packages:
   `/proc/self/limits`, the runtime directory, the account lookup and the
   environment), starts no child process, and `OSHost` is the real one; a tool
   keeps its memoising and its reports. `systemd` also has a `Client` (T3) and
-  `podman` a `Client` (T4), the way to run these commands; their builders and
-  parsers stay exported until the last adoption step, and each doc line says
-  which method replaces it (`podman.QuadletDir` and `SystemQuadletDir` stay for
-  good).
-- A podman builder takes `base`, the engine argv the tool built and checked with
-  execguard, and copies it.
+  `podman` a `Client` (T4), the way to run these commands; the builders are private, and the
+  parsers and `podman.QuadletDir` and `SystemQuadletDir` are the exported pure functions.
+- A podman client takes `base`, the engine argv the tool built and checked with
+  `charset`, and copies it.
 - Secrets: `podman.Client.CreateSecret` writes
   `secret create [--replace] --label k=v... <name> -` with the value on stdin
   only, as a non-nil copy that is never in a `Result`, an error or a label, and
@@ -748,11 +729,11 @@ Notes on the available packages:
   `SecretMatches` (class SEC) reads the stored value with `--showsecret` at 4.7 or
   later, compares bytes and clears them; every outcome of a run is false with a
   nil error, and below 4.7 it runs nothing. `RemoveSecrets` with no names runs
-  nothing and returns the not-run `Result`. `SecretLabels` and `SecretIDs` decide
+  nothing and returns the not-run `Result`. `SecretIDs` decides
   from the rows printed (the inspect calls set `AnyExit`), with space-separated
   templates so no tab or newline goes on argv: some rows missing is `ErrPartial`,
-  none found with "no such secret" is `ErrNotFound`. `Owned` compares the product
-  and instance labels. `IDMap` reads both maps in one `info` call, the two
+  none found with "no such secret" is `ErrNotFound`. Stale secrets are found by name, never
+  by label. The id map reads both maps in one `info` call, the two
   templates joined by one `|`; empty halves (rootful) are an answer.
 - `systemd.IsActive` exits non-zero for every state but an active one, so
   `Client.State` reads stdout alone (the core's `AnyExit`) and ignores the exit
@@ -762,8 +743,7 @@ Notes on the available packages:
   picks restart over start on deploy; `Stopped` (inactive, failed, unknown) is what
   a teardown needs before it may assume the unit is down, "unknown" included
   because older systemd says it for a unit it does not have; any other word, and
-  no answer, is neither. The old `State`, `Active` and `Stopped` functions read the
-  same words, so adoption moves each caller to the methods.
+  no answer, is neither.
 - `systemd.Client.Show` is `show [<unit>] -p <prop>...` decoded from its K=V lines
   at the first `=`; unit "" reads the manager and `ShowOptions.System` drops `--user`,
   reading the system manager as the caller, never as root. `LoadState` and
@@ -792,22 +772,19 @@ Notes on the available packages:
 - `rootless.Host.UserSession` derives `XDG_RUNTIME_DIR` and the D-Bus address
   only when unset, after the runtime directory is proven to exist, and repairs
   nothing off Linux (`Host.Linux`) or without a euid; `Env` is the derived
-  entries alone, for `os.Setenv` or `Cmd.Env`. It replaces the function
-  `rootless.UserSession`, which stays until adoption. `Host.RuntimeDir`,
+  entries alone, for `os.Setenv` or `Cmd.Env`. `Host.RuntimeDir`,
   `Host.SubIDs` and `Host.HardLimit` (`ErrNoLimits` for a host with no /proc)
   are the other reads.
-- Subordinate ids are checked against podman's own mapping (`podman.IDMap`,
+- Subordinate ids are checked against podman's own mapping (the podman client's id map,
   `rootless.CheckIDMaps`, which returns a `*IDMapError`), for rootless deploys
   only, and a run-as id outside it is refused (decided 2026-11-04). The
   refusal, `rootless.SubIDRefusal`, reads: the cause, a period, a newline, then
   the fix, a block computed from `Host.SubIDs` and sized for both ids, for the
   account `Host.Login` found (a name outside its grammar is never printed; a
   number does not work in a usermod line), then the tool's own alternatives.
-  `LingerFix` is the matching line for `CheckLinger`. The old `CheckIDMap`,
-  `SubIDFix`, `NextFreeRange`, `ProcLimits` and `HardLimit` are replaced by
-  these and stay until adoption. `CheckCore` and `CheckLinger` are generic
+  `LingerFix` is the matching line for `CheckLinger`. `CheckCore` and `CheckLinger` are generic
   too; a tool appends its drop-in file or config key to the error.
-- `containercli` builds engine commands from `base`, the guarded engine argv,
+- `containercli.Client` builds engine commands from `base`, the guarded engine argv,
   and compose commands from `compose`, the guarded compose argv; how a tool
   derives either stays tool config. Compose takes its file on stdin only
   (`-f - --project-directory <dir>`) with secrets in `Cmd.Env`, so nothing is
@@ -820,28 +797,28 @@ Notes on the available packages:
   compose child's environment, so compose recreates exactly when either
   changed; the tool compares it with the running container's label to know
   whether to ask. Podman: on 4.7 and later each secret's stored value is read
-  back with `podman.SecretData` over stdout and compared in memory
+  back over stdout and compared in memory
   (`SecretMatches`), and the unit is compared with the one on disk; only a
   change is written, and only a change restarts an active unit. Below 4.7 every
   secret counts as changed. No digest of a value is written as a label, since a
   label goes on `secret create`'s argv, which any local user can read.
-- `containercli.InfoError` is the one preflight message: engine, command,
-  wrapped cause, the engine's own output when the tool captured it, then
-  `EngineHint`.
-- `containercli.List` lists with real tab separators and `ParseList` reads it;
+- `Client.Info` has the one preflight message: engine, command,
+  wrapped cause, the engine's own output when the tool captured it, then the hint for the
+  engine.
+- `Client.List` lists with real tab separators and reads them back;
   matching is done in Go (`HasName` exact, `ByImage` substring), never with
   `--filter name=`, which is an unanchored regex. A listed name that fails
   `ValidName` is reported, not passed back to the engine.
 - `Exec` and `Upload` return an error for an empty name, command or
   destination, and `Exec` for a terminal without stdin. `Upload` single-quotes
   the destination, a POSIX path inside the container.
-- `inspect.Containers` asks `container inspect`, which only containers answer.
+- `Client.Inspect` asks `container inspect`, which only containers answer.
   `inspect.Decode` strips docker's leading slash, takes health from the first of
   `State.Health` and `State.Healthcheck` with a status, and never decodes the
-  environment. A tool prints engine text through `inspect.Printable`.
-- `containercli.Client` (T6) runs the same commands through a `runner.Setup`, and
-  the builders above are its old form. A container name passes `ValidName` before
-  anything runs, and a refusal is `ErrNotStarted` that never shows the value.
+  environment. A tool prints engine text through `runner.Printable`.
+- `containercli.Client` (T6) runs its commands through a `runner.Setup`. A container name
+  passes `ValidName` before anything runs, and a refusal is `ErrNotStarted` that never shows
+  the value.
   Compose takes `-p <project>` as well, the project held to `CheckName`, and the
   environment travels on `Cmd.Env`, so a `Result` names keys only. Exec's argv is
   refused only when empty or holding a NUL byte, since a script of several lines
@@ -868,14 +845,13 @@ Notes on the available packages:
   command's two stream copiers are, and a write that arrives after the refresh returned is
   dropped. `Loop` stays for a refresh that is quick or
   streams its own output.
-- `kube` builders take `base`, the guarded kubectl argv with any `--context` or
-  `--kubeconfig`, and put a namespace after the subcommand's own arguments as
-  `-n <ns>`. They trust their names: a tool checks every namespace and object
-  name with `kube.ValidLabel` at load, since a name starting with `-` would be
-  read as a flag. Manifests travel on stdin (`Apply`, `Delete`).
-- `kube.Client` (T7) runs the same commands through a `runner.Setup`, and the builders
-  above are its old form (each says which method replaces it). The argv is written once,
-  in private helpers the builders and the methods share. `Config.ContextFile` and
+- `kube.Client` takes `base`, the guarded kubectl argv with any `--context` or
+  `--kubeconfig`, and puts a namespace after the subcommand's own arguments as
+  `-n <ns>`. A tool checks every namespace and object name with `workload.ValidDNSLabel`
+  (a namespace) or `workload.ValidDNSSubdomain` (an object) at load, since a name starting
+  with `-` would be read as a flag. Manifests travel on stdin (`Apply`, `Delete`).
+- `kube.Client` (T7) runs its commands through a `runner.Setup`. The argv is written once,
+  in private helpers the methods share. `Config.ContextFile` and
   `Config.Context` are each one argv token (`--kubeconfig=<file>`, `--context=<name>`), so
   no value adds a flag, and `Pin` returns a new client that carries the context it found.
   A namespace is a DNS label and an object name a DNS subdomain, checked before anything
@@ -908,8 +884,9 @@ Notes on the available packages:
   `ErrUnanswered`.
 - Namespace create-if-absent, in each tool: `GetNamespace` and `ParseNamespace`;
   an existing namespace needs nothing more and no cluster permission. Absent:
-  probe `create namespaces`, then `Apply` the `NamespaceManifest` on its own; a
-  refusal is `MissingNamespace`, a real failure. Unknown (the read was refused):
+  probe `create namespaces`, then `Apply` the namespace document (`kubernetes.Namespace`,
+  with the ownership labels) on its own; a
+  refusal is `Client.MissingNamespace`, a real failure. Unknown (the read was refused):
   probe `create namespaces`; allowed, apply it; refused, warn and carry on, since
   the next write's own probe stops a deploy into a missing namespace.
 - After deploy, start and restart a tool waits with `RolloutStatus` (300s) on
@@ -929,8 +906,7 @@ Notes on the available packages:
   `errors.As`; it also answers `errors.Is(err, runner.ErrRefused)`), no verdict is
   `ErrUnanswered` with the login hint, and an argument outside its rule (`kube.ValidResource`
   for the resource, `charset.CheckValue` for a name) is `ErrNotStarted` before anything
-  runs. `CanI` and `Check` stay until adoption for a caller that runs the command itself and
-  say "Replaced by Run"; they share its argv and wording. Tools probe only what they are
+  runs. Tools probe only what they are
   about to write, never a read. A read the step depends on fails at the read; a read taken
   only for convenience (a rollout wait, a read-back) warns when `Forbidden` says it was
   refused.
@@ -953,10 +929,9 @@ Notes on the available packages:
   group, follows ownerReferences from them, and leaves out terminating objects and a
   short list held to its API groups, to be corrected at smoke: Events, LimitRanges,
   ResourceQuotas, what Kubernetes puts in every namespace, PodMetrics, and the Endpoints
-  of a Service that does not count. `List`, `Occupants(out, owned)` and `DeleteProbe()` stay
-  until adoption and say what replaces them.
+  of a Service that does not count.
 - `kube.Client` (T9) gains `RunOptions.AnyExit` (`Output` only), `kube.Object{Kind,
-  Name}` with `String()` (lower-case kind, a slash, the name; `nsgate.Object` is an alias)
+  Name}` with `String()` (lower-case kind, a slash, the name)
   and `kube.ValidResource` (a name as `api-resources -o name` prints it, at most 253
   characters of lower-case letters, digits, `-` and `.`, a letter or digit at each end).
 
@@ -986,37 +961,36 @@ disagree.
 | `notice/noticetest` | `notice` | none |
 | `paritydoc` | none | `goldentest`, `notice` |
 | `internal/libver` | none | none |
-| `internal/posture` | none | `containerart/compose`, `containerart/quadlet` |
+| `internal/posture` | none | none |
 | `internal/terminal` | none | none |
 | `confirm` | `internal/terminal` | none |
 | `watch` | `exitcode`, `internal/terminal` | none |
 | `watch/watchtest` | none | `watch` |
-| `execguard` | `charset` | none |
 | `tilde` | `charset` | none |
 | `containerart/writer` | none | `containerart/workload` |
-| `containerart/workload` | `envref`, `execguard` | none |
+| `containerart/workload` | `charset`, `envref` | none |
 | `containerart/compose` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest`, `goldentest` |
 | `containerart/quadlet` | `containerart/workload`, `containerart/writer`, `internal/posture` | `containerart/artifacttest`, `goldentest` |
 | `containerart/kubernetes` | `containerart/workload`, `containerart/writer`, `internal/libver`, `internal/posture` | `containerart/artifacttest`, `goldentest` |
-| `containerart/artifacttest` | `containerart/compose`, `containerart/quadlet`, `containerart/workload`, `internal/libver`, `internal/posture` | none |
-| `runner` | `charset`, `execguard`, `exitcode` | `runner/runnertest` |
+| `containerart/artifacttest` | `containerart/workload`, `internal/libver`, `internal/posture` | none |
+| `runner` | `charset`, `exitcode` | `runner/runnertest` |
 | `runner/runnertest` | `exitcode`, `runner` | none |
 | `internal/build` | `runner` | none |
 | `internal/clientcore` | `charset`, `internal/build`, `internal/terminal`, `runner` | `exitcode`, `runner/runnertest` |
-| `containercli/inspect` | `runner` | none |
+| `containercli/inspect` | none | none |
 | `containercli` | `charset`, `containerart/compose`, `containerart/workload`, `containercli/inspect`, `envref`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
 | `podman` | `containerart/quadlet`, `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
 | `podman/podmantest` | `runner/runnertest` | `podman` |
-| `rootless` | `podman`, `runner` | none |
+| `rootless` | `podman` | none |
 | `systemd` | `charset`, `internal/clientcore`, `runner` | `rootless`, `runner/runnertest` |
 | `systemd/systemdtest` | `runner/runnertest` | `systemd` |
 | `kube` | `charset`, `containerart/kubernetes`, `containerart/workload`, `internal/build`, `internal/clientcore`, `runner` | `runner/runnertest` |
-| `kube/rbac` | `charset`, `kube`, `runner` | `runner/runnertest` |
-| `kube/nsgate` | `confirm`, `kube`, `kube/rbac`, `runner` | `runner/runnertest` |
+| `kube/rbac` | `charset`, `containerart/workload`, `kube`, `runner` | `runner/runnertest` |
+| `kube/nsgate` | `confirm`, `containerart/workload`, `kube`, `kube/rbac`, `runner` | `runner/runnertest` |
 | `kube/kubetest` | `runner/runnertest` | `kube`, `kube/rbac`, `runner` |
 | `envblock` | `charset`, `containerart/compose`, `containerart/kubernetes`, `containerart/workload`, `containercli`, `envref`, `internal/clientcore`, `kube` | none |
 | `envblock/envblocktest` | `envblock` | `goldentest` |
-| `output` | `charset` | `goldentest`, `kube`, `rootless` |
+| `output` | `charset` | `goldentest`, `rootless` |
 
 These are rules the graph keeps today. The test checks neither them nor the row order.
 

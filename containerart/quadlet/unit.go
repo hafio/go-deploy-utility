@@ -94,9 +94,6 @@ type File struct {
 // The digest label, when Spec.Digest.Key is set, is the last label, holding File.Digest:
 // the unit is built once without it, hashed, and built again with it. The hashed bytes
 // are exactly Content with that one line removed. DigestLabel.EnvVar is ignored.
-//
-// Render replaces the helpers of this package that a tool called to write its own
-// unit: Escape, EscapePercent, Environment, Secret and Posture.
 func (u Unit) Render() (File, error) {
 	s := u.Spec
 	prefix := "quadlet: unit: "

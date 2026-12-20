@@ -1,4 +1,4 @@
-// Package inspect asks docker or podman about containers and decodes the answer
+// Package inspect decodes what docker or podman answers about containers and images
 // into the fields solmq-conn-util and solace-util read, smoothing over where the two
 // engines differ: docker's leading slash on the name, and the health block that
 // older podman spells Healthcheck.
@@ -13,25 +13,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-
-	"github.com/hafio/go-deploy-utility/runner"
 )
-
-// Containers asks for the named containers: `container inspect <names...>`. The
-// container subcommand answers for containers alone, so an image or a volume with
-// the same name never does. base is the engine argv the tool built and checked with
-// execguard, and it is copied. With no names there is nothing to ask, and ok is
-// false. Replaced by containercli.Client.Inspect, which runs the command, decodes the
-// answer and names a missing container by kind.
-func Containers(base []string, names ...string) (c runner.Cmd, ok bool) {
-	if len(names) == 0 {
-		return runner.Cmd{}, false
-	}
-	argv := make([]string, 0, len(base)+2+len(names))
-	argv = append(argv, base...)
-	argv = append(argv, "container", "inspect")
-	return runner.Cmd{Argv: append(argv, names...)}, true
-}
 
 // Container is one container as the engine reported it.
 type Container struct {
@@ -50,7 +32,7 @@ type Container struct {
 	State State
 
 	// RestartCount is the engine's own count. On podman, systemd restarts the
-	// container, so a tool takes the count from systemd.NRestarts instead.
+	// container, so a tool takes the count from systemd.Client.NRestarts instead.
 	RestartCount int
 
 	// NanoCPUs and Memory are the CPU and memory limits (HostConfig), 0 when unset.
@@ -60,11 +42,6 @@ type Container struct {
 
 	// Networks are the names of the networks the container is attached to, sorted.
 	Networks []string
-
-	// Secrets are the names of the secrets podman created the container with; docker
-	// reports none, since its compose secrets arrive as mounts. SecretRefs carries the
-	// same secrets with their IDs, and replaces this field at adoption.
-	Secrets []string
 
 	// SecretRefs are the secrets podman created the container with, each with its ID,
 	// in the order the engine listed them. Docker reports none.
@@ -176,7 +153,6 @@ func Decode(out string) ([]Container, error) {
 			secrets = w.Secrets
 		}
 		for _, s := range secrets {
-			c.Secrets = append(c.Secrets, s.Name)
 			c.SecretRefs = append(c.SecretRefs, Secret{Name: s.Name, ID: s.ID})
 		}
 		cs = append(cs, c)
@@ -247,7 +223,3 @@ func DecodeImages(out string) ([]Image, error) {
 	}
 	return is, nil
 }
-
-// Printable drops every control character and every format character (category Cf)
-// from s: it is runner.Printable, kept under this name until the tools have adopted it.
-func Printable(s string) string { return runner.Printable(s) }

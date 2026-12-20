@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hafio/go-deploy-utility/execguard"
+	"github.com/hafio/go-deploy-utility/charset"
 )
 
 // ParseSeconds reads a Go duration that is a whole number of seconds and returns
@@ -49,8 +49,8 @@ type Health struct {
 }
 
 // shellChars are the characters a quadlet probe token may not hold (Q6): the
-// execguard charset plus '~'. Whitespace is refused beside them.
-const shellChars = execguard.UnsafeChars + "~"
+// charset.UnsafeChars plus '~'. Whitespace is refused beside them.
+const shellChars = charset.UnsafeChars + "~"
 
 // Check applies the S6 rules for a sink. Every time is a whole number of seconds,
 // Interval and Timeout are above 0, StartPeriod is 0 or more and Retries is 1 or

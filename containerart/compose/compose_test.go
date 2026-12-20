@@ -17,8 +17,8 @@ func TestComposeQuoteEscapes(t *testing.T) {
 		`-Dx="a"`:       `"-Dx=\"a\""`,
 		`-Dpath=C:\tmp`: `"-Dpath=C:\\tmp"`,
 	} {
-		if got := Quote(in); got != want {
-			t.Errorf("Quote(%q) = %s, want %s", in, got, want)
+		if got := quote(in); got != want {
+			t.Errorf("quote(%q) = %s, want %s", in, got, want)
 		}
 	}
 }
@@ -31,8 +31,8 @@ func TestEscape(t *testing.T) {
 		{"$$", "$$$$"},
 		{"echo $(id -u)", "echo $$(id -u)"},
 	} {
-		if got := Escape(c.in); got != c.want {
-			t.Errorf("Escape(%q) = %q, want %q", c.in, got, c.want)
+		if got := escape(c.in); got != c.want {
+			t.Errorf("escape(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -53,18 +53,18 @@ func TestQuoteMatchesBothTools(t *testing.T) {
 		"Europe/London", `-Dx="a" -Dpath=C:\tmp`, "a$b${c}d",
 		"curl -fs http://localhost:5550/health-check/readiness",
 	} {
-		got := Quote(in)
+		got := quote(in)
 		if want := solaceUtil(in); got != want {
-			t.Errorf("Quote(%q) = %s, solace-util wrote %s", in, got, want)
+			t.Errorf("quote(%q) = %s, solace-util wrote %s", in, got, want)
 		}
 		if want := solmqConnUtil(in); got != want {
-			t.Errorf("Quote(%q) = %s, solmq-conn-util wrote %s", in, got, want)
+			t.Errorf("quote(%q) = %s, solmq-conn-util wrote %s", in, got, want)
 		}
 	}
 	// YAML 1.1 reads these bare as a boolean or a number; quoted, they stay names.
 	for _, in := range []string{"yes", "off", "0123", "1.5"} {
-		if got := Quote(in); got != `"`+in+`"` {
-			t.Errorf("Quote(%q) = %s, want it quoted", in, got)
+		if got := quote(in); got != `"`+in+`"` {
+			t.Errorf("quote(%q) = %s, want it quoted", in, got)
 		}
 	}
 }
@@ -80,8 +80,8 @@ func TestQuoteEscapesUnprintable(t *testing.T) {
 		"caf\xc3\xa9":      "\"caf\xc3\xa9\"",
 		"\xef\xbb\xbfname": `"\ufeffname"`,
 	} {
-		if got := Quote(in); got != want {
-			t.Errorf("Quote(%q) = %s, want %s", in, got, want)
+		if got := quote(in); got != want {
+			t.Errorf("quote(%q) = %s, want %s", in, got, want)
 		}
 	}
 }
@@ -96,25 +96,16 @@ func TestFlowList(t *testing.T) {
 			`["CMD", "curl", "-fs", "http://localhost:5550/health-check/readiness"]`},
 		{[]string{"CMD", "sh", "-c", `test "$PORT"`}, `["CMD", "sh", "-c", "test \"$$PORT\""]`},
 	} {
-		if got := FlowList(c.in); got != c.want {
-			t.Errorf("FlowList(%q) = %s, want %s", c.in, got, c.want)
+		if got := flowList(c.in); got != c.want {
+			t.Errorf("flowList(%q) = %s, want %s", c.in, got, c.want)
 		}
-	}
-}
-
-// TestPostureBytes pins the block to the bytes both tools write today, so a
-// change to it is a deliberate change to both tools' artifacts.
-func TestPostureBytes(t *testing.T) {
-	want := "    privileged: false\n    cap_drop:\n    - ALL\n    security_opt:\n    - no-new-privileges=true\n"
-	if Posture != want {
-		t.Errorf("Posture = %q, want %q", Posture, want)
 	}
 }
 
 // goldenSecrets are two of the secrets in solace-util's
 // internal/render/testdata/docker_compose_primary.golden.
-func goldenSecrets() []Secret {
-	return []Secret{
+func goldenSecrets() []secret {
+	return []secret{
 		{Name: "solace-admin-password", Target: "/mnt/secrets/username_admin_password", EnvVar: "SOLACE_ADMIN_PASSWORD"},
 		{Name: "solace-tls-servercertificate", Target: "/mnt/certs/server/tls.pem", EnvVar: "SOLACE_TLS_SERVERCERTIFICATE"},
 	}
@@ -128,11 +119,11 @@ func TestServiceSecrets(t *testing.T) {
 		"        target: /mnt/secrets/username_admin_password\n" +
 		"      - source: \"solace-tls-servercertificate\"\n" +
 		"        target: /mnt/certs/server/tls.pem\n"
-	if got := ServiceSecrets(goldenSecrets()); got != want {
+	if got := serviceSecrets(goldenSecrets()); got != want {
 		t.Errorf("ServiceSecrets =\n%s\nwant\n%s", got, want)
 	}
-	if got := ServiceSecrets(nil); got != "" {
-		t.Errorf("ServiceSecrets(nil) = %q, want empty", got)
+	if got := serviceSecrets(nil); got != "" {
+		t.Errorf("serviceSecrets(nil) = %q, want empty", got)
 	}
 }
 
@@ -144,10 +135,10 @@ func TestTopSecrets(t *testing.T) {
 		"    environment: SOLACE_ADMIN_PASSWORD\n" +
 		"  \"solace-tls-servercertificate\":\n" +
 		"    environment: SOLACE_TLS_SERVERCERTIFICATE\n"
-	if got := TopSecrets(goldenSecrets()); got != want {
+	if got := topSecrets(goldenSecrets()); got != want {
 		t.Errorf("TopSecrets =\n%s\nwant\n%s", got, want)
 	}
-	if got := TopSecrets(nil); got != "" {
-		t.Errorf("TopSecrets(nil) = %q, want empty", got)
+	if got := topSecrets(nil); got != "" {
+		t.Errorf("topSecrets(nil) = %q, want empty", got)
 	}
 }

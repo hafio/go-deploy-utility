@@ -43,7 +43,7 @@ func (c *Client) lifecycle(ctx context.Context, verb, name string) (runner.Resul
 // Refused before anything runs, as runner.ErrNotStarted that never shows the name: a
 // name that fails ValidName, and a negative Tail or Since. Previous is
 // runner.ErrUnsupported before any run, since neither engine keeps a previous
-// container's log (the words are NoPrevious's, with the option named by meaning).
+// container's log (the words are noPrevious's).
 // FromNow writes `--tail 0`, where `--tail <n>` stands, and is refused together with a
 // Tail before anything runs (the message names the two options and shows no value).
 func (c *Client) Logs(ctx context.Context, name string, o runner.LogOptions) (runner.Result, error) {
@@ -54,8 +54,7 @@ func (c *Client) Logs(ctx context.Context, name string, o runner.LogOptions) (ru
 	switch {
 	case o.Previous:
 		return notRun(), &runner.Error{Op: op, Kind: runner.ErrUnsupported, Code: -1,
-			Err: errors.New("the previous container's log is a kubernetes option: " + c.engine.Title() +
-				" keeps no previous container's log, so there is nothing to read; leave it off")}
+			Err: noPrevious(c.engine)}
 	case o.Tail < 0:
 		return refused(op, errors.New("the tail line count is negative; use 0 for every line, or a count"))
 	case o.Since < 0:

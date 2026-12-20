@@ -1,12 +1,9 @@
 # Smoke checks
 
-> [!WARNING]
-> **Not a supported Solace product.** `go-deploy-utility` was created by Solace
-> Professional Services and is supported only by Solace Professional Services --
-> not by Solace Support. For help with this module, contact your Solace
-> Professional Services representative rather than opening a Solace Support
-> case. This notice covers this module only, not the Solace products that the
-> tools built on it deploy.
+> [!IMPORTANT]
+> **Supported by Solace Professional Services only.** `go-deploy-utility` was
+> created by Solace Professional Services, who support it. For help with this
+> module, contact your Solace Professional Services representative.
 
 Hand checks for each adoption step, run against real engines once the gates pass. Unit tests mock
 the engines, so only a real host proves this behaviour. Tick a box when it holds, and record the
@@ -269,7 +266,7 @@ over `runner.Exec` from a scratch program until the first tool adopts it.
       the message systemd prints, the same as the `Stop` row above but without the client.
 - [ ] `Show` of `Version` with `System` true works for a user without privileges, and
       `user@<uid>.service` limits are read (B limits.go:182-190).
-- [ ] `Linger` and `EnableLinger` on a host without logind: `Unanswered` carries the hint, no
+- [ ] `Linger` and `EnableLinger` on a host without logind: `ErrUnanswered` carries the hint, no
       escalation attempted.
 - [ ] `NRestarts` on a unit that has restarted twice: 2. On a unit systemd does not have, record
       what `show -p LoadState -p NRestarts` prints (the client reads it as unanswered unless
@@ -285,12 +282,13 @@ Run on a Linux host with rootless podman, on a 4.7 or later and a pre-4.7 host (
       --ignore` exist (both tools document 4.5 as their floor; not verified on a host).
 - [ ] `SecretMatches` after `CreateSecret` is true; after changing the value false; on 4.6 false with
       no `--showsecret` run (no error on stderr).
-- [ ] `SecretLabels`, `SecretIDs` and `Owned` against a secret created by hand with no labels. Record
+- [ ] `SecretIDs` against a secret created by hand with no labels. Record
       whether `secret ls --format {{.Name}}` prints a header line, and what `secret inspect --format
       "{{.Spec.Name}} {{.ID}}"` prints before it fails on a missing name (the client reads the rows
       printed and keeps `ErrNotFound` for podman's "no such secret").
-- [ ] `IDMap` one-call template (`{{range .Host.IDMappings.UIDMap}}...|{{range ...GIDMap}}...`) on
-      podman, rootless and rootful; the output matches `podman info` by hand, and rootful gives empty
+- [ ] The id map's one-call template
+      (`{{range .Host.IDMappings.UIDMap}}...|{{range ...GIDMap}}...`) on podman, rootless and
+      rootful; the output matches `podman info` by hand, and rootful gives empty
       halves.
 - [ ] `Unshare` `test -w` on a bind source owned by a mapped uid.
 - [ ] A remote podman machine (macOS or Windows): `CreateSecret` works, the quadlet path does not
@@ -554,10 +552,10 @@ Run from a scratch program that calls `Choose` with three choices, until the fir
 
 - [ ] At a real terminal: the heading, the three numbered lines and `Choose [1-3]: ` appear in one
       block; `2` returns index 1; a reply of `0`, `4` or `x` is a `*ChoiceError` that names the
-      reply; Ctrl-D is unanswered with no error.
+      reply; Ctrl-D is `confirm.ErrNoReply`.
 - [ ] Under a mintty-style shell (Git Bash), where stdin is a pipe: record whether the terminal
-      test sees a terminal. If it does not, `Choose` returns a `*NotTerminalError` and writes and
-      reads nothing; if it does, the reply is read as at a real terminal.
+      test sees a terminal. If it does not, `Choose` returns an error that answers
+      `errors.Is(err, confirm.ErrNotTerminal)` and writes and reads nothing; if it does, the reply is read as at a real terminal.
 - [ ] A `Choose` right after an `Ask` in the same run reads the next line, not a line the first
       read lost, at a real terminal and under the mintty-style shell.
 
@@ -673,6 +671,13 @@ Both tools, unless one is named.
       rootless unit with linger).
 - [ ] solmq-conn-util, rootless podman with linger off: decline the deploy question; linger
       stays off. Answer yes; linger is enabled before the unit is written.
+
+## AH: the adoption round, the last step (not yet run)
+
+Both tools, from the `adopt/go-deploy-utility` branch.
+
+- [ ] Kubernetes: the Namespace a deploy creates carries the ownership labels
+      (`kubectl get namespace <ns> --show-labels`), in solmq-conn-util and in solace-util.
 
 ## Runs
 
