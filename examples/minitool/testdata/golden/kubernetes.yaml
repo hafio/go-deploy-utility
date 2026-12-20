@@ -1,0 +1,105 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: "hello-config"
+  namespace: "apps"
+  labels:
+    "app.kubernetes.io/managed-by": "minitool"
+    "services.solace.com/product": "minitool"
+    "deploy.solace.com/instance": "hello"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+type: Opaque
+data:
+  "greeting.txt": "aGVsbG8gZnJvbSBtaW5pdG9vbA=="
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "hello"
+  namespace: "apps"
+  labels:
+    "app.kubernetes.io/managed-by": "minitool"
+    "services.solace.com/product": "minitool"
+    "deploy.solace.com/instance": "hello"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      "app": "hello"
+  template:
+    metadata:
+      labels:
+        "app": "hello"
+    spec:
+      automountServiceAccountToken: false
+      hostAliases:
+      - ip: "10.0.0.5"
+        hostnames:
+        - "db.internal"
+      securityContext:
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: "hello"
+        image: "registry.example.com/team/hello:1.0.0"
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          runAsNonRoot: true
+        ports:
+        - name: "http"
+          containerPort: 8080
+        env:
+        - name: "TZ"
+          value: "UTC"
+        volumeMounts:
+        - name: "greeting"
+          mountPath: "/config/greeting.txt"
+          subPath: "greeting.txt"
+          readOnly: true
+        resources:
+          requests:
+            memory: "256Mi"
+          limits:
+            memory: "256Mi"
+      volumes:
+      - name: "greeting"
+        secret:
+          secretName: "hello-config"
+          defaultMode: 0400
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: "hello"
+  namespace: "apps"
+  labels:
+    "app.kubernetes.io/managed-by": "minitool"
+    "services.solace.com/product": "minitool"
+    "deploy.solace.com/instance": "hello"
+  annotations:
+    "deploy.solace.com/lib": "go-deploy-devel"
+    "deploy.solace.com/version": "1.2.3"
+spec:
+  type: ClusterIP
+  selector:
+    "app": "hello"
+  ports:
+  - name: "http"
+    port: 8080
+    targetPort: 8080
+    protocol: TCP

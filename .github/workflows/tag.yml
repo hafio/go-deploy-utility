@@ -4,8 +4,8 @@ name: Tag
 # is created ONLY if everything passed:
 #
 #   git tag v1.2.3 && git push origin v1.2.3
-#     -> plan     resolve the project shape once
-#     -> gates    build vet test cov scan, ubuntu + windows
+#     -> plan     check the tag is vX.Y.Z, resolve the project shape once
+#     -> gates    build vet test cov scan (`all cov scan`), ubuntu + windows
 #     -> image    multi-arch build, push to GHCR, trivy gate   (if shipping)
 #     -> binaries cross-compile per BUILD_TARGETS              (if shipping)
 #     -> release  created last, with artifacts, checksums, digest
@@ -56,8 +56,31 @@ jobs:
       ship_image: ${{ steps.shape.outputs.ship_image }}
       ship_binaries: ${{ steps.shape.outputs.ship_binaries }}
       ship_library: ${{ steps.shape.outputs.ship_library }}
+      latest: ${{ steps.tag.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every tag, to tell whether this one is the highest
+
+      # A release tag is vX.Y.Z and nothing else. metadata-action skips a
+      # non-semver tag, and a pre-release would still be published as the
+      # current release. `latest` -- the image tag and the Latest Release --
+      # moves only for the highest release, so a hotfix on an older line
+      # leaves it where it is.
+      - id: tag
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::the tag must be vX.Y.Z, got '$GITHUB_REF_NAME'"
+            exit 1
+          fi
+          # awk, not head: it reads all of git's output, so pipefail never
+          # sees a SIGPIPE. Only vX.Y.Z tags compete; v:refname sorts 3.10 > 3.9.
+          highest="$(git tag --list 'v*' --sort=-v:refname \
+            | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !seen { print; seen = 1 }')"
+          if [ "$highest" = "$GITHUB_REF_NAME" ]; then latest=true; else latest=false; fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "::notice::tag $GITHUB_REF_NAME -- highest release $highest, latest=$latest"
 
       - id: shape
         env:
@@ -145,18 +168,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }} # no PAT for same-repo pushes
 
+      # `latest` only for the highest release (plan). latest=false stops the
+      # action adding its own `latest` to every non-pre-release semver tag.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ steps.name.outputs.image }}
+          flavor: |
+            latest=false
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
+            type=raw,value=latest,enable=${{ needs.plan.outputs.latest == 'true' }}
 
       # The one deliberate divergence from dev.sh: multi-arch buildx and a
       # registry push cannot run identically on a laptop. `dev.sh image` is
-      # the local single-arch equivalent; note `all scan` above did not run
+      # the local single-arch equivalent; note `all cov scan` above did not run
       # it, though `scan` builds an image when the project ships one.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -167,6 +195,12 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # The build context carries no git history, so the tag and commit
+          # are handed in for the Dockerfile to stamp into the binary. A
+          # Dockerfile that declares neither ARG ignores them.
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true
@@ -261,6 +295,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
           REF: ${{ needs.image.outputs.ref }}
+          LATEST: ${{ needs.plan.outputs.latest }} # true or false, from plan
         run: |
           set -euo pipefail
 
@@ -287,9 +322,12 @@ jobs:
 
           # Word-splitting is intentional: no binaries means no file args.
           # Add --draft here if you would rather review before it goes public.
+          # --latest from plan: an older-line hotfix is not the Latest Release,
+          # which GitHub would otherwise make it.
           # shellcheck disable=SC2046
           gh release create "$TAG" \
             --verify-tag \
             --title "$TAG" \
+            --latest="$LATEST" \
             --notes-file notes.md \
             $(ls -1 dist/* 2>/dev/null || true)

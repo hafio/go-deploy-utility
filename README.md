@@ -49,6 +49,8 @@ may change the API.
 
 Pin an exact version in `go.mod`. [docs/consuming.md](docs/consuming.md)
 covers local development against a checkout and the release order.
+[docs/user-guide.md](docs/user-guide.md) is the guide for building a new tool on the module,
+with `examples/minitool` as its worked case.
 
 ## Development
 

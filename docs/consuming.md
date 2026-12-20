@@ -6,6 +6,8 @@
 > module, contact your Solace Professional Services representative.
 
 This page covers how `solmq-conn-util` and `solace-util` depend on this module.
+A new tool starts from [user-guide.md](user-guide.md), which says what a tool does, in what
+order, and which tests it runs.
 
 ## Pin an exact version
 
@@ -107,6 +109,11 @@ mirror with the same words.
    coming tag, which works before the tag exists because each tool's `go.work`
    replaces every version with this checkout, and copies `paritydoc/body.md`
    into each tool's `docs/parity.md`, printing any change to the shared rules.
+   Both tools are checked first: a tool whose `go.mod` or `docs/parity.md` holds
+   other changes than `pin` writes (this module's `require` line; the body below
+   the notice) is refused with nothing written in either, so commit or stash them
+   first. A tool not on `adopt/go-deploy-utility` is warned about, not refused. A
+   failure part way restores nothing and names what was already written.
 3. Adopt the change in each tool on its adoption branch. A change to the parity
    body must hold in both tools before step 5; an additive API change can be
    adopted later, since the tools still build without using it.

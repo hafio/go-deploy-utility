@@ -679,6 +679,22 @@ Both tools, from the `adopt/go-deploy-utility` branch.
 - [ ] Kubernetes: the Namespace a deploy creates carries the ownership labels
       (`kubectl get namespace <ns> --show-labels`), in solmq-conn-util and in solace-util.
 
+## AL: `dev-all pin` checks before it writes (not yet run)
+
+Use two throwaway git checkouts, each with a committed `go.mod`, a `docs/parity.md` with a
+support notice, a `go.work` and an executable `scripts/dev.sh`, on branch
+`adopt/go-deploy-utility`, named by `DEV_ALL_SOLMQ_DIR` and `DEV_ALL_SOLACE_UTIL_DIR`.
+Run each check with `dev-all.sh` and with `dev-all.ps1`.
+
+- [ ] An unrelated uncommitted line in one tool's `go.mod`: `pin v1.9.9` exits 2 naming that tool
+      and file, and `git status` in both tools shows nothing more than before.
+- [ ] An edit to the title or support notice of one tool's `docs/parity.md`: refused the same way.
+- [ ] Both tools clean: `pin v1.9.9` changes the `require` line and the parity body.
+- [ ] The same `pin v1.9.9` again: exits 0 and `git diff` in both tools is byte-identical.
+- [ ] One tool on another branch: a `warning:` line names it and `pin` still runs.
+- [ ] A `go.mod` that `go mod edit` rejects in the second tool: the message says nothing is
+      restored and lists the first tool's two files as written.
+
 ## Runs
 
 | Date | Host | docker / compose | podman | Steps | Result |

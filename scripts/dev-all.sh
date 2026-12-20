@@ -24,7 +24,11 @@
 #   pin <version>  sets each tool's require to <version>, which need not be tagged
 #                  yet (each tool's go.work points at this checkout), and copies
 #                  paritydoc/body.md under each tool's own docs/parity.md notice,
-#                  printing what changed in the shared rules.
+#                  printing what changed in the shared rules. Before the first write
+#                  both tools are checked, and a tool whose go.mod or docs/parity.md
+#                  holds other changes than pin writes is refused with nothing
+#                  written in either; a tool off adopt/go-deploy-utility is warned
+#                  about. A failure part way restores nothing and names what was written.
 #   resolve        once the required tag is pushed, runs GOWORK=off go mod tidy in
 #                  each tool, so go.sum comes from the module proxy.
 # The release order that uses them is in docs/consuming.md.
@@ -35,6 +39,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODULE=github.com/hafio/go-deploy-utility
+BRANCH=adopt/go-deploy-utility
 SEMVER='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 SOLMQ_DIR="${DEV_ALL_SOLMQ_DIR:-$HERE/../solace-ibmmq-connector-helper}"
 SOLACE_UTIL_DIR="${DEV_ALL_SOLACE_UTIL_DIR:-$HERE/../solace-cnt-scripts}"
@@ -99,8 +104,31 @@ sync_parity() {
   return 0
 }
 
+# strip_req: stdin without this module's require line, which is all pin writes in go.mod.
+strip_req() { grep -vE '^[[:space:]]*(require[[:space:]]+)?github\.com/hafio/go-deploy-utility[[:space:]]'; }
+
+# unrelated <tool>: one line per file of the tool that holds changes beyond what pin
+# writes, measured against HEAD: in go.mod, any line other than this module's require;
+# in docs/parity.md, anything above the shared body (title and support notice). The
+# body below the notice is pin's to replace, so a change there is not unrelated.
+unrelated() {
+  local tool=$1 n end
+  n=$(name "$tool")
+  if ! git -C "$tool" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "$n is not a git checkout, so pin cannot tell its own changes from yours"
+    return 0
+  fi
+  cmp -s <(git -C "$tool" show HEAD:./go.mod 2>/dev/null | strip_req) <(strip_req <"$tool/go.mod") ||
+    echo "$n: go.mod differs from HEAD beyond this module's require line (or is not committed)"
+  end=$(notice_end "$tool/docs/parity.md")
+  cmp -s <(git -C "$tool" show HEAD:./docs/parity.md 2>/dev/null | head -n "$end") \
+    <(head -n "$end" "$tool/docs/parity.md") ||
+    echo "$n: docs/parity.md differs from HEAD above the shared body (or is not committed)"
+  return 0
+}
+
 pin() {
-  local version=$1 tool old changed=0
+  local version=$1 tool old changed=0 bad
   [[ $version =~ $SEMVER ]] || die "pin: '$version' is not a release version such as v0.1.3"
   if ! is_tag "$version"; then
     for tool in "${TOOLS[@]}"; do
@@ -113,15 +141,33 @@ pin() {
       die "pin: $tool/docs/parity.md has no support notice closed by a blank line, so its shared body cannot be found;" \
         "write the title, the support notice, then a copy of paritydoc/body.md"
   done
-  local summary=()
+  # Both tools are checked before the first write, so a refusal leaves both untouched.
+  bad=""
+  for tool in "${TOOLS[@]}"; do bad+=$(unrelated "$tool")$'\n'; done
+  if [ -n "${bad//$'\n'/}" ]; then
+    {
+      echo "dev-all: pin: refused, nothing was written in either tool:"
+      printf '%s' "$bad" | sed '/^$/d; s/^/  /'
+      echo "commit or stash those changes, then run pin again (see them with git diff in the tool)"
+    } >&2
+    exit 2
+  fi
+  for tool in "${TOOLS[@]}"; do
+    old=$(git -C "$tool" rev-parse --abbrev-ref HEAD 2>/dev/null)
+    [ "$old" = "$BRANCH" ] ||
+      echo "dev-all: warning: $(name "$tool") is on '${old:-no branch}', not $BRANCH; pin goes ahead"
+  done
+  local summary=() written=()
   for tool in "${TOOLS[@]}"; do
     old=$(required "$tool")
     echo
     echo "=================== $(name "$tool") ==================="
     if ! (cd "$tool" && go mod edit -require="$MODULE@$version"); then
-      echo "dev-all: pin: go mod edit failed in $(name "$tool"); nothing more was changed there" >&2
+      echo "dev-all: pin: go mod edit failed in $(name "$tool"); nothing is restored," \
+        "already written: ${written[*]:-nothing}" >&2
       exit 1
     fi
+    written+=("$(name "$tool")/go.mod" "$(name "$tool")/docs/parity.md")
     if sync_parity "$tool"; then
       changed=1
       summary+=("$(name "$tool"): ${old:-none} -> $version; parity body changed")

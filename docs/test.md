@@ -11,14 +11,19 @@ one of the tools keeps its original name, and its row names the source.
 ## Running
 
 The user runs the gates: `./scripts/dev.sh all scan` for the fast loop and
-`./scripts/dev.sh full` before a tag. `DEV_RACE=1` adds the race detector, which
-needs cgo. `./scripts/dev.ps1` takes the same tasks.
+`./scripts/dev.sh full` before a tag. `test` and `cov` run the race detector where gcc
+is on PATH (cgo needs it) and fail under `CI` without one; `test.log` names the mode.
+When `cov` is queued, `test` skips the suite `cov` runs, so `all cov` runs it once.
+`build`, `vet`, `test` and `scan` also run in `examples/minitool`, a nested module with its own
+`go.mod`; `cov` covers the root only. The example's tests are catalogued in
+`examples/minitool/docs/test.md`, which its own `TestCatalogueMatchesTheTests` holds to its tree.
+`./scripts/dev.ps1` takes the same tasks.
 `./scripts/dev-all.sh regen all scan cov` runs the gates across this repo and
 both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-160 test files, 1304 test functions. Two are not tests, and both are os/exec
+161 test files, 1306 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -30,7 +35,7 @@ helper-process shims that the tests re-execute as a child:
 
 | Package | Files | Tests |
 | --- | --- | --- |
-| root (`deployutility`) | 3 | 9 |
+| root (`deployutility`) | 4 | 11 |
 | exitcode | 1 | 12 |
 | exitcode/exitcodetest | 1 | 8 |
 | abbrev | 1 | 15 |
@@ -75,7 +80,7 @@ helper-process shims that the tests re-execute as a child:
 | internal/terminal | 3 | 7 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **160** | **1304** |
+| **Total** | **161** | **1306** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -99,7 +104,7 @@ detector would give a host-shaped answer.
 Source "new" means the test was written here. A lifted test names its origin
 as repo and file: A is solmq-conn-util, B is solace-util.
 
-### root, docs_test.go, imports_test.go and yamllayout_test.go
+### root, docs_test.go, guide_test.go, imports_test.go and yamllayout_test.go
 
 | Test | What it covers | Source |
 | --- | --- | --- |
@@ -108,6 +113,8 @@ as repo and file: A is solmq-conn-util, B is solace-util.
 | `TestThePackageTableMatchesTheImports` | The table "Packages and imports" in `docs/developer.md` matches the imports of every Go file in the module: a package with no row, a row for no package and a differing cell all fail | new |
 | `TestTheDenyListPageMatchesTheLists` | `docs/deny-lists.md` has one section per deny list of `internal/posture`, each with the code's "Checked against" release and a table with one row per key, in the code's order, giving the reason the code returns; a missing, extra, repeated or reordered key, a differing reason and a wrong release all fail | new, plan AD |
 | `TestTheDenyListComparisonFindsWhatIsWrong` | A page built from a list and spoiled one way at a time (no section, wrong or missing release line, no table, missing, extra, repeated and reordered key, wrong reason, short row, key without backticks) draws the matching finding, and the good page draws none | new, plan AD |
+| `TestTheGuideNamesOnlyPathsThatExist` | Every file or directory `docs/user-guide.md` names, in backticks or as a link, is in the tree | new |
+| `TestTheGuidePathReaderFindsWhatItShould` | The reader takes a path and a link, and leaves a flag, a URL, a pattern, a word with no slash and an anchor alone | new |
 | `TestTheEnvKeysPageMatchesTheTree` | `docs/env-keys.md` has a row for every key of `envblock.Tree`, once, whose Type cell is the key's kind and whose Common or optional cell is the word for it, and a row for no key the tree lacks; the Rule column is prose and is not compared | new, plan AF |
 | `TestTheEnvKeysComparisonFindsWhatIsWrong` | A page built from a small tree and spoiled one way at a time (no table, missing, extra and repeated key, wrong type, wrong word, short row, key without backticks) draws the matching finding, and the good page draws none | new, plan AF |
 | `TestYAMLGoldensKeepTheLayout` | Every `.golden`, `.yaml` and `.yml` file under `containerart/compose/testdata`, `containerart/kubernetes/testdata` and `envblock/envblocktest/testdata` holds no flow list, no flow map but `{}` and no dash indented past its key; a directory with no YAML file fails | new; plan AG |
@@ -419,11 +426,11 @@ is where the command runs.
 | `TestCallHasTokenAndHasTokens` | Whole tokens only, a fragment does not match; `HasTokens` wants the order but not adjacency; no tokens is true; a repeated token needs two matches | new (AB) |
 | `TestMatch` | The first matching rule answers, a call no rule matches goes to `rest`, a nil `rest` gives the zero `Reply`, and the rules are copied | new (AB) |
 | `TestRecorder` | Each stream is kept apart, `All` joins them in the order of the writes, the zero value is ready, a `Write` copies its bytes, and a `Fake` writes to it in order | new (AB) |
-| `TestRecorderConcurrentStreams` | Two goroutines write the two streams at once and every byte is accounted for; meaningful under `DEV_RACE=1` | new (AB) |
+| `TestRecorderConcurrentStreams` | Two goroutines write the two streams at once and every byte is accounted for; meaningful under the race detector | new (AB) |
 | `TestFakeAttach` | Attach returns the scripted code and error | new |
 | `TestFakeRefusesWhatExecRefuses` | Refused calls, including a done context, reach neither the record nor the Script | new |
 | `TestFakeScriptMayReadCalls` | A Script may call `Calls` without deadlock | new |
-| `TestFakeConcurrentUse` | Concurrent calls are each recorded once; meaningful under `DEV_RACE=1` | new |
+| `TestFakeConcurrentUse` | Concurrent calls are each recorded once; meaningful under the race detector | new |
 | `TestCallHasAndString` | `Has` matches inside tokens; `String` quotes as Echo does | new |
 | `TestFakeRunReplyCodeIsExitStatus` | A `Run` reply with a `Code` and no `Err` fails with an error carrying `ExitCode()`, read by `exitcode.ChildStatus`; `Err` wins over `Code`; a zero `Code` succeeds | new (T1) |
 | `TestFakeSetup` | `Setup` passes the fake and the two writers through unchanged, passes `Check`, and the call records the same writers | new (T1) |
@@ -432,7 +439,7 @@ is where the command runs.
 | `TestCallStreamed` | A call recorded with `os.Stdout` is streamed, also when read after `os.Stdout` was swapped for a pipe and back; a buffer, no writer, `os.Stderr`, an attached call and a hand-built `Call` are not | new (step 5, Part M) |
 | `TestByKind` | Captured, streamed and attached calls go to their own script, each counting from zero whatever n the caller passes; a nil script gives the zero `Reply` | new (step 5, Part M) |
 | `TestByKindOnAFake` | A `Fake` sends `Run` with a buffer, `Run` with `os.Stdout` and `Attach` to the three scripts, and `Call.Streamed` reads the record the same way | new (step 5, Part M) |
-| `TestByKindConcurrent` | Concurrent calls of one kind each get a distinct count; meaningful under `DEV_RACE=1` | new (step 5, Part M) |
+| `TestByKindConcurrent` | Concurrent calls of one kind each get a distinct count; meaningful under the race detector | new (step 5, Part M) |
 | `TestCallNameAndArgs` | The program and its arguments; nothing for a call with no argv, and no arguments for a call with only a program | new (step 5 follow-up, Part M) |
 | `TestCallKindAndCaptured` | A `Fake` records every way a call can run, and `Kind` names it (`captured`, `captured+stdin`, `streamed`, `streamed+stdin`, `streamed+env`, `streamed+stdin+env`, `captured+env`, `attached`, `attached+env`; an empty stdin counts); `Captured` is true for a `Run` neither streamed nor attached; a hand-built `Call` is captured | new (step 5 follow-up, Part M) |
 | `TestCallHasPrefix` | The argv starts with the tokens, whole tokens only; no tokens is true; more tokens than the argv is false | new (step 5 follow-up, Part M) |
@@ -1355,7 +1362,7 @@ ruled label lookups out (2026-12-09).
 | `TestLoopFramesDrawsNothingForAUsageError` | After one good frame, a refresh that writes to its frame and returns a usage error draws nothing, so Out holds exactly the first frame; the error comes back and nothing is warned | new |
 | `TestLoopFramesWritesNothingForAUsageErrorOnTheFirstPass` | With no earlier frame, a usage error leaves Out empty: no clear, no header, no frame | new |
 | `TestAUsageErrorAfterCtrlCEndsBothFormsWithNil` | A usage error returned once the context is done is not returned; Ctrl-C wins and both forms end with nil | new |
-| `TestLoopFramesTakesWritesFromSeveralGoroutines` | Two goroutines write many small chunks to the frame inside one refresh, as a command's two stream copiers do, and the frame that reaches Out holds every byte; meaningful under `DEV_RACE=1` | new (AB) |
+| `TestLoopFramesTakesWritesFromSeveralGoroutines` | Two goroutines write many small chunks to the frame inside one refresh, as a command's two stream copiers do, and the frame that reaches Out holds every byte; meaningful under the race detector | new (AB) |
 | `TestLoopFramesDropsAWriteAfterTheRefreshReturned` | A write made to a refresh's frame writer after its pass, from the next refresh or after `LoopFrames` returned, is in no frame and is still reported as taken | new (AB) |
 
 ### watch, vt_windows_test.go
@@ -1812,7 +1819,7 @@ Built on unix only.
 | `TestSeveralSinksCountIntoOneTally` | A writer sink and a function sink counting into one tally add up | new (AE) |
 | `TestANilTallyCountsNothing` | `Counting(nil)` returns the sink unchanged; `Summary(what, nil)` prints four zeros under `[ ok ]` and returns nil | new (AE) |
 | `TestPrintedKnowsTheSummaryFailure` | `Printed` is true for a `*FailedError` direct or wrapped, false for another error and for nil | new (AE) |
-| `TestTheTallyCountsFromSeveralGoroutines` | Rows printed from several goroutines are each counted once; meaningful under `DEV_RACE=1` | new (AE) |
+| `TestTheTallyCountsFromSeveralGoroutines` | Rows printed from several goroutines are each counted once; meaningful under the race detector | new (AE) |
 
 ### internal/clientcore, core_test.go, state_test.go, configerror_test.go, program_test.go
 
@@ -1846,7 +1853,7 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestErrorTextHasNoArgumentValue` | A secret argument, stdin and an env value are in no error text | new (T1) |
 | `TestErrorTextShowsTheLastStderrLineOnlyWithoutAWriter` | Without a stderr writer the last line, cleaned and cut at 512, ends the text; with a writer, for a secret, blank or empty it does not; the exit status stays reachable | new (T1) |
 | `TestWithCopies` | `With` writes elsewhere, leaves the original, shares the `State` | new (T1) |
-| `TestConcurrentCalls` | Sixteen `With` copies at once each get their own output and the shared read runs once; meaningful under `DEV_RACE=1` | new (T1) |
+| `TestConcurrentCalls` | Sixteen `With` copies at once each get their own output and the shared read runs once; meaningful under the race detector | new (T1) |
 | `TestClassifyRules` | First matching rule wins, none is a plain failure, rules see code and stderr, a never-started run tries none | new (T1) |
 | `TestRunRefusesControlCharacter` | C0, DEL, C1 and NEL arguments are refused by `Run` and `Output` with no call and nothing shown; spaces and braces pass | new (T1) |
 | `TestRunRefusesEmptyArgs` | No arguments is refused by both with no call | new (T1) |
@@ -1991,8 +1998,9 @@ An external test package, since `compose` and `quadlet` import `internal/posture
 
 ## Coverage
 
-The last recorded total is 99.9%, from AI, the podman floor and `AddHost=` of plan AI (2026-12-13; AG was 99.9%, AF was 99.9%, AE was 99.9%, AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
-99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%). The `cov` task prints the total into `scripts/logs/cov.log`, and the previous total
+The last recorded total is 99.8%, from the last step of plan AH (2026-12-20; AI was 99.9%, AG was 99.9%, AF was 99.9%, AE was 99.9%, AD was 99.9%, AC was 99.9%, AB was 99.9%, Z was 99.9%, Y was 99.9%, X was 99.9%, W was 99.9%, T9 99.9%, T8 99.9%, T7 99.9%, T6 99.9%, T5 99.9%, T4 99.9%, T3 99.9%, T2 99.9%, T1 99.9%, R5b 99.9%, R5a 99.8%, R4 99.8%, R3b 99.8%, R3a 99.8%, R2 99.8%, R1 99.8%, B7 99.7%, B6 and B5
+99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%).
+The `cov` task prints the total into `scripts/logs/cov.log`, and the last recorded `floor:` line
 there is the floor for the next change. The total is measured on Linux, so a file
 built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,
 `internal/terminal/isterm_other.go`) is outside it.

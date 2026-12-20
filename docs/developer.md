@@ -1076,15 +1076,32 @@ The keys of the env file both tools share are the module's own (`envblock`,
 | --- | --- |
 | `build` | `go build ./...` as a compile check; writes nothing |
 | `vet` | `go vet ./...` plus a `gofmt -l` check that reports and never rewrites |
-| `test` | `go test -count=1 ./...`; `DEV_RACE=1` adds `-race` |
-| `cov` | coverage profile and HTML, total printed into `scripts/logs/cov.log` |
+| `test` | `go test -race -count=1 ./...` with `CGO_ENABLED=1` where gcc is on PATH; skipped, and said so in `test.log`, when `cov` is queued |
+| `cov` | coverage profile and HTML under the race detector (atomic mode), total printed into `scripts/logs/cov.log` with its `floor:` lines |
 | `scan` | `go tool govulncheck ./...`; any reachable finding fails |
 | `graphify` | refreshes the knowledge graph; local only |
 
-`all` runs build, vet and test, and CI runs `all scan`. `full` adds cov, scan
-and graphify, and is the sweep before a tag. The tag pipeline uses the
+`all` runs build, vet and test, and CI runs `all cov scan`. `full` adds cov, scan
+and graphify, and is the sweep before a tag. `build`, `vet`, `test` and `scan` also run in
+`examples/minitool`; `cov` covers the root module only. The tag pipeline uses the
 init-devops library shape, which needs the repo variable `SHIP_LIBRARY=true`.
 Releases and the order across the three repos are in [consuming.md](consuming.md).
+A new tool starts from [user-guide.md](user-guide.md) and the example in `examples/minitool`.
+
+`vet` takes `gofmt` from `$(go env GOROOT)/bin`, the selected toolchain's own. The
+scripts hold no toolchain logic: this module's `go.mod` pins the toolchain and the
+`go` command honours it. The race detector needs cgo, so `test` and `cov` look for
+gcc: without one they run without `-race` and say so in their logs, and under `CI`
+they fail. A task name is checked exactly and case-sensitively, and every name in
+the invocation is checked before the first task runs, so `BUILD`, `b*` or a typo at
+the end of the list runs nothing. `dev.ps1` holds the names in `$KnownTasks`.
+
+The coverage floor is the last total a passing `cov` recorded in `scripts/logs/cov.log`.
+Each run first writes the floor it inherited (`floor: N% (inherited)`) and writes its
+own total (`floor: N% (recorded)`) only when `cov` passed and the total did not fall
+below that floor, so a failed run never lowers the bar. A total below the floor is
+warned and not recorded; an intended drop is stated in the change and the log deleted.
+The floor is local: a CI runner has no prior log.
 
 `scripts/dev-all.sh`, and `scripts/dev-all.ps1` on Windows, run the same tasks
 in this repo and both tools, each repo getting only the words its own dev script
@@ -1093,8 +1110,14 @@ words stand alone and change files in the tools only: `pin <version>` sets both
 tools' `require` and copies the parity body into their `docs/parity.md`, and
 `resolve` writes their `go.sum` once the tag is pushed. The tools are expected
 next to this repo; `DEV_ALL_SOLMQ_DIR` and `DEV_ALL_SOLACE_UTIL_DIR` point
-elsewhere. Neither script is part of the dev-script contract, and CI never
-calls them, since a runner checks out only this repo.
+elsewhere. Before `pin` writes anything it checks both tools against their `HEAD`:
+`go.mod` may differ only in this module's `require` line, and `docs/parity.md` only
+below the support notice. A tool with other changes is refused by name and file, and
+neither tool is written, so the fix is to commit or stash them. A tool not on
+`adopt/go-deploy-utility` draws a warning and `pin` goes ahead. If a write fails part
+way, nothing is restored and the message names the files already written. A second
+`pin` of the same version changes nothing. Neither script is part of the dev-script contract,
+and CI never calls them, since a runner checks out only this repo.
 
 `dev-all` learns each repo's words by reading its dev scripts, so a dev script
 keeps the shape that is read. In `dev.sh`, a task is a function `task_<name>()`

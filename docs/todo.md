@@ -26,7 +26,7 @@ beside the decisions on this module's own review. Three of them apply to every i
   for items 1, 2, 4 to 14, 16, 18 and 19. Items 2 and 19 moved into it on 2026-11-15, since
   the renderers and clients take each tool's config and should map it once. Items 3 and 15
   follow as rules both tools align on. Item 17 moved to solace-util. Item 20 is fixed in each
-  tool's adoption step. Item 21 is parked (2026-12-12).
+  tool's adoption step. Item 21 was parked (2026-12-12) and closed (2026-12-20).
 - The surface review of 2026-11-15
   ([review/2026-11-15-surface-review.md](review/2026-11-15-surface-review.md)) and the
   owner's rulings on it (the design note, section 10) change several items below; each
@@ -1363,8 +1363,14 @@ clear any more, so only its tests call it.
 
 ### Undecided
 
-- Keep all six in v1.0.0, move them behind a later tag, or remove them until a tool needs
-  one.
+- Nothing: closed 2026-12-20.
+
+### Closed 2026-12-20
+
+The owner kept all six kinds in v1.0.0 ("1A", plan AK,
+[the new-tool guide](design/2026-12-20-plan-new-tool-guide.md)). StatefulSet, DaemonSet,
+ReplicaSet, Pod, Job and CronJob stay as built, tested and documented; "Today" above is how
+they stood while parked.
 
 ## 22. Three HA brokers on one docker or podman host (solace-util)
 

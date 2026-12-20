@@ -346,6 +346,8 @@ docker, podman and Kubernetes.
    to pin, and the tests a tool runs (`artifacttest`, `noticetest`, `runnertest`). With it, an
    example tool kept as its own module inside the repository, so it stays out of the
    published module. Both ship in the breaking tag.
+   Built 2026-12-20 ([plan AK](2026-12-20-plan-new-tool-guide.md)): `docs/user-guide.md` and
+   `examples/minitool`.
 4. v1 decided before other teams adopt it.
 
 After step 2 a new tool writes its config, its application's content and its own sequence of

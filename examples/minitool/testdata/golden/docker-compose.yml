@@ -1,0 +1,33 @@
+name: "hello"
+services:
+  "hello":
+    image: "registry.example.com/team/hello:1.0.0"
+    pull_policy: "missing"
+    container_name: "hello"
+    user: "1000:1000"
+    restart: "unless-stopped"
+    privileged: false
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges=true
+    read_only: true
+    mem_limit: "256m"
+    network_mode: bridge
+    ports:
+    - "8080:8080"
+    extra_hosts:
+    - "db.internal:10.0.0.5"
+    environment:
+      "TZ": "UTC"
+    secrets:
+    - source: "hello-greeting"
+      target: "/config/greeting.txt"
+    labels:
+      "app.kubernetes.io/managed-by": "minitool"
+      "services.solace.com/product": "minitool"
+      "deploy.solace.com/instance": "hello"
+      "minitool/deploy-sha256": "${MINITOOL_DEPLOY_DIGEST:-}"
+secrets:
+  "hello-greeting":
+    environment: "MINITOOL_GREETING"

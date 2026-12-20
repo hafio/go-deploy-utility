@@ -24,7 +24,11 @@
 #   pin <version>  sets each tool's require to <version>, which need not be tagged
 #                  yet (each tool's go.work points at this checkout), and copies
 #                  paritydoc/body.md under each tool's own docs/parity.md notice,
-#                  printing what changed in the shared rules.
+#                  printing what changed in the shared rules. Before the first write
+#                  both tools are checked, and a tool whose go.mod or docs/parity.md
+#                  holds other changes than pin writes is refused with nothing
+#                  written in either; a tool off adopt/go-deploy-utility is warned
+#                  about. A failure part way restores nothing and names what was written.
 #   resolve        once the required tag is pushed, runs GOWORK=off go mod tidy in
 #                  each tool, so go.sum comes from the module proxy.
 # The release order that uses them is in docs/consuming.md.
@@ -37,6 +41,7 @@ param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Words)
 $ErrorActionPreference = 'Continue'
 $Here   = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Module = 'github.com/hafio/go-deploy-utility'
+$Branch = 'adopt/go-deploy-utility'
 $Semver = '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 $SolmqDir      = if ($env:DEV_ALL_SOLMQ_DIR) { $env:DEV_ALL_SOLMQ_DIR } else { Join-Path $Here '..\solace-ibmmq-connector-helper' }
 $SolaceUtilDir = if ($env:DEV_ALL_SOLACE_UTIL_DIR) { $env:DEV_ALL_SOLACE_UTIL_DIR } else { Join-Path $Here '..\solace-cnt-scripts' }
@@ -116,6 +121,40 @@ function Sync-Parity {
   return $true
 }
 
+# Get-StripReq <lines>: the lines without this module's require line, which is all
+# pin writes in go.mod.
+function Get-StripReq {
+  param([string[]]$Lines)
+  return @($Lines | Where-Object { $_ -cnotmatch '^\s*(require\s+)?github\.com/hafio/go-deploy-utility\s' })
+}
+
+# Get-Unrelated <tool>: one line per file of the tool that holds changes beyond what
+# pin writes, measured against HEAD: in go.mod, any line other than this module's
+# require; in docs/parity.md, anything above the shared body (title and support
+# notice). The body below the notice is pin's to replace, so a change there is not
+# unrelated.
+function Get-Unrelated {
+  param([string]$Tool)
+  $n = Get-Name $Tool
+  git -C $Tool rev-parse --git-dir 2>$null | Out-Null
+  if ($LASTEXITCODE -ne 0) { return @("$n is not a git checkout, so pin cannot tell its own changes from yours") }
+  $out = @()
+  $head = @(git -C $Tool show 'HEAD:./go.mod' 2>$null)
+  if ($LASTEXITCODE -ne 0) { $head = @() }
+  $work = @(Get-Content -LiteralPath (Join-Path $Tool 'go.mod'))
+  if ((@(Get-StripReq $head) -join "`n") -cne (@(Get-StripReq $work) -join "`n")) {
+    $out += "${n}: go.mod differs from HEAD beyond this module's require line (or is not committed)"
+  }
+  $work = @(Get-Content -LiteralPath (Join-Path $Tool 'docs\parity.md'))
+  $end = Get-NoticeEnd $work
+  $head = @(git -C $Tool show 'HEAD:./docs/parity.md' 2>$null)
+  if ($LASTEXITCODE -ne 0) { $head = @() }
+  if ((@($head | Select-Object -First ($end + 1)) -join "`n") -cne (@($work | Select-Object -First ($end + 1)) -join "`n")) {
+    $out += "${n}: docs/parity.md differs from HEAD above the shared body (or is not committed)"
+  }
+  return $out
+}
+
 function Invoke-Pin {
   param([string]$Version)
   if ($Version -cnotmatch $Semver) { Die "pin: '$Version' is not a release version such as v0.1.3" }
@@ -134,8 +173,25 @@ function Invoke-Pin {
         "be found; write the title, the support notice, then a copy of paritydoc/body.md")
     }
   }
+  # Both tools are checked before the first write, so a refusal leaves both untouched.
+  $bad = @()
+  foreach ($tool in $Tools) { $bad += @(Get-Unrelated $tool) }
+  if ($bad.Count -gt 0) {
+    [Console]::Error.WriteLine('dev-all: pin: refused, nothing was written in either tool:')
+    $bad | ForEach-Object { [Console]::Error.WriteLine("  $_") }
+    [Console]::Error.WriteLine('commit or stash those changes, then run pin again (see them with git diff in the tool)')
+    exit 2
+  }
+  foreach ($tool in $Tools) {
+    $br = "$(git -C $tool rev-parse --abbrev-ref HEAD 2>$null)"
+    if ($br -cne $Branch) {
+      if (-not $br) { $br = 'no branch' }
+      Write-Host "dev-all: warning: $(Get-Name $tool) is on '$br', not $Branch; pin goes ahead"
+    }
+  }
   $changed = $false
   $summary = @()
+  $written = @()
   foreach ($tool in $Tools) {
     $name = Get-Name $tool
     $old = Get-Required $tool
@@ -147,9 +203,11 @@ function Invoke-Pin {
     $code = $LASTEXITCODE
     Pop-Location
     if ($code -ne 0) {
-      [Console]::Error.WriteLine("dev-all: pin: go mod edit failed in $name; nothing more was changed there")
+      $was = if ($written.Count -gt 0) { $written -join ' ' } else { 'nothing' }
+      [Console]::Error.WriteLine("dev-all: pin: go mod edit failed in $name; nothing is restored, already written: $was")
       exit 1
     }
+    $written += @("$name/go.mod", "$name/docs/parity.md")
     if (Sync-Parity $tool) {
       $changed = $true
       $summary += "${name}: $old -> $Version; parity body changed"
