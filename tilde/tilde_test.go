@@ -20,12 +20,8 @@ func TestExpandTilde(t *testing.T) {
 		{"certs/tls.crt", "certs/tls.crt"}, // no leading tilde: untouched
 		{"~", "/home/op"},                  // bare tilde
 		{"~/certs/tls.crt", "/home/op/certs/tls.crt"},
-		// The backslash form, normalised to forward slashes, with the same answer on both
-		// operating systems: the env file is authored on one OS and run on the other.
-		{`~\certs\tls.crt`, "/home/op/certs/tls.crt"},
-		// An embedded tilde -- an 8.3 short name -- is not a LEADING one and must
-		// survive completely untouched, backslashes included.
-		{`C:\Users\RUNNER~1\AppData\Local\Temp`, `C:\Users\RUNNER~1\AppData\Local\Temp`},
+		// An embedded tilde is not a LEADING one and must survive completely untouched.
+		{"/srv/backup~1/data", "/srv/backup~1/data"},
 	}
 	for _, tc := range accept {
 		got, err := tilde.Expand("tls.cert", tc.in, home)
@@ -56,8 +52,8 @@ func TestExpandTilde(t *testing.T) {
 	})
 
 	t.Run("a home directory containing whitespace is refused", func(t *testing.T) {
-		// The real-world case: a Windows home like C:\Users\John Smith.
-		spaced := func() (string, error) { return `C:\Users\John Smith`, nil }
+		// The real-world case: a home like /home/John Smith.
+		spaced := func() (string, error) { return "/home/John Smith", nil }
 		_, err := tilde.Expand("tls.cert", "~/certs", spaced)
 		if err == nil {
 			t.Fatal("an expanded value containing whitespace must be refused")
@@ -75,7 +71,7 @@ func TestExpandDoesNotAskForTheHomeWithoutALeadingTilde(t *testing.T) {
 		t.Error("the home directory was asked for, but the path has no leading tilde")
 		return "/home/op", nil
 	}
-	for _, in := range []string{"", "certs/tls.crt", "/abs/x", `C:\Users\RUNNER~1\x`} {
+	for _, in := range []string{"", "certs/tls.crt", "/abs/x", "/srv/backup~1/x"} {
 		got, err := tilde.Expand("tls.cert", in, home)
 		if err != nil || got != in {
 			t.Errorf("Expand(%q) = %q, %v, want the path unchanged and no error", in, got, err)
@@ -113,7 +109,7 @@ func TestExpandKeepsTheHomeErrorInTheChain(t *testing.T) {
 	}
 }
 
-// TestExpandErrorsNameTheFieldAndNeverTheValue: each of the four refusals starts with the
+// TestExpandErrorsNameTheFieldAndNeverTheValue: each of the five refusals starts with the
 // field and holds no part of the path; the whitespace error holds the home directory.
 func TestExpandErrorsNameTheFieldAndNeverTheValue(t *testing.T) {
 	const marker = "hunter2"
@@ -125,6 +121,7 @@ func TestExpandErrorsNameTheFieldAndNeverTheValue(t *testing.T) {
 		want string // a substring beyond the field; "" for none
 	}{
 		{"another account", "~" + marker + "/x", ok, ""},
+		{"a backslash after the tilde", `~\` + marker, ok, "write '~/' and the path"},
 		{"unresolvable", "~/" + marker, func() (string, error) { return "", errors.New("no HOME set") }, ""},
 		{"empty", "~/" + marker, func() (string, error) { return " ", nil }, ""},
 		{"whitespace", "~/" + marker, func() (string, error) { return "/home/John Smith", nil }, "/home/John Smith"},
@@ -143,21 +140,6 @@ func TestExpandErrorsNameTheFieldAndNeverTheValue(t *testing.T) {
 		}
 		if tc.want != "" && !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: error %q must show %q", tc.name, err, tc.want)
-		}
-	}
-}
-
-// TestExpandNormalisesTheBackslashesOfTheHome: a Windows home gives forward slashes, for a
-// bare tilde and for the backslash form.
-func TestExpandNormalisesTheBackslashesOfTheHome(t *testing.T) {
-	home := func() (string, error) { return `C:\Users\op`, nil }
-	for _, tc := range []struct{ in, want string }{
-		{"~", "C:/Users/op"},
-		{`~\certs\tls.crt`, "C:/Users/op/certs/tls.crt"},
-	} {
-		got, err := tilde.Expand("tls.cert", tc.in, home)
-		if err != nil || got != tc.want {
-			t.Errorf("Expand(%q) = %q, %v, want %q", tc.in, got, err, tc.want)
 		}
 	}
 }

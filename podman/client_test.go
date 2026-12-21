@@ -336,11 +336,11 @@ func TestErrorsNameOpAndNoValue(t *testing.T) {
 	}
 }
 
-// TestCLIRunsTheProgram: Config.CLI is Argv[0] of every command, a Windows path with a
+// TestCLIRunsTheProgram: Config.CLI is Argv[0] of every command, a path with a
 // space included, and Notice is empty only for an empty CLI or `podman`.
 func TestCLIRunsTheProgram(t *testing.T) {
-	const win = `C:\Program Files\RedHat\Podman\podman.exe`
-	for _, cli := range []string{win, "/opt/bin/podman", "podman-remote"} {
+	const spaced = "/opt/Program Files/RedHat/Podman/podman"
+	for _, cli := range []string{spaced, "/opt/bin/podman", "podman-remote"} {
 		fake := &runnertest.Fake{}
 		c, err := podman.New(fake.Setup(nil, nil), podman.Config{CLI: cli})
 		if err != nil {

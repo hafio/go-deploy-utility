@@ -1,7 +1,6 @@
 package clientcore
 
 import (
-	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -12,14 +11,14 @@ import (
 // CheckProgram holds a client's CLI to the one rule every client shares: empty (the
 // client's standard program), or a single program, run directly and never through a shell.
 // The program is a bare name, resolved on PATH (no path separator, no ':', and charset.
-// CheckValue's token rules), or an absolute path: a POSIX one, a Windows one with a drive
-// (`C:\Program Files\Docker\docker.exe`) or a UNC one, whatever the host. Neither starts
-// with '-', and neither names a privilege-escalation wrapper (Escalator), whose base name
-// is compared with any .exe removed and without regard to case.
+// CheckValue's token rules), or an absolute POSIX path. A drive-letter path
+// (`C:\tools\docker`) and a UNC path (`\\host\share\docker`) are refused. Neither form
+// starts with '-', and neither names a privilege-escalation wrapper (Escalator), whose
+// base name is compared with any .exe removed and without regard to case.
 //
-// An absolute path may hold a space, a parenthesis and a backslash, since `Program Files
-// (x86)` is a real directory and nothing here splits it; it holds no other shell
-// character, control or invisible character or other whitespace. The error is a
+// An absolute path may hold a space and a parenthesis, since a directory name may hold
+// them and nothing here splits it; it holds no other shell character,
+// no backslash, no control or invisible character and no other whitespace. The error is a
 // *ConfigError that names the rule and never the value.
 func CheckProgram(cli string) error {
 	if cli == "" {
@@ -31,6 +30,10 @@ func CheckProgram(cli string) error {
 	if strings.HasPrefix(cli, "-") {
 		return bad("starts with '-', which would be read as a flag")
 	}
+	if isDriveOrUNC(cli) {
+		return bad("is a drive-letter or UNC path, which is not supported; give an absolute path that " +
+			"starts with '/', or a bare program name")
+	}
 	if IsAbsProgram(cli) {
 		if rule := checkProgramPath(cli); rule != "" {
 			return bad(rule)
@@ -40,7 +43,7 @@ func CheckProgram(cli string) error {
 			return bad("is a relative path; give a bare program name, or an absolute path")
 		}
 		if strings.Contains(cli, ":") {
-			return bad("holds a ':', which makes a bare name a drive-relative path; give a bare " +
+			return bad("holds a ':', which a bare program name may not; give a bare " +
 				"program name, or an absolute path")
 		}
 		if charset.CheckValue("CLI", cli) != nil {
@@ -55,10 +58,13 @@ func CheckProgram(cli string) error {
 	return nil
 }
 
-// IsAbsProgram reports whether p is an absolute path on any host: filepath.IsAbs, a
-// leading '/' or '\', or a drive letter with a colon and a separator.
-func IsAbsProgram(p string) bool {
-	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) {
+// IsAbsProgram reports whether p is an absolute path: a leading '/'.
+func IsAbsProgram(p string) bool { return strings.HasPrefix(p, "/") }
+
+// isDriveOrUNC reports whether p is a drive-letter path (a letter, a colon and a
+// separator) or a UNC path (two backslashes).
+func isDriveOrUNC(p string) bool {
+	if strings.HasPrefix(p, `\\`) {
 		return true
 	}
 	return len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') &&
@@ -67,7 +73,7 @@ func IsAbsProgram(p string) bool {
 
 // checkProgramPath is the grammar of an absolute program path, as the rule a refusal
 // states or "" when it passes: UTF-8, no control or invisible character, no whitespace
-// but ' ', and none of charset.UnsafeChars except the backslash, '(' and ')'.
+// but ' ', no backslash, and none of charset.UnsafeChars except '(' and ')'.
 func checkProgramPath(p string) string {
 	switch {
 	case !utf8.ValidString(p):
@@ -78,16 +84,18 @@ func checkProgramPath(p string) string {
 		return "holds an invisible formatting character"
 	case strings.IndexFunc(p, func(r rune) bool { return r != ' ' && unicode.IsSpace(r) }) >= 0:
 		return "holds whitespace other than a space"
-	case strings.IndexAny(p, strings.NewReplacer(`\`, "", "(", "", ")", "").Replace(charset.UnsafeChars)) >= 0:
+	case strings.Contains(p, `\`):
+		return "holds a backslash; write the path with forward slashes"
+	case strings.IndexAny(p, strings.NewReplacer("(", "", ")", "").Replace(charset.UnsafeChars)) >= 0:
 		return "holds a shell character"
 	}
 	return ""
 }
 
 // ProgramName is the name a message calls a program by: the last element of a path, split
-// at '/' or '\', with one .exe suffix removed in any case.
+// at '/', with one .exe suffix removed in any case.
 func ProgramName(cli string) string {
-	if i := strings.LastIndexAny(cli, `/\`); i >= 0 {
+	if i := strings.LastIndexByte(cli, '/'); i >= 0 {
 		cli = cli[i+1:]
 	}
 	if len(cli) > 4 && strings.EqualFold(cli[len(cli)-4:], ".exe") {

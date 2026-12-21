@@ -27,7 +27,7 @@ type Config struct {
 
 	// CLI is the engine's program, on Docker and on Podman: empty means the engine's own
 	// (`docker`, `podman`); otherwise one program, a bare name resolved on PATH or an
-	// absolute path (Windows ones too), run directly. It does not start with '-' and is
+	// absolute path, run directly. It does not start with '-' and is
 	// no privilege-escalation wrapper. Notice words the case where it is not the standard
 	// program. The compose plugin runs `<CLI> compose`.
 	CLI string

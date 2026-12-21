@@ -3,7 +3,6 @@ package terminal
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -41,9 +40,6 @@ func notTerminals(t *testing.T) map[string]*os.File {
 // devices; the null device is, which is why the core needs IsTerminal for stderr.
 func TestIsCharDevice(t *testing.T) {
 	for name, f := range notTerminals(t) {
-		if runtime.GOOS == "windows" && name == "null device" {
-			continue // NUL's mode is reported differently on Windows
-		}
 		want := name == "null device"
 		if got := IsCharDevice(f); got != want {
 			t.Errorf("IsCharDevice(%s) = %v, want %v", name, got, want)
@@ -62,15 +58,13 @@ func TestIsTerminalFile(t *testing.T) {
 	}
 }
 
-// TestEnableVTReturnsRestore: off Windows escape processing is always on and the restore
-// does nothing, however often it is called; on Windows a file that is no console is not
-// turned on and its restore is just as harmless.
+// TestEnableVTReturnsRestore: escape processing is always on and the restore does nothing,
+// however often it is called.
 func TestEnableVTReturnsRestore(t *testing.T) {
-	want := runtime.GOOS != "windows"
 	for name, f := range notTerminals(t) {
 		on, restore := EnableVT(f)
-		if on != want {
-			t.Errorf("EnableVT(%s) on = %v, want %v", name, on, want)
+		if !on {
+			t.Errorf("EnableVT(%s) on = false, want true", name)
 		}
 		if restore == nil {
 			t.Fatalf("EnableVT(%s) returned a nil restore", name)

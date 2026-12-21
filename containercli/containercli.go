@@ -62,7 +62,7 @@ func engineHint(engine Engine, rootless bool) string {
 			"a rootless deployment runs as this user"
 	case engine == Podman:
 		return "start the engine: `sudo systemctl start podman.socket`, and re-run with the privileges " +
-			"rootful podman needs; on macOS or Windows, start the podman machine instead " +
+			"rootful podman needs; on macOS, start the podman machine instead " +
 			"(`podman machine start`)"
 	}
 	return fmt.Sprintf("check that %s is installed and its service is running, then re-run", engine.title())

@@ -14,7 +14,7 @@ import (
 // Config is what a Client is built from.
 type Config struct {
 	// CLI is the podman program: empty means `podman`; otherwise one program, a bare name
-	// resolved on PATH or an absolute path (Windows ones too), run directly. It does not
+	// resolved on PATH or an absolute path, run directly. It does not
 	// start with '-' and is no privilege-escalation wrapper. Notice words the case where
 	// it is not `podman`.
 	CLI string

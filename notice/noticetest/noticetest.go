@@ -195,7 +195,7 @@ func AssertDocs(t testing.TB, n notice.Notice, root string, o Options) {
 
 // AssertASCII fails the test for any byte outside printable ASCII (0x20-0x7e),
 // naming the line and the offset. Rendered notice text reaches terminals, logs
-// and PowerShell 5.1, so a tab is rejected too.
+// and pasted text, so a tab is rejected too.
 func AssertASCII(t testing.TB, what string, lines []string) {
 	t.Helper()
 	for _, ln := range lines {

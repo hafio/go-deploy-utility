@@ -206,8 +206,8 @@ func (e Exec) Run(ctx context.Context, c Cmd, stdout, stderr io.Writer) error {
 	e.announce(path, c.Argv[1:])
 	cmd := exec.CommandContext(ctx, path, c.Argv[1:]...)
 	// Interrupt first, so the child can stop cleanly; WaitDelay kills it if it is
-	// still running when the grace period ends. Where an interrupt cannot be sent
-	// (Windows), Signal fails and the kill comes at the end of the grace period.
+	// still running when the grace period ends. Where an interrupt cannot be sent,
+	// Signal fails and the kill comes at the end of the grace period.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = e.grace()
 	if c.Stdin != nil {

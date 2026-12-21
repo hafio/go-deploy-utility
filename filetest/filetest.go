@@ -11,7 +11,6 @@ package filetest
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -34,13 +33,10 @@ func WriteFile(t testing.TB, path, body string, mode os.FileMode) {
 	}
 }
 
-// AssertMode fails t when the permission bits of path are not want. It skips the check on
-// Windows, whose files carry no Unix mode. A file that cannot be read fails the test.
+// AssertMode fails t when the permission bits of path are not want. A file that cannot be
+// read fails the test.
 func AssertMode(t testing.TB, path string, want os.FileMode) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		return
-	}
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatalf("filetest: reading the mode of %s: %v", path, err)
@@ -53,7 +49,7 @@ func AssertMode(t testing.TB, path string, want os.FileMode) {
 // UmaskMode returns the permission a new file made with mode 0666 takes under the process's
 // umask, read from a file created in a directory of t's own, so a test can state the mode
 // of a file the code under test creates without a hard-coded 0644. The umask itself is
-// never changed. On Windows the answer is whatever the file system reports.
+// never changed.
 func UmaskMode(t testing.TB) os.FileMode {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "umask-probe")

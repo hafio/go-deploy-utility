@@ -206,7 +206,6 @@ func TestConfigNotice(t *testing.T) {
 		{"", ""}, {"kubectl", ""}, {"oc", ""},
 		{"/usr/bin/kubectl", "running /usr/bin/kubectl in place of kubectl"},
 		{"microk8s.kubectl", "running microk8s.kubectl in place of kubectl"},
-		{`C:\k\kubectl.exe`, `running C:\k\kubectl.exe in place of kubectl`},
 		{"/opt/openshift/bin/oc", "running /opt/openshift/bin/oc in place of kubectl"},
 	} {
 		if got := (kube.Config{CLI: tt[0]}).Notice(); got != tt[1] {
@@ -215,13 +214,13 @@ func TestConfigNotice(t *testing.T) {
 	}
 }
 
-// TestCLIRunsTheProgram: Config.CLI is Argv[0] of every command, a Windows path with a
+// TestCLIRunsTheProgram: Config.CLI is Argv[0] of every command, a path with a
 // space included, and the ops name its base name.
 func TestCLIRunsTheProgram(t *testing.T) {
-	const win = `C:\Program Files\Kubernetes\kubectl.exe`
-	r := newRig(t, kube.Config{CLI: win}, always(runnertest.Reply{Stderr: "boom\n", Code: 1}))
+	const spaced = "/opt/Program Files/Kubernetes/kubectl"
+	r := newRig(t, kube.Config{CLI: spaced}, always(runnertest.Reply{Stderr: "boom\n", Code: 1}))
 	res, err := r.client.Run(context.Background(), []string{"version"}, kube.RunOptions{})
-	if len(res.Argv) != 2 || res.Argv[0] != win {
+	if len(res.Argv) != 2 || res.Argv[0] != spaced {
 		t.Errorf("argv = %q, want the path first", res.Argv)
 	}
 	if e := asError(t, err); !strings.HasPrefix(e.Op, "kubectl ") {

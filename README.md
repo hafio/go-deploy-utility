@@ -13,6 +13,8 @@ code they share.
 
 Import path: `github.com/hafio/go-deploy-utility`.
 
+Supported hosts: Linux and macOS.
+
 ## Status
 
 The module is at v0. The first packages are available, and the rest land one at
@@ -58,7 +60,7 @@ with `examples/minitool` as its worked case.
 how to add a package. [docs/test.md](docs/test.md) lists every test and where it
 came from. [docs/deny-lists.md](docs/deny-lists.md) lists the keys a renderer refuses as
 extras and why. [docs/env-keys.md](docs/env-keys.md) lists the env keys both tools share.
-Gates run through `./scripts/dev.sh` or `./scripts/dev.ps1`.
+Gates run through `./scripts/dev.sh`.
 
 ## Licence
 

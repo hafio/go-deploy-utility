@@ -17,13 +17,12 @@ When `cov` is queued, `test` skips the suite `cov` runs, so `all cov` runs it on
 `build`, `vet`, `test` and `scan` also run in `examples/minitool`, a nested module with its own
 `go.mod`; `cov` covers the root only. The example's tests are catalogued in
 `examples/minitool/docs/test.md`, which its own `TestCatalogueMatchesTheTests` holds to its tree.
-`./scripts/dev.ps1` takes the same tasks.
 `./scripts/dev-all.sh regen all scan cov` runs the gates across this repo and
 both tools ([consuming.md](consuming.md)).
 
 ## Summary
 
-161 test files, 1306 test functions. Two are not tests, and both are os/exec
+159 test files, 1303 test functions. Two are not tests, and both are os/exec
 helper-process shims that the tests re-execute as a child:
 
 - `TestHelperExitProcess` in `exitcode` is a no-op unless
@@ -43,7 +42,7 @@ helper-process shims that the tests re-execute as a child:
 | notice/noticetest | 1 | 15 |
 | paritydoc | 1 | 7 |
 | charset | 2 | 9 |
-| tilde | 1 | 8 |
+| tilde | 1 | 7 |
 | confirm | 3 | 33 |
 | envref | 1 | 10 |
 | runner | 6 | 73 |
@@ -52,7 +51,7 @@ helper-process shims that the tests re-execute as a child:
 | containerart/quadlet | 6 | 40 |
 | containerart/artifacttest | 1 | 25 |
 | containerart/kubernetes | 17 | 81 |
-| containerart/workload | 12 | 80 |
+| containerart/workload | 12 | 81 |
 | containerart/writer | 6 | 32 |
 | podman | 9 | 59 |
 | podman/podmantest | 1 | 6 |
@@ -61,13 +60,13 @@ helper-process shims that the tests re-execute as a child:
 | rootless | 3 | 44 |
 | containercli | 12 | 105 |
 | containercli/inspect | 1 | 11 |
-| watch | 2 | 24 |
+| watch | 1 | 23 |
 | watch/watchtest | 1 | 4 |
 | kube | 16 | 128 |
 | kube/rbac | 2 | 17 |
 | kube/nsgate | 5 | 34 |
 | kube/kubetest | 1 | 15 |
-| atomicfile | 2 | 31 |
+| atomicfile | 2 | 30 |
 | goldentest | 1 | 9 |
 | capturetest | 1 | 6 |
 | filetest | 1 | 5 |
@@ -77,10 +76,10 @@ helper-process shims that the tests re-execute as a child:
 | internal/clientcore | 6 | 48 |
 | envblock | 7 | 38 |
 | envblock/envblocktest | 2 | 22 |
-| internal/terminal | 3 | 7 |
+| internal/terminal | 2 | 6 |
 | internal/posture | 1 | 14 |
 | internal/libver | 1 | 2 |
-| **Total** | **161** | **1306** |
+| **Total** | **159** | **1303** |
 
 `internal/clientcore` has five files: `core_test.go`, `state_test.go`, `attach_test.go` and
 `configerror_test.go` hold the tests, and `export_test.go` holds no test, only the seams the external test package
@@ -91,9 +90,8 @@ the two private buffers).
 `extrahosts_test.go`, `problem_test.go` and `tree_test.go` hold the tests, and `fixtures_test.go` holds no test, only the good sets the other
 files spoil one key at a time.
 
-`internal/terminal` has three files: `terminal_test.go` (every platform), `terminal_linux_test.go`
-(built on Linux only) and `console_windows_test.go` (built on Windows only); the table counts the
-functions of all three.
+`internal/terminal` has two files: `terminal_test.go` (every platform) and `terminal_linux_test.go`
+(built on Linux only); the table counts the functions of both.
 
 The confirm tests always inject `Options.IsTerminal`. Under `go test` the real
 stdin is `/dev/null`, which counts as a character device, so the default
@@ -237,7 +235,7 @@ External package.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestCheckHostPath` | Relative, absolute, drive-root, backslash, 8.3 and empty paths pass; a leading tilde, controls, invisible and whitespace characters, invalid UTF-8 and every unsafe character but the backslash are refused with the rule and offset | new (T1) in `execguard`, moved to `charset` 2026-12-11 |
+| `TestCheckHostPath` | Relative, absolute, embedded-tilde, colon and empty paths pass; a backslash (with the forward-slash remedy), a leading tilde, controls, invisible and whitespace characters, invalid UTF-8 and every unsafe character are refused with the rule and offset | new (T1) in `execguard`, moved to `charset` 2026-12-11 |
 | `TestCheckHostPathNoEcho` | Refusals built around `hunter2` name the field and show neither the marker nor the whole path | new (T1) in `execguard`, moved to `charset` 2026-12-11 |
 
 ### tilde, tilde_test.go
@@ -246,12 +244,11 @@ External package.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestExpandTilde` | Empty, no tilde, bare `~`, `~/x`, `~\x` and an embedded `~` pass; `~bob` is refused as another account's home; a home that cannot be resolved and a home with whitespace are errors | lifted from B `internal/config/hostpath_test.go` `TestExpandTilde` |
+| `TestExpandTilde` | Empty, no tilde, bare `~`, `~/x` and an embedded `~` pass; `~bob` is refused as another account's home; a home that cannot be resolved and a home with whitespace are errors | lifted from B `internal/config/hostpath_test.go` `TestExpandTilde` |
 | `TestExpandDoesNotAskForTheHomeWithoutALeadingTilde` | The home function is not called for an empty path, a plain or absolute one or an embedded `~` | new (Z) |
 | `TestExpandBlankHome` | An empty home and an all-whitespace home are refused, and the message says the home is empty | new (Z) |
 | `TestExpandKeepsTheHomeErrorInTheChain` | `errors.Is` finds the home function's error, and the message names the field | new (Z) |
-| `TestExpandErrorsNameTheFieldAndNeverTheValue` | Each of the four refusals starts with the field and holds no part of the path; the whitespace error holds the home | new (Z) |
-| `TestExpandNormalisesTheBackslashesOfTheHome` | A Windows home gives forward slashes, for `~` alone and for `~\x` | new (Z) |
+| `TestExpandErrorsNameTheFieldAndNeverTheValue` | Each of the five refusals starts with the field and holds no part of the path; the whitespace error holds the home | new (Z) |
 | `TestExpandLeavesWhitespaceAfterTheTildeToTheCaller` | `~/my certs` expands with no error: the tool's path check refuses the space | new (Z) |
 | `TestExpandedPathPassesTheHostPathCheck` | `charset.CheckHostPath` refuses `~/x` as written and passes the expanded value (expand, then check) | new (Z) |
 
@@ -358,7 +355,7 @@ and B `TestLoadSecretRefErrors`.
 | `TestErrorsNeverCarryArgsStdinOrEnv` | No error carries an argument, the stdin bytes or an env value | new |
 | `TestTypedNilFileWriterIsRefused` | A typed-nil `*os.File` writer is refused by Exec and Echo, naming the stream | new |
 | `TestResolveRefusesARelativeResult` | An explicit `./name` and `.` on PATH are both refused | new |
-| `TestCancelInterruptsBeforeKill` | A cancel interrupts first and the child can stop cleanly; skipped on Windows | new |
+| `TestCancelInterruptsBeforeKill` | A cancel interrupts first and the child can stop cleanly | new |
 | `TestCancelKillsAfterGrace` | A child that ignores the interrupt is killed after the grace period | new |
 | `TestDeadlineIsReportedAsDeadline` | A deadline is reported as `context.DeadlineExceeded`, "stopped" | new |
 | `TestCancelledBeforeStartRunsAndAnnouncesNothing` | A done context starts nothing and announces nothing | new |
@@ -878,7 +875,8 @@ number is echoed on purpose and the tests pin that.
 | `TestValidTimezone` | IANA names, 14 and 15 character parts, POSIX rule strings refused | new |
 | `TestCheckComposeVar` | The six names and three prefixes refused in any case and named; an invalid name is not echoed | new |
 | `TestValidDNSSubdomain` | Dot-joined DNS labels up to 253 characters; an empty label, a leading or trailing dot, an upper-case letter, an underscore and 254 characters refused | new (R5a) |
-| `TestCheckMountSource` | Absolute paths per sink, `C:\x` accepted and `C:\x:y` refused on compose, quadlet's grammar, Kubernetes refused | new |
+| `TestCheckMountSource` | Absolute paths per sink, a drive-letter or UNC path and a `:` refused on both, quadlet's grammar, Kubernetes refused | new |
+| `TestCheckMountSourceDriveAndUNCMessage` | A drive-letter or UNC source is refused on compose and quadlet, with the field, the `'/'` remedy and the drive-letter reason, never the value | new |
 
 #### health_test.go
 
@@ -925,7 +923,7 @@ No test functions. It holds the shared fixtures of the R3a tests: `validSpec` (a
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestMountCheck` | Source per sink, a drive root on compose only, a target that is relative, unclean, has a trailing or doubled slash or a `:`, a relabel outside the three, Kubernetes refusing every mount, no path echoed | new (R3a) |
+| `TestMountCheck` | Source per sink, a drive root refused on both, a target that is relative, unclean, has a trailing or doubled slash or a `:`, a relabel outside the three, Kubernetes refusing every mount, no path echoed | new (R3a) |
 | `TestSecretCheck` | The name grammar at 253 and 254 characters (a compose name may start with `_`, `.` or `-`, a quadlet or Kubernetes name may not), the Kubernetes DNS parts, the target, the compose `EnvVar` required and vetted, the Kubernetes `Key` and `Volume`, and the fields each other sink ignores (D2) | new (R3a) |
 | `TestConfigCheck` | Name (a compose name may start with `_`) and target as for a secret, empty content refused, each `CheckInlineText` character refused with the offset only, `EnvVar` required on compose alone, `Key` on Kubernetes alone | new (R3a); changed (plan AJ) |
 | `TestCheckTargets` | Equal targets across the three lists, a secret or config under a mount, a mount under a secret or config, the root mount, a mount inside a mount allowed, `/data` against `/database`, every problem collected and each error naming both fields by index | new (R3a) |
@@ -1038,7 +1036,7 @@ command no longer reaches the module.
 | `TestCheckFloorUnreadable` | A version that is empty, a word, one number or marker text, and a floor that is empty, a word or one number, are plain errors and no `*FloorError`; the floor is quoted and checked first, and the version text is never echoed | new; plan AI |
 | `TestFloorIsReadByCheckFloor` | `podman.Floor` is a release `CheckFloor` reads: it passes itself and refuses 5.2.9 | new; plan AI |
 | `TestIDMapArgv` | B's `podman info` IDMappings template, for the uid and the gid map | new; template from B `internal/container/rootless.go` |
-| `TestQuadletDir` | Rootful is fixed; rootless follows an absolute `XDG_CONFIG_HOME` (with a drive on Windows) or falls back to `<home>/.config` | new; cases from A `TestResolveQuadletScope` and B `internal/config/config_test.go` `TestApplyDefaultsPodmanRootlessXDG` and `TestApplyDefaultsPodmanRootlessHomeDir` |
+| `TestQuadletDir` | Rootful is fixed; rootless follows an absolute `XDG_CONFIG_HOME` or falls back to `<home>/.config` | new; cases from A `TestResolveQuadletScope` and B `internal/config/config_test.go` `TestApplyDefaultsPodmanRootlessXDG` and `TestApplyDefaultsPodmanRootlessHomeDir` |
 | `TestQuadletDirRefusesRelativeXDG` | A relative `XDG_CONFIG_HOME` is refused, naming it and the fix | new |
 | `TestQuadletDirHomeErrors` | A home lookup error is wrapped and an empty home refused; with XDG set the home is never asked for | new |
 | `TestNewChecksEnv` | An env entry that is not `KEY=VALUE` is refused with the plain, unmarked error and is not shown; no Client is returned | new (T4) |
@@ -1084,7 +1082,7 @@ command no longer reaches the module.
 | `TestUnshareArgv` | `podman unshare` then the arguments in order, both streams on the writers | new (T4) |
 | `TestUnshareExitCodeInResult` | A non-zero exit is a plain failure of op `podman unshare` with its code and stderr, and `Result.ExitCode` has it | new (T4) |
 | `TestUnshareRefusesEmpty` | No arguments and a control character are `ErrNotStarted` with no command and no argument shown | new (T4) |
-| `TestCLIRunsTheProgram` | `Config.CLI` is `Argv[0]` of every command, a Windows path with a space included; `Notice` is empty only for an empty CLI or `podman` | new (step 3) |
+| `TestCLIRunsTheProgram` | `Config.CLI` is `Argv[0]` of every command, a path with a space included; `Notice` is empty only for an empty CLI or `podman` | new (step 3) |
 | `TestCLIRefusals` | A leading dash, a relative path, two words and an escalation wrapper are refused by `New` and `Config.Check`, no command run, the value never shown | new (step 3) |
 | `TestRemoveStaleSecrets` | One `secret rm` of the previous unit's secrets the next one does not mount, the names returned; a first deploy or an unchanged set runs nothing; a bad name is refused with nothing run | new (step 3) |
 | `TestChanged` | Every branch of the running-container compare with its reason: no store read, no unit digest, the digest label missing or different, a secret missing or replaced (sorted), unchanged | new (step 3) |
@@ -1318,7 +1316,7 @@ ruled label lookups out (2026-12-09).
 | `TestFindRefusals` | No key, a bad label and a cancelled context run nothing; the label is never shown | new (step 3) |
 | `TestFindFailures` | A listing that ran and failed is `runner.ErrUnanswered` with the code and stderr, in either listing, and no rows | new (step 3) |
 | `TestConfigNotice` | Empty and the engine's own name give no notice; any other program, a path included, gives the one sentence | new (step 3) |
-| `TestCLIRunsTheProgram` | On both engines every command runs `Config.CLI`, a Windows path with a space included; the plugin runs `<cli> compose`, standalone stays `docker-compose`; ops name the base name | new (step 3) |
+| `TestCLIRunsTheProgram` | On both engines every command runs `Config.CLI`, a path with a space included; the plugin runs `<cli> compose`, standalone stays `docker-compose`; ops name the base name | new (step 3) |
 | `TestExecOutputKeepsStdoutOnFailure` | A command that ran and exited non-zero returns its stdout beside the error, on the client and the bound target; a refusal returns none | new (step 3) |
 
 ### containercli/inspect, inspect_test.go
@@ -1356,7 +1354,7 @@ ruled label lookups out (2026-12-09).
 | `TestLoopFramesWarnsAfterTheHeader` | A failed refresh writes its header and partial frame, then warns with the retry interval; the next refresh runs | new; mirrors `TestLoopRetriesAfterAFailedRefresh` |
 | `TestLoopFramesDrawsNothingForARefreshCutShort` | A refresh that returns once the context is done, with nil or an error, writes nothing, warns nothing and ends with nil without another pause | new; from A `TestWatchStatusDrawsNothingForARefreshCutShort`, mirrors `TestLoopEndsQuietlyOnCancel` |
 | `TestLoopFramesRefusesBadOptions` | An interval below 1s, no Out, no Warn or no refresh fails before anything is written | new; mirrors `TestLoopRefusesBadOptions` |
-| `TestCanRedraw` | A regular file, no file and an unreadable file are not redrawn; a character device is, except the Windows null device, which is no console | new |
+| `TestCanRedraw` | A regular file, no file and an unreadable file are not redrawn; a character device (the null device) is | new |
 | `TestLoopEndsOnAUsageError` | A usage error from the refresh ends Loop after one pass and is returned as it is, with no Warn and no pause | new |
 | `TestLoopEndsOnAWrappedUsageError` | A usage error wrapped with `%w` is still one and ends Loop the same way | new |
 | `TestLoopFramesDrawsNothingForAUsageError` | After one good frame, a refresh that writes to its frame and returns a usage error draws nothing, so Out holds exactly the first frame; the error comes back and nothing is warned | new |
@@ -1364,20 +1362,6 @@ ruled label lookups out (2026-12-09).
 | `TestAUsageErrorAfterCtrlCEndsBothFormsWithNil` | A usage error returned once the context is done is not returned; Ctrl-C wins and both forms end with nil | new |
 | `TestLoopFramesTakesWritesFromSeveralGoroutines` | Two goroutines write many small chunks to the frame inside one refresh, as a command's two stream copiers do, and the frame that reaches Out holds every byte; meaningful under the race detector | new (AB) |
 | `TestLoopFramesDropsAWriteAfterTheRefreshReturned` | A write made to a refresh's frame writer after its pass, from the next refresh or after `LoopFrames` returned, is in no frame and is still reported as taken | new (AB) |
-
-### watch, vt_windows_test.go
-
-Built only on Windows.
-
-| Test | What it covers | Source |
-| --- | --- | --- |
-| `TestEnableVTOnAConsole` | On a real console, `enableVT` reports whether escape processing is on once it returns, `CanRedraw` agrees, and the console's mode is restored; skipped where the process has no console | new |
-
-`enableVT` is in `watch.go` since T2 and calls `terminal.EnableVT`; the console code
-it reaches is `internal/terminal/console_windows.go`, built only on Windows, so its
-lines are outside the recorded total, which is measured on Linux. `TestEnableVTOnAConsole`
-runs its console branch only when the Windows gate runs in a real console window, which a
-hosted runner is not; smoke S8 is the other check.
 
 ### watch/watchtest, watchtest_test.go
 
@@ -1531,7 +1515,7 @@ The builder tests (`kube_test.go`) are in package `kube`; `clientutil_test.go` i
 | `TestFindFailures` | A refused read is `runner.ErrRefused` and `IsForbidden`; an answer that is not JSON is `ErrUnanswered` with no text shown; another failure is plain | new (step 3) |
 | `TestIsForbidden` | An RBAC refusal in the kept stderr, or the kind `ErrRefused`, is forbidden, through a wrap too; any other error and nil are not | new (step 3) |
 | `TestConfigNotice` | Empty, `kubectl` and `oc` give no notice; any other program, an absolute path to kubectl included, gives the one sentence | new (step 3) |
-| `TestCLIRunsTheProgram` | `Config.CLI` is `Argv[0]` of every command, a Windows path with a space included; ops name its base name | new (step 3) |
+| `TestCLIRunsTheProgram` | `Config.CLI` is `Argv[0]` of every command, a path with a space included; ops name its base name | new (step 3) |
 | `TestExecOutputKeepsStdoutOnFailure` | A pod command that ran and exited non-zero returns its stdout beside the error, on the client and the bound target; a refusal returns none | new (step 3) |
 
 ### kube/rbac, rbac_test.go, run_test.go
@@ -1640,7 +1624,7 @@ External package; a recording `testing.TB` stands in for a test so a failure can
 | --- | --- | --- |
 | `TestWrite` | The file is made in the directory with the body and mode 0600, the path is returned, and a second write replaces it | new (step 5 follow-up, Part M) |
 | `TestWriteFileModeAndFailure` | The mode asked for is set (under the umask), an empty body is written, and a missing directory fails the test at once with the path | new (step 5 follow-up, Part M) |
-| `TestAssertMode` | A matching mode passes, a different one fails once and shows both, a missing file fails the test at once; nothing is checked on Windows | new (step 5 follow-up, Part M) |
+| `TestAssertMode` | A matching mode passes, a different one fails once and shows both, a missing file fails the test at once | new (step 5 follow-up, Part M) |
 | `TestUmaskMode` | The mode is that of a 0666 file made here, holds no bit 0666 lacks, and is the same on a second call | new (step 5 follow-up, Part M) |
 | `TestUmaskModeFailure` | A directory that cannot be written fails the test at once | new (step 5 follow-up, Part M) |
 
@@ -1690,7 +1674,6 @@ External package.
 | `TestCreateGivesUpWhenAllNamesTaken` | A create that always reports fs.ErrExist is tried `tmpTries` times and then fails with the path and the cause; the previous file is whole | new |
 | `TestRandomFailure` | A failing random source is an error that names the path and wraps the cause, and creates nothing | new |
 | `TestFailingSteps` | Each failing step returns an error that names the step and the path and wraps the cause, leaves the previous file whole, closes the temporary file once and removes it once it exists | new |
-| `TestWindowsHint` | A rename error carries the hint about another program only when the seam says windows | new |
 | `TestConcurrentWritesLeaveOneWholeContent` | Two goroutines writing one path at once end with one of the two contents, whole, and no temporary file | new |
 
 ### atomicfile, unix_test.go
@@ -1872,7 +1855,7 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestAttachUnderEchoTouchesNothing` | Under `Echo` (value, pointer, behind a wrapper) the line is printed, the code is 0 and neither seam is called | new (T2) |
 | `TestAnswerAnyExitKeepsStdout` | With `AnyExit`, a command that exited non-zero returns its stdout (or nil) with the classified error, rules still applied; a zero exit is as before, a never-started or cancelled run and `Echo` are as before, and `Secret` returns nil on a failure with the marker nowhere | new (T3) |
 | `TestConfigErrorText` | The text is `Config.`, the field and the rule, and `errors.As` reaches the two parts through a wrap | new (plan AF) |
-| `TestCheckProgram` | Empty, bare names and absolute paths (POSIX, Windows drive, UNC) pass; each other shape is a `*ConfigError` for `CLI` naming its rule, never the value | new (step 3) |
+| `TestCheckProgram` | Empty, bare names and absolute POSIX paths pass; each other shape, a drive-letter or UNC path and a backslash included, is a `*ConfigError` for `CLI` naming its rule and the remedy, never the value | new (step 3) |
 | `TestProgramNameEscalatorNotice` | The base name drops the directory and one `.exe`; `Escalator` folds case; `Notice` is empty for the standard name | new (step 3) |
 | `TestCheckLabel` | `key` and `key=value` pass; an empty or malformed key, an empty value and a value with whitespace or a shell character are refused, the label not shown | new (step 3) |
 | `TestImageName` | The last path element without tag or digest; a registry port is no tag | new (step 3) |
@@ -1947,26 +1930,22 @@ a fake with two buffers as writers; the clock steps by a fixed amount per readin
 | `TestAssertRecordsTheFindings` | A good tool records nothing; a bad one records one report that holds every finding | new, plan AF |
 | `TestYamlFields` | A field with no tag has the lower-cased name, a tag's options other than inline are ignored, `-` and an unexported field are skipped, and a non-struct has no fields | new, plan AF |
 
-### internal/terminal, terminal_test.go, terminal_linux_test.go, console_windows_test.go
+### internal/terminal, terminal_test.go, terminal_linux_test.go
 
 Internal test package, since `TestCatchInterruptRestores` reaches the unexported `catchInterrupt`.
-`terminal_linux_test.go` and `console_windows_test.go` are built on their platform only.
+`terminal_linux_test.go` is built on Linux only.
 
 | Test | What it covers | Source |
 | --- | --- | --- |
-| `TestIsCharDevice` | A regular file, both ends of a pipe, a closed file and a nil file are not character devices; the null device is (skipped there on Windows) | new (T2), moved from `confirm.IsCharDevice` |
+| `TestIsCharDevice` | A regular file, both ends of a pipe, a closed file and a nil file are not character devices; the null device is | new (T2), moved from `confirm.IsCharDevice` |
 | `TestIsTerminalFile` | A regular file, both ends of a pipe, the null device, a closed file and a nil file are no terminal on any platform | new (T2) |
-| `TestEnableVTReturnsRestore` | Off Windows `on` is true; on Windows a file that is no console is false; the restore is callable twice either way | new (T2) |
+| `TestEnableVTReturnsRestore` | `on` is true and the restore is callable twice | new (T2) |
 | `TestCatchInterruptRestores` | Through the two seams: notify got `os.Interrupt` alone on a buffered channel, nothing is stopped before the restore, the restore stops that same channel, and a second call is harmless | new (T2), the catcher lifted from A `cmd/solmq-conn-util/shell.go` `ignoreInterruptWhileAttached` |
 | `TestCatchInterruptReturnsRestore` | The real catcher returns a restore that can be called twice; no signal is sent | new (T2), lifted from A `cmd/solmq-conn-util/shell.go` |
 | `TestIsTerminalFileLinux` | `/dev/zero` is a character device and no terminal; a pty master opened from `/dev/ptmx` is one; skipped where either cannot be opened | new (T2) |
-| `TestEnableVTRestoresTheConsoleMode` | Windows only: on a real console `IsTerminal` is true, `EnableVT` turns escape processing on, and the restore puts back the mode it found; skipped without a console | new (T2), from A `cmd/solmq-conn-util/vt_windows.go` |
 
-`console_windows.go` is built only on Windows and `isterm_other.go` only off Linux and Windows, so
-neither is in the recorded total, which is measured on Linux; `GOOS=windows go vet
-./internal/terminal/` and `GOOS=darwin go vet ./internal/terminal/` check that they compile
-([smoke.md](smoke.md)). `TestEnableVTRestoresTheConsoleMode` runs its console branch only when the
-Windows gate runs in a real console window, which a hosted runner is not.
+`isterm_other.go` is built only off Linux, so it is not in the recorded total, which is measured
+on Linux; `GOOS=darwin go vet ./internal/terminal/` checks that it compiles ([smoke.md](smoke.md)).
 
 ### internal/posture, posture_test.go
 
@@ -2002,5 +1981,4 @@ The last recorded total is 99.8%, from the last step of plan AH (2026-12-20; AI 
 99.6%, B4 and B3 99.5%, B2 99.3%, B1 99.1%, the scaffold 0.0%).
 The `cov` task prints the total into `scripts/logs/cov.log`, and the last recorded `floor:` line
 there is the floor for the next change. The total is measured on Linux, so a file
-built only on Windows or only off Linux and Windows (`internal/terminal/console_windows.go`,
-`internal/terminal/isterm_other.go`) is outside it.
+built only off Linux (`internal/terminal/isterm_other.go`) is outside it.

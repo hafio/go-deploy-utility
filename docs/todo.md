@@ -497,9 +497,6 @@ temporary file in the target directory, the mode set, the write, a sync, the ren
 ### Undecided
 
 - The package's name. Ruled 2026-12-10: `atomicfile`.
-- Behaviour on Windows, where a rename over an open file fails. Ruled 2026-12-10: fail at
-  once, with an error that says to close the program holding the file and to run again; no
-  retry and no write in place.
 
 ### Ruled 2026-12-10 (plan W, docs/design/2026-12-10-plan-atomic-write.md)
 
@@ -954,7 +951,7 @@ Decided 2026-11-14:
 
 ### Scope
 
-- `dev-all.sh` and `dev-all.ps1` accept `--local` and hand it to each tool's script.
+- `dev-all.sh` accepts `--local` and hands it to each tool's script.
 - The notice line follows the flag as well as `GOWORK` and `go.work`.
 - "Develop against a local checkout" and steps 2 to 4 and 7 of "Release and merge order" in
   [consuming.md](consuming.md) are rewritten for the flag.

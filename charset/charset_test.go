@@ -82,7 +82,7 @@ func TestCheckValue(t *testing.T) {
 	}{
 		{"plain", "UTC", ""},
 		{"leading dash", "-Xmx512m", ""},
-		{"embedded tilde", "C:/Users/RUNNER~1/x", ""},
+		{"embedded tilde", "/srv/backup~1/x", ""},
 		{"non-ASCII text", "caf\u00e9", ""},
 		{"a literal U+FFFD is text", "a\ufffdb", ""},
 		{"empty", "", "tool.value is empty"},

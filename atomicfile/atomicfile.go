@@ -28,11 +28,6 @@
 // owner, mode, hard links and extended attributes do not carry over. Replacing a file
 // needs write permission on its directory, not on the file.
 //
-// Windows: the rename is tried once. When it fails, the error says the file may be open
-// in another program and to close it and run again; the previous file stays whole. The
-// permission bits only say whether the file is read-only there; both entries leave it
-// writable.
-//
 // The directory is not synced. After a power loss the directory may still name the old
 // file, which is whole; it never names half a file.
 //
@@ -51,7 +46,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 )
 
 const (
@@ -98,9 +92,6 @@ type ops struct {
 
 	// random is crypto/rand.Read.
 	random func(b []byte) (int, error)
-
-	// goos is runtime.GOOS.
-	goos string
 }
 
 // osOps is the real set of operations.
@@ -118,7 +109,6 @@ func osOps() ops {
 		rename: os.Rename,
 		remove: os.Remove,
 		random: rand.Read,
-		goos:   runtime.GOOS,
 	}
 }
 
@@ -233,34 +223,30 @@ func (o ops) write(path string, r io.Reader, install bool, mode os.FileMode) err
 	}
 
 	closed := false
-	fail := func(step, hint string, err error) error {
+	fail := func(step string, err error) error {
 		if !closed {
 			_ = f.Close()
 		}
 		_ = o.remove(tmp)
-		return fmt.Errorf("atomicfile: cannot %s %q: %w%s", step, path, err, hint)
+		return fmt.Errorf("atomicfile: cannot %s %q: %w", step, path, err)
 	}
 	if install {
 		if err := f.Chmod(mode); err != nil {
-			return fail("set the mode of the temporary file for", "", err)
+			return fail("set the mode of the temporary file for", err)
 		}
 	}
 	if _, err := io.Copy(f, r); err != nil {
-		return fail("write the temporary file for", "", err)
+		return fail("write the temporary file for", err)
 	}
 	if err := f.Sync(); err != nil {
-		return fail("sync the temporary file for", "", err)
+		return fail("sync the temporary file for", err)
 	}
 	closed = true
 	if err := f.Close(); err != nil {
-		return fail("close the temporary file for", "", err)
+		return fail("close the temporary file for", err)
 	}
 	if err := o.rename(tmp, path); err != nil {
-		hint := ""
-		if o.goos == "windows" {
-			hint = "; the file may be open in another program: close it and run again"
-		}
-		return fail("rename the temporary file over", hint, err)
+		return fail("rename the temporary file over", err)
 	}
 	return nil
 }

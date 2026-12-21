@@ -129,8 +129,8 @@ func TestNewRejectsBadInput(t *testing.T) {
 	}
 }
 
-// TestRenderedFormsAreASCII: the notice reaches terminals, logs and PowerShell
-// 5.1, so every rendered form is printable ASCII, with newlines only where the
+// TestRenderedFormsAreASCII: the notice reaches terminals, logs and pasted
+// text, so every rendered form is printable ASCII, with newlines only where the
 // Markdown form joins its lines.
 func TestRenderedFormsAreASCII(t *testing.T) {
 	check := func(what, s string, allowNewline bool) {

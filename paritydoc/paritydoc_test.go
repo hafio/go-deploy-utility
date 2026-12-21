@@ -74,7 +74,7 @@ func TestCheckAcceptsEitherToolsNotice(t *testing.T) {
 	}
 }
 
-// TestCheckCRLF: a Windows checkout passes.
+// TestCheckCRLF: a checkout that converts line ends to CRLF passes.
 func TestCheckCRLF(t *testing.T) {
 	if err := Check([]byte(strings.ReplaceAll(page(t), "\n", "\r\n"))); err != nil {
 		t.Errorf("CRLF page: %v", err)

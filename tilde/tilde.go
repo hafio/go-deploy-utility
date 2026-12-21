@@ -5,10 +5,10 @@
 // secret is never expanded; a reference key names its variable (envref).
 //
 // The rule: "" and a path that does not start with '~' come back as they are, and the
-// home directory is not asked for. A '~' alone, or one followed by '/' or '\', becomes the
-// home directory plus the rest, joined as text, with every backslash of the result turned
-// into '/' (no path/filepath, so the answer is the same on every machine). A '~' followed
-// by anything else is the ~user form, another account's home, and is refused. A home that
+// home directory is not asked for. A '~' alone, or one followed by '/', becomes the
+// home directory plus the rest, joined as text (no path/filepath, so the answer is the
+// same on every machine). A '~' followed by anything else, a backslash included, is the
+// ~user form, another account's home, and is refused. A home that
 // cannot be resolved, is empty or holds whitespace is refused too. No message shows the
 // path: it may be a secret pasted into the wrong key.
 //
@@ -38,10 +38,10 @@ func Expand(field, p string, home func() (string, error)) (string, error) {
 		return p, nil
 	}
 	rest := p[1:]
-	if rest != "" && !strings.ContainsRune(charset.PathSeparators, rune(rest[0])) {
-		return "", fmt.Errorf("%s starts with '~' followed by something other than a path separator; "+
+	if rest != "" && rest[0] != '/' {
+		return "", fmt.Errorf("%s starts with '~' followed by something other than '/'; "+
 			"that is the ~user form, another account's home directory, which is not supported -- "+
-			"write the path out in full", field)
+			"write '~/' and the path, or the path out in full", field)
 	}
 	h, err := home()
 	if err != nil {
@@ -56,5 +56,5 @@ func Expand(field, p string, home func() (string, error)) (string, error) {
 		return "", fmt.Errorf("%s starts with '~', and the home directory %q contains whitespace, "+
 			"which a mount line cannot carry -- write the path out in full", field, h)
 	}
-	return strings.ReplaceAll(h+rest, `\`, "/"), nil
+	return h + rest, nil
 }

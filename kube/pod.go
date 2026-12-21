@@ -138,7 +138,7 @@ func (c *Client) Upload(ctx context.Context, p Pod, dest string, body []byte, mk
 // control character. local is non-empty, holds no control character, does not start with
 // '-' and holds no colon: kubectl reads the first colon of either argument as the end of a
 // pod name and nothing escapes it, so a local path with a colon is refused, with no ./
-// remedy (on Windows, give a relative path). A refusal is runner.ErrNotStarted before
+// remedy. A refusal is runner.ErrNotStarted before
 // anything runs and shows none of the values.
 func (c *Client) CopyTo(ctx context.Context, p Pod, local, dest string) (runner.Result, error) {
 	op := c.op("cp")
@@ -177,8 +177,8 @@ func checkPodCopy(op string, p Pod, local, what, remote string) error {
 			"(the value is not shown)"))
 	case strings.Contains(local, ":"):
 		return notStarted(op, errors.New("the local path holds a colon: kubectl reads the first colon of either "+
-			"argument as the end of a pod name and nothing escapes it, so give a path without a colon (on "+
-			"Windows, a relative path) (the value is not shown)"))
+			"argument as the end of a pod name and nothing escapes it, so give a path without a colon "+
+			"(the value is not shown)"))
 	}
 	return nil
 }

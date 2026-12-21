@@ -189,7 +189,10 @@ func TestConfigCheck(t *testing.T) {
 		{"oc", kube.Config{CLI: "oc"}, "", "", ""},
 		{"cli other program", kube.Config{CLI: "microk8s.kubectl"}, "", "", ""},
 		{"cli absolute", kube.Config{CLI: "/opt/bin/kubectl"}, "", "", ""},
-		{"cli windows", kube.Config{CLI: `C:\Program Files\Kubernetes\kubectl.exe`}, "", "", ""},
+		{"cli with a space", kube.Config{CLI: "/opt/Program Files/kubectl"}, "", "", ""},
+		{"cli drive letter", kube.Config{CLI: `C:\Program Files\Kubernetes\kubectl.exe`}, "CLI",
+			"Config.CLI is a drive-letter or UNC path, which is not supported; give an absolute path that starts " +
+				"with '/', or a bare program name (the value is not shown)", ""},
 		{"cli leading dash", kube.Config{CLI: "-" + marker}, "CLI",
 			"Config.CLI starts with '-', which would be read as a flag (the value is not shown)", ""},
 		{"cli two words", kube.Config{CLI: marker + " x"}, "CLI",

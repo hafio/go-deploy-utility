@@ -130,7 +130,7 @@ func TestMountCheck(t *testing.T) {
 		{"writable", SinkCompose, func(m *Mount) { m.Writable = true }, ""},
 		{"shared relabel", SinkQuadlet, func(m *Mount) { m.Relabel = RelabelShared }, ""},
 		{"private relabel", SinkCompose, func(m *Mount) { m.Relabel = RelabelPrivate }, ""},
-		{"drive root on compose", SinkCompose, func(m *Mount) { m.Source = `C:\x` }, ""},
+		{"drive root on compose", SinkCompose, func(m *Mount) { m.Source = `C:\x` }, "mount.source"},
 		{"drive root on quadlet", SinkQuadlet, func(m *Mount) { m.Source = `C:\x` }, "mount.source"},
 		{"kubernetes", SinkKubernetes, func(*Mount) {}, "mount.source"},
 		{"relative source", SinkCompose, func(m *Mount) { m.Source = "libs " + marker }, "mount.source"},

@@ -94,7 +94,7 @@ func TestCheckComposeVar(t *testing.T) {
 		[]string{"", "1A", "A-B", "A.B", "my secret " + marker, "${" + marker + "}", marker + "=1", "caf\u00e9"})
 }
 
-// TestCheckMountSource: C8 and Q7 per sink, including the drive-letter rows.
+// TestCheckMountSource: C8 and Q7 per sink; a drive-letter or UNC path is refused on every sink.
 func TestCheckMountSource(t *testing.T) {
 	tests := []struct {
 		sink Sink
@@ -105,10 +105,10 @@ func TestCheckMountSource(t *testing.T) {
 		{SinkCompose, "/", true},
 		{SinkCompose, "/opt/a b", true},
 		{SinkCompose, "/opt/a%b", true},
-		{SinkCompose, `C:\x`, true},
-		{SinkCompose, `C:\certs\store.jks`, true},
-		{SinkCompose, "C:/certs/store.jks", true},
-		{SinkCompose, "c:/x", true},
+		{SinkCompose, `C:\x`, false},
+		{SinkCompose, `C:\certs\store.jks`, false},
+		{SinkCompose, "C:/certs/store.jks", false},
+		{SinkCompose, "c:/x", false},
 		{SinkCompose, "", false},
 		{SinkCompose, "relative/x", false},
 		{SinkCompose, "./x", false},
@@ -149,5 +149,23 @@ func TestCheckMountSource(t *testing.T) {
 			continue
 		}
 		expectRefusal(t, "CheckMountSource", tc.in, f, true)
+	}
+}
+
+// TestCheckMountSourceDriveAndUNCMessage: a drive-letter or UNC source is refused on both
+// sinks that take a host path, naming the field, the rule and the remedy without the value.
+func TestCheckMountSourceDriveAndUNCMessage(t *testing.T) {
+	for _, sink := range []Sink{SinkCompose, SinkQuadlet} {
+		for _, in := range []string{`C:\x`, "c:/x", `\\server\share`} {
+			f := CheckMountSource(sink, in)
+			if f == nil {
+				t.Errorf("CheckMountSource(%v, %q) accepted, want a refusal", sink, in)
+				continue
+			}
+			if f.Field != "mount source" || !strings.Contains(f.Rule, "start with '/'") ||
+				!strings.Contains(f.Rule, "drive-letter or UNC") {
+				t.Errorf("CheckMountSource(%v, %q) = %v, want the field, the '/' remedy and the drive-letter reason", sink, in, f)
+			}
+		}
 	}
 }

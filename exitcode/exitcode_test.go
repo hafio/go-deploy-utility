@@ -48,10 +48,8 @@ func TestChildExitKeepsItsMessage(t *testing.T) {
 // negative is meaningless to both operating systems the tools run on. Go reports -1
 // for a signalled child, so without the guard a killed session would call os.Exit(-1).
 //
-// The two platforms produce different codes for a Kill -- Unix signals (-1 from
-// ExitCode) where Windows terminates with a real status -- so the assertion is the
-// portable property rather than a number: whatever comes back is a status a process
-// can legally exit with.
+// A Kill gives -1 from ExitCode, so the assertion is the property rather than a number:
+// whatever comes back is a status a process can legally exit with.
 func TestExitCodeIsNeverNegative(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run", "^TestHelperExitProcess$")
 	cmd.Env = append(os.Environ(), exitCodeVar+"=block")
@@ -102,8 +100,7 @@ func TestUsageErrorKeepsItsMessage(t *testing.T) {
 // TestHelperExitProcess is not a test: it is the child process childStatusError and
 // TestExitCodeIsNeverNegative start. This is the standard os/exec helper-process
 // pattern -- the test binary re-executes itself -- because a real *exec.ExitError
-// cannot be built by hand (only os/exec fills in its ProcessState) and no one command
-// spells "exit 7" on both Windows and Linux.
+// cannot be built by hand (only os/exec fills in its ProcessState).
 //
 // A numeric value exits with that status. The value "block" instead waits to be
 // killed, which is how the signalled-child branch is reached; the sleep is a

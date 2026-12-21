@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -425,9 +424,7 @@ func TestCheckInterval(t *testing.T) {
 }
 
 // TestCanRedraw: a regular file is never redrawn; a character device (the null
-// device on Unix) is, once its console takes escape sequences. On Windows the null
-// device is a character device but no console, so enableVT refuses it and the loop
-// appends.
+// device) is, once its terminal takes escape sequences.
 func TestCanRedraw(t *testing.T) {
 	f, err := os.Create(filepath.Join(t.TempDir(), "out"))
 	if err != nil {
@@ -454,8 +451,8 @@ func TestCanRedraw(t *testing.T) {
 	}
 	defer null.Close()
 	if fi, _ := null.Stat(); fi.Mode()&os.ModeCharDevice != 0 {
-		if want := runtime.GOOS != "windows"; CanRedraw(null) != want {
-			t.Errorf("CanRedraw(%s) = %v on %s, want %v", os.DevNull, !want, runtime.GOOS, want)
+		if !CanRedraw(null) {
+			t.Errorf("CanRedraw(%s) = false, want true", os.DevNull)
 		}
 	}
 }

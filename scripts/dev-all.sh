@@ -3,7 +3,6 @@
 # go-deploy-utility first (it lands first), then solmq-conn-util, then solace-util;
 # and move both tools' pin on this module. Committed, but outside the dev-script
 # contract: CI never calls it, since a runner checks out only this repo.
-# dev-all.ps1 is its Windows mirror.
 #
 #   ./scripts/dev-all.sh all scan
 #   ./scripts/dev-all.sh regen all scan cov

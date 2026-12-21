@@ -131,11 +131,11 @@ environment provider.
 `quadlet.Unit.Render` has no tool calling it yet (docs/design/2026-12-05-plan-r4-quadlet.md), so
 these checks write a unit from the goldens in `containerart/quadlet/testdata` (copy one to a scratch
 directory and edit the values) and give it to a real podman. Podman 5.6 is the release the deny list
-was written against; run each row on the oldest podman each tool supports too (A 4.5, B 4.7).
+was written against; run each row on the oldest podman each tool supports too (A 4.6, B 4.7).
 
 - [ ] `Label="k=v"` read like `Environment="k=v"` (Q4): `podman inspect` shows the label value
-      with `%` and `$` as written (`edges.golden`), at 4.5.
-- [ ] `Network=private` (R4 open 1, plan AG): the unit starts on 4.5 and 4.7, rootless and rootful,
+      with `%` and `$` as written (`edges.golden`), at 4.6.
+- [ ] `Network=private` (R4 open 1, plan AG): the unit starts on 4.6 and 4.7, rootless and rootful,
       and `podman inspect` shows the network podman picks for each mode; `Network=pasta` on 5.x
       (`lean_rootful.golden`).
 - [ ] `Pull=` and `ReadOnly=true` accepted at the releases the table gives (4.6 and 4.4);
@@ -242,12 +242,10 @@ Run on a Linux host with docker, podman and a cluster context; each row drives `
 - [ ] Attach `docker exec -it`, `podman exec -it` and `kubectl exec -it` to a shell on Linux; type
       Ctrl-C inside: the shell sees it, the tool does not exit; `exit 5` returns `Result.ExitCode` 5
       with a nil error.
-- [ ] The same on Windows Terminal and `cmd.exe`: colours and line editing work (console mode set),
-      and the mode is back after the session.
 - [ ] A session whose terminal is closed under it ends with a code, not a hang.
 - [x] `GOOS=darwin go vet ./internal/terminal/` compiles `isterm_other.go`, which no gate here builds;
       the owner runs it once before the tag, and B's darwin build compiles it at adoption. Passed
-      2026-12-07 at T2 (with `GOOS=windows go vet ./internal/terminal/ ./watch/`); run again before
+      2026-12-07 at T2; run again before
       the tag if `isterm_other.go` changes.
 
 ## T3: `systemd.Client` (not yet run)
@@ -274,12 +272,12 @@ over `runner.Exec` from a scratch program until the first tool adopts it.
 
 ## T4: `podman.Client` (not yet run)
 
-Run on a Linux host with rootless podman, on a 4.7 or later and a pre-4.7 host (and a 4.5 host for row
+Run on a Linux host with rootless podman, on a 4.7 or later and a pre-4.7 host (and a 4.6 host for row
 1); each row drives the `Client` over `runner.Exec` from a scratch program until the first tool adopts it.
 
 - [ ] 4.7 and a pre-4.7 host: `CreateSecret` twice leaves one secret with the identity's labels, and
-      `secret ls` shows UPDATED. On a 4.5 host, record that `secret create --label` and `secret rm
-      --ignore` exist (both tools document 4.5 as their floor; not verified on a host).
+      `secret ls` shows UPDATED. On a 4.6 host, record that `secret create --label` and `secret rm
+      --ignore` exist (4.6 is solmq-conn-util's floor; not verified on a host).
 - [ ] `SecretMatches` after `CreateSecret` is true; after changing the value false; on 4.6 false with
       no `--showsecret` run (no error on stderr).
 - [ ] `SecretIDs` against a secret created by hand with no labels. Record
@@ -291,7 +289,7 @@ Run on a Linux host with rootless podman, on a 4.7 or later and a pre-4.7 host (
       rootful; the output matches `podman info` by hand, and rootful gives empty
       halves.
 - [ ] `Unshare` `test -w` on a bind source owned by a mapped uid.
-- [ ] A remote podman machine (macOS or Windows): `CreateSecret` works, the quadlet path does not
+- [ ] A remote podman machine (macOS): `CreateSecret` works, the quadlet path does not
       apply.
 
 ## T5: `rootless.Host` (not yet run)
@@ -436,7 +434,7 @@ read-only one) for the refusal rows.
 - [ ] `Attach` with `Stdin` and `TTY` to a pod, then `exit 5`: the `Result` carries 5 and the
       error is nil; Ctrl-C reaches the child and not the tool.
 - [ ] `CopyTo` and `CopyFrom` of a file and of a directory, with `-c`: what kubectl says for a
-      local path with a colon (`./a:b`, and `C:\x` on Windows), to confirm the refusal is right
+      local path with a colon (`./a:b`), to confirm the refusal is right
       to make; a colon in the path inside the pod works.
 - [ ] `Logs` with `FromNow` and `Follow` (`logs -f --tail 0`) on kubectl, docker and podman:
       no line already logged is printed and a line logged afterwards is.
@@ -486,8 +484,7 @@ with no grant, and a cluster that holds custom resources and a Secret in the nam
 ## W: `atomicfile` (not yet run)
 
 Run each row from a scratch program that calls the entry until the first tool adopts the package.
-Use rootless and rootful podman for the quadlet rows, and a Windows host for the Windows rows; the
-first Windows run of the package's tests is the tag pipeline's Windows runner.
+Use rootless and rootful podman for the quadlet rows.
 
 - [ ] `Install` of a unit into the real quadlet directory, rootless and rootful: the file is 0600,
       the directory it created is 0755, the quadlet generator still reads the unit after
@@ -500,10 +497,6 @@ first Windows run of the package's tests is the tag pipeline's Windows runner.
       destination is untouched.
 - [ ] `Output` into a directory the user may not write, with the file itself writable: refused,
       since a rename needs the directory.
-- [ ] On Windows, each of `Output`, `Install` and `InstallFrom`: a plain write works (in particular
-      `Chmod` on the open temporary file), and a target open in another program fails at once with
-      the hint, the previous file whole and no `.atomicfile-*.tmp` left.
-- [ ] On Windows, where creating a link needs a privilege, the link rows skip rather than fail.
 - [ ] An interrupted write (kill the process during a large `InstallFrom`) leaves the previous file
       whole and at most one `.atomicfile-*.tmp` beside it, which no directory reader picks up.
 
@@ -528,9 +521,9 @@ last row waits until a tool has adopted `goldentest.Diff`.
 
 ## AC: the `output` package (not yet run)
 
-Run on a Linux terminal and in a PowerShell 5.1 console, from a scratch program that prints the
+Run on a Linux terminal, from a scratch program that prints the
 five screens of docs/design/2026-12-11-plan-output.md ("The look") through `output.Sink`, until
-the first tool adopts the package. Compare each screen with the plan, once per terminal.
+the first tool adopts the package. Compare each screen with the plan.
 
 - [ ] Screen 1, 2 and 5 (stderr): the tags line up in one column, a `::` step ends under the `]`
       of the tags above it, and the further lines of a marked row sit behind `>`.
@@ -553,11 +546,10 @@ Run from a scratch program that calls `Choose` with three choices, until the fir
 - [ ] At a real terminal: the heading, the three numbered lines and `Choose [1-3]: ` appear in one
       block; `2` returns index 1; a reply of `0`, `4` or `x` is a `*ChoiceError` that names the
       reply; Ctrl-D is `confirm.ErrNoReply`.
-- [ ] Under a mintty-style shell (Git Bash), where stdin is a pipe: record whether the terminal
-      test sees a terminal. If it does not, `Choose` returns an error that answers
-      `errors.Is(err, confirm.ErrNotTerminal)` and writes and reads nothing; if it does, the reply is read as at a real terminal.
+- [ ] With stdin a pipe: `Choose` returns an error that answers
+      `errors.Is(err, confirm.ErrNotTerminal)` and writes and reads nothing.
 - [ ] A `Choose` right after an `Ask` in the same run reads the next line, not a line the first
-      read lost, at a real terminal and under the mintty-style shell.
+      read lost, at a real terminal.
 
 ## AF: a Service with two named ports (not yet run)
 
@@ -580,7 +572,7 @@ edit the values).
       and `CpusetCpus` both set.
 - [ ] Docker: `extra_hosts` with an IPv4 address, an IPv6 address and `host-gateway` all land in
       `/etc/hosts` inside the container, and the two names of one address both resolve.
-- [ ] Podman: `PodmanArgs=--cpus=` is accepted on 4.5 and 4.7, rootless and rootful;
+- [ ] Podman: `PodmanArgs=--cpus=` is accepted on 4.6 and 4.7, rootless and rootful;
       `podman inspect` shows the CPU quota.
 - [ ] Podman: `AddHost=` (`hosts_cpu.golden`) is accepted on 5.3, rootless and rootful, with an
       IPv4 address, an IPv6 address and `host-gateway`; `podman exec` shows the `/etc/hosts`
@@ -588,7 +580,7 @@ edit the values).
 - [ ] Podman: the same unit on a podman below 5.3: record what `systemctl --user daemon-reload`
       and the quadlet generator (`/usr/libexec/podman/quadlet --dryrun`) report. A unit with
       extra hosts has 5.3 as its oldest podman.
-- [ ] Podman: `Network=private` (an empty network) starts on 4.5 and 4.7, rootless and rootful.
+- [ ] Podman: `Network=private` (an empty network) starts on 4.6 and 4.7, rootless and rootful.
 - [ ] Extra hosts under the `host` and `none` networks (compose and quadlet): the lines are
       written and the container starts; note what each engine does with them.
 - [ ] Environment names with `-` and `.` (`redundancy_group_node_solace-primary_connectvia`,
@@ -602,9 +594,10 @@ edit the values).
       golden, with the same result as before the change.
 - [ ] After adoption, `version` in both tools: the first line, an empty line, then
       `Supported by Solace Professional Services only`.
-- [ ] After adoption, an env file with `resources.cpu: 1.5` and an `extraHosts` entry at
-      `host-gateway` on docker and on podman: the container has the CPU limit and the
-      `/etc/hosts` line.
+- [ ] After adoption, an env file with an `extraHosts` entry at `host-gateway` on docker and on
+      podman, in both tools, and `resources.cpu: 1.5` in solmq-conn-util (solace-util takes
+      `cpuset` only): the container has the `/etc/hosts` line, and in solmq-conn-util the CPU
+      limit.
 - [ ] After adoption, the same `extraHosts` list on Kubernetes in solmq-conn-util: `validate`
       fails on the `host-gateway` entry, `deploy` leaves it out without a word, and the pod's
       `hostAliases` hold only the other entries. solace-util refuses `extraHosts` on Kubernetes
@@ -684,7 +677,7 @@ Both tools, from the `adopt/go-deploy-utility` branch.
 Use two throwaway git checkouts, each with a committed `go.mod`, a `docs/parity.md` with a
 support notice, a `go.work` and an executable `scripts/dev.sh`, on branch
 `adopt/go-deploy-utility`, named by `DEV_ALL_SOLMQ_DIR` and `DEV_ALL_SOLACE_UTIL_DIR`.
-Run each check with `dev-all.sh` and with `dev-all.ps1`.
+Run each check with `dev-all.sh`.
 
 - [ ] An unrelated uncommitted line in one tool's `go.mod`: `pin v1.9.9` exits 2 naming that tool
       and file, and `git status` in both tools shows nothing more than before.

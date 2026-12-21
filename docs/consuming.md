@@ -101,8 +101,7 @@ staying below v1 keeps its API free to change in step with them.
 
 Both tools adopt a change through their `go.work` before this repo is tagged,
 so a tag is cut only once all three pass together. `scripts/dev-all.sh` runs
-the steps across the three repos, and `scripts/dev-all.ps1` is its Windows
-mirror with the same words.
+the steps across the three repos.
 
 1. Make the change in this repo, committed or not, and leave it untagged.
 2. Run `./scripts/dev-all.sh pin v0.x.y`. It sets each tool's `require` to the
@@ -117,15 +116,13 @@ mirror with the same words.
 3. Adopt the change in each tool on its adoption branch. A change to the parity
    body must hold in both tools before step 5; an additive API change can be
    adopted later, since the tools still build without using it.
-4. Run `./scripts/dev-all.sh regen all scan cov` until all three pass, and
-   `.\scripts\dev-all.ps1 regen all scan cov` on Windows.
-5. In this repo, run `GOWORK=off ./scripts/dev.sh full` on a clean checkout and
-   `.\scripts\dev.ps1 full` on a Windows clean checkout, since the tag
-   pipeline runs the gates on both. Commit, then tag `v0.x.y` and push the tag.
+4. Run `./scripts/dev-all.sh regen all scan cov` until all three pass.
+5. In this repo, run `GOWORK=off ./scripts/dev.sh full` on a clean checkout,
+   since the tag pipeline runs the gates there. Commit, then tag `v0.x.y` and push the tag.
    The tag pipeline runs the gates and publishes a notes-only release.
 6. Run `./scripts/dev-all.sh resolve`, which runs `GOWORK=off go mod tidy` in
    each tool to write `go.sum` from the module proxy.
-7. Run `GOWORK=off ./scripts/dev-all.sh all scan`, and the same on Windows, so
+7. Run `GOWORK=off ./scripts/dev-all.sh all scan`, so
    each tool is checked against the published tag instead of this checkout.
 8. Commit each tool, merge its adoption branch to `main`, then tag the tool as
    usual.

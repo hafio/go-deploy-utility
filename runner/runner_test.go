@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -122,7 +121,7 @@ func TestHelperProcess(t *testing.T) {
 }
 
 // regularFile reports whether f is a plain file rather than a pipe. Go reports an
-// anonymous pipe as ModeNamedPipe on Windows and unix alike.
+// anonymous pipe as ModeNamedPipe.
 func regularFile(f *os.File) bool {
 	fi, err := f.Stat()
 	return err == nil && fi.Mode().IsRegular()
@@ -788,12 +787,7 @@ func TestResolveMissingBinaryIsActionable(t *testing.T) {
 func writeProbe(t *testing.T, dir string) string {
 	t.Helper()
 	base := "go-deploy-utility-cwd-probe"
-	file, body, mode := base, "#!/bin/sh\nexit 0\n", os.FileMode(0o755)
-	if runtime.GOOS == "windows" {
-		// Windows resolves by PATHEXT; .bat is in the default list.
-		file, body, mode = base+".bat", "@echo off\r\nexit /b 0\r\n", 0o666
-	}
-	if err := os.WriteFile(filepath.Join(dir, file), []byte(body), mode); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, base), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatalf("writing the probe: %v", err)
 	}
 	return base
@@ -807,9 +801,8 @@ func TestResolveRefusesCurrentDirectory(t *testing.T) {
 	base := writeProbe(t, dir)
 	t.Chdir(dir)
 
-	// Which layer stops it depends on the host: Windows resolves the current directory
-	// implicitly and Go reports exec.ErrDot; unix does not resolve it at all unless "."
-	// is on PATH (TestResolveRefusesARelativeResult forces that case).
+	// Nothing resolves the current directory unless "." is on PATH
+	// (TestResolveRefusesARelativeResult forces that case).
 	_, lookErr := exec.LookPath(base)
 	err := (Exec{}).Run(context.Background(), Cmd{Argv: []string{base, "arg"}}, nil, nil)
 	if err == nil {
@@ -962,12 +955,9 @@ func TestResolveRefusesARelativeResult(t *testing.T) {
 }
 
 // TestCancelInterruptsBeforeKill: a cancelled child is interrupted first, so it can stop
-// cleanly. Windows cannot send an interrupt; there the kill at the end of the grace
+// cleanly. Where an interrupt cannot be sent, the kill at the end of the grace
 // period is the only stop, which TestCancelKillsAfterGrace covers.
 func TestCancelInterruptsBeforeKill(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("an interrupt cannot be sent to a child process on Windows")
-	}
 	helperOn(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -1071,8 +1061,7 @@ func TestSuccessfulExitWithAHeldPipeSucceeds(t *testing.T) {
 	helperOn(t)
 	start := time.Now()
 	out, err := combined(context.Background(), Exec{Grace: 200 * time.Millisecond}, Cmd{Argv: helperArgv(t, "orphan")})
-	// The grandchild would otherwise outlive the test by its sleep, and on Windows a
-	// running copy of the test binary keeps it locked against go test's cleanup.
+	// The grandchild would otherwise outlive the test by its sleep.
 	var pid int
 	if _, scanErr := fmt.Sscanf(out, "grandchild=%d", &pid); scanErr == nil {
 		if p, findErr := os.FindProcess(pid); findErr == nil {
@@ -1119,8 +1108,7 @@ func TestOutputStreamsStderrLive(t *testing.T) {
 }
 
 // TestOSAttachSignalledChildIsFailure: a session killed by a signal reports -1 from
-// os/exec, which no caller can exit with; Attach reports exitcode.Failure. On Windows the
-// kill sets a real status of 1, which is the same answer.
+// os/exec, which no caller can exit with; Attach reports exitcode.Failure.
 func TestOSAttachSignalledChildIsFailure(t *testing.T) {
 	helperOn(t)
 	stdin, stdout, stderr := attachFiles(t)
@@ -1135,9 +1123,6 @@ func TestOSAttachSignalledChildIsFailure(t *testing.T) {
 func TestAttachStartFailureIsAnError(t *testing.T) {
 	dir := t.TempDir()
 	name := filepath.Join(dir, "not-a-program")
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
 	if err := os.WriteFile(name, []byte("not a program\n"), 0o755); err != nil {
 		t.Fatalf("writing the file: %v", err)
 	}

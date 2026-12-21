@@ -22,17 +22,15 @@ import (
 // and rendered compose and quadlet artifacts, so they are refused at the boundary
 // instead of being escaped correctly by every consumer forever.
 //
-// Backslash is included, which means a Windows path cannot appear in any token.
-// That is not a loss for argv[0], which may not be a path at all, and a flag value
-// takes forward slashes: kubectl, docker and podman all accept
-// `C:/Users/you/.kube/config`. The error message says so.
+// Backslash is included: it is the escape character of a quadlet unit and of a
+// compose quoted string, so it cannot appear in any token. A path is written with
+// forward slashes. The error message says so.
 //
 // Tilde is deliberately not included, and the reason is positional. A leading
 // tilde is refused by its own rule, because nothing downstream expands one: exec
 // involves no shell, so `--kubeconfig ~/kc` would hand the CLI a directory
-// literally named `~`. An embedded tilde has to be allowed, because a real
-// Windows home directory is routinely an 8.3 short name (`C:/Users/RUNNER~1/...`),
-// which is also what a tool's own leading-tilde expansion produces there.
+// literally named `~`. An embedded tilde has to be allowed, because a
+// directory or file name may hold one (`backup~1/x`).
 //
 // A tool's host-path gate may derive its own set from this one, so the charset
 // keeps a single definition.
@@ -40,8 +38,8 @@ const UnsafeChars = "\"'`$;|&<>()*?[]{}#!\\"
 
 // PathSeparators are the characters that make a token a path rather than a bare
 // name. Both are rejected on every platform: an env file that ships alongside a
-// `./kubectl` must not be able to point at it, and a Windows-only check would let
-// the same file do exactly that when carried to Linux.
+// `./kubectl` must not be able to point at it, and a check on one separator
+// alone would let the same file do exactly that with the other.
 const PathSeparators = `/\`
 
 // IsControl reports the control characters no token may carry: C0, DEL and C1,
@@ -112,10 +110,10 @@ func CheckValue(field, v string) error {
 // compose volume, a quadlet Volume= line, a file the tool opens). It runs after the
 // tool has expanded a leading '~' and before a relative path is rebased. The path must
 // be valid UTF-8 and hold no control, invisible or whitespace character, none of
-// UnsafeChars except the backslash (a Windows path is a path), and no leading '~': one
-// that survives the expansion would name a directory literally called '~'. An embedded
-// '~' is an 8.3 short name and passes, and so does a colon: the renderer decides what a
-// colon does to its line.
+// UnsafeChars (a backslash included, which is the escape character of a quadlet unit
+// and of a compose quoted string), and no leading '~': one that survives the expansion
+// would name a directory literally called '~'. An embedded '~' passes, and so does a
+// colon: the renderer decides what a colon does to its line.
 //
 // An empty path passes: whether a field may be empty is the mandatory-field check's
 // question. field names the value in the message; the message never shows the path.
@@ -138,6 +136,10 @@ func CheckHostPath(field, p string) error {
 	if j := strings.IndexFunc(p, IsSpace); j >= 0 {
 		return fmt.Errorf("%s contains whitespace at offset %d; a mount line is written as "+
 			"source:target:options on one line, so a path with a space cannot be delimited", field, j)
+	}
+	if j := strings.IndexByte(p, '\\'); j >= 0 {
+		return fmt.Errorf("%s contains a backslash at offset %d; it is the escape character of a quadlet "+
+			"unit and a compose string, so write the path with forward slashes", field, j)
 	}
 	if j := strings.IndexAny(p, strings.ReplaceAll(UnsafeChars, `\`, "")); j >= 0 {
 		return fmt.Errorf("%s contains a character from the unsafe set at offset %d; it is written verbatim "+

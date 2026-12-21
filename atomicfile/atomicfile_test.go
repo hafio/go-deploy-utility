@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -682,38 +681,9 @@ func TestFailingSteps(t *testing.T) {
 	}
 }
 
-// TestWindowsHint: a rename error carries the hint about another program only when the
-// seam says windows.
-func TestWindowsHint(t *testing.T) {
-	cases := []struct {
-		goos string
-		want bool
-	}{
-		{"windows", true},
-		{"linux", false},
-	}
-	for _, c := range cases {
-		t.Run(c.goos, func(t *testing.T) {
-			dir := t.TempDir()
-			path := filepath.Join(dir, "target")
-			o, _ := seam("rename")
-			o.goos = c.goos
-			err := o.output(path, strings.NewReader("x"))
-			assertErrHas(t, err, "rename")
-			if got := strings.Contains(err.Error(), "open in another program"); got != c.want {
-				t.Errorf("hint present = %v for %s; want %v (error %q)", got, c.goos, c.want, err)
-			}
-			assertDir(t, dir)
-		})
-	}
-}
-
 // TestConcurrentWritesLeaveOneWholeContent: two goroutines writing one path at once end
 // with one of the two contents, whole, and no temporary file.
 func TestConcurrentWritesLeaveOneWholeContent(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a rename over a file another writer has just opened can fail on Windows")
-	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "out")
 	contents := []string{strings.Repeat("first ", 5000), strings.Repeat("second ", 5000)}

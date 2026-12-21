@@ -136,10 +136,10 @@ func Code(err error) int {
 // is meaningful only when ok is true.
 //
 // A child killed by a signal reports -1, which os.Exit cannot take, so the status is
-// returned with `code > 0` as the ok answer rather than through a branch: the
-// signalled case is unreachable on Windows (TerminateProcess sets a real status), so
-// a branch for it would be code no local coverage run could ever enter. One
-// expression says the same thing and is exercised by every caller that gets here.
+// returned with `code > 0` as the ok answer rather than through a branch: a
+// branch for the signalled case would be code no local coverage run could reliably
+// enter. One expression says the same thing and is exercised by every caller that gets
+// here.
 func ChildStatus(err error) (code int, ok bool) {
 	var marked childExitError
 	if !errors.As(err, &marked) {

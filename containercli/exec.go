@@ -121,8 +121,7 @@ func (c *Client) CopyFrom(ctx context.Context, name, remote, local string) (runn
 }
 
 // checkCopy holds the container name, the local path and the path in the container
-// (what names it) to their rules. A local path that starts with '/' is absolute on every
-// host, and filepath.IsAbs adds the drive and share paths of Windows.
+// (what names it) to their rules. A local path that starts with '/' is absolute.
 func checkCopy(op, name, local, what, remote string) error {
 	if err := checkContainerName(op, name); err != nil {
 		return err

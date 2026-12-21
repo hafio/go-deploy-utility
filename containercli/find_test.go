@@ -163,17 +163,17 @@ func TestConfigNotice(t *testing.T) {
 }
 
 // TestCLIRunsTheProgram: on both engines every command runs Config.CLI as Argv[0], a
-// Windows path with a space included, never through a shell; the compose plugin runs
+// path with a space included, never through a shell; the compose plugin runs
 // `<cli> compose`, standalone stays docker-compose, and ops name the base name.
 func TestCLIRunsTheProgram(t *testing.T) {
 	ctx := context.Background()
-	const win = `C:\Program Files\Docker\docker.exe`
+	const spaced = "/opt/Program Files/Docker/docker"
 	for _, tt := range []struct {
 		cfg  containercli.Config
 		want []string
 		op   string
 	}{
-		{containercli.Config{Engine: containercli.Docker, CLI: win}, []string{win, "ps"}, "docker info"},
+		{containercli.Config{Engine: containercli.Docker, CLI: spaced}, []string{spaced, "ps"}, "docker info"},
 		{containercli.Config{Engine: containercli.Docker, CLI: "nerdctl"}, []string{"nerdctl", "ps"}, "nerdctl info"},
 		{containercli.Config{Engine: containercli.Podman, CLI: "/opt/bin/podman"}, []string{"/opt/bin/podman", "ps"},
 			"podman info"},
@@ -189,12 +189,12 @@ func TestCLIRunsTheProgram(t *testing.T) {
 		}
 	}
 
-	r := newRig(t, containercli.Config{Engine: containercli.Docker, CLI: win, Compose: "plugin"}, nil)
+	r := newRig(t, containercli.Config{Engine: containercli.Docker, CLI: spaced, Compose: "plugin"}, nil)
 	res, err := r.client.ComposeVersion(ctx)
-	if err != nil || !slices.Equal(res.Argv, []string{win, "compose", "version"}) {
+	if err != nil || !slices.Equal(res.Argv, []string{spaced, "compose", "version"}) {
 		t.Errorf("plugin compose = %q, %v; want <cli> compose version", res.Argv, err)
 	}
-	r = newRig(t, containercli.Config{Engine: containercli.Docker, CLI: win, Compose: "standalone"}, nil)
+	r = newRig(t, containercli.Config{Engine: containercli.Docker, CLI: spaced, Compose: "standalone"}, nil)
 	res, err = r.client.ComposeVersion(ctx)
 	if err != nil || !slices.Equal(res.Argv, []string{"docker-compose", "version"}) {
 		t.Errorf("standalone compose = %q, %v; want docker-compose version", res.Argv, err)

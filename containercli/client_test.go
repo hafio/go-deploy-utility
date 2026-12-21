@@ -199,15 +199,19 @@ func TestConfigCheck(t *testing.T) {
 		{"docker cli word", containercli.Config{Engine: dk, CLI: "docker"}, "", ""},
 		{"docker cli other program", containercli.Config{Engine: dk, CLI: "nerdctl"}, "", ""},
 		{"docker cli absolute", containercli.Config{Engine: dk, CLI: "/opt/bin/docker"}, "", ""},
-		{"docker cli windows", containercli.Config{Engine: dk, CLI: `C:\Program Files\Docker\docker.exe`}, "", ""},
-		{"docker cli windows x86", containercli.Config{Engine: dk, CLI: `C:\Program Files (x86)\Docker\docker.exe`},
-			"", ""},
+		{"docker cli path with a space", containercli.Config{Engine: dk, CLI: "/opt/Program Files/docker"}, "", ""},
+		{"docker cli drive letter", containercli.Config{Engine: dk, CLI: `C:\Program Files\Docker\docker.exe`}, "CLI",
+			"Config.CLI is a drive-letter or UNC path, which is not supported; give an absolute path that starts " +
+				"with '/', or a bare program name (the value is not shown)"},
+		{"docker cli UNC", containercli.Config{Engine: dk, CLI: `\\host\share\docker.exe`}, "CLI",
+			"Config.CLI is a drive-letter or UNC path, which is not supported; give an absolute path that starts " +
+				"with '/', or a bare program name (the value is not shown)"},
 		{"docker cli leading dash", containercli.Config{Engine: dk, CLI: "-" + marker}, "CLI",
 			"Config.CLI starts with '-', which would be read as a flag (the value is not shown)"},
 		{"docker cli relative path", containercli.Config{Engine: dk, CLI: "./" + marker}, "CLI",
 			"Config.CLI is a relative path; give a bare program name, or an absolute path (the value is not shown)"},
 		{"docker cli drive relative", containercli.Config{Engine: dk, CLI: "C:" + marker}, "CLI",
-			"Config.CLI holds a ':', which makes a bare name a drive-relative path; give a bare program name, " +
+			"Config.CLI holds a ':', which a bare program name may not; give a bare program name, " +
 				"or an absolute path (the value is not shown)"},
 		{"docker cli two words", containercli.Config{Engine: dk, CLI: marker + " x"}, "CLI",
 			"Config.CLI is not one word: no whitespace, control, invisible or shell character, and no leading " +
@@ -220,7 +224,7 @@ func TestConfigCheck(t *testing.T) {
 		{"docker cli path with a tab", containercli.Config{Engine: dk, CLI: "/opt/" + marker + "\tx/docker"}, "CLI",
 			"Config.CLI holds a control character (the value is not shown)"},
 		{"docker cli sudo", containercli.Config{Engine: dk, CLI: "SUDO.exe"}, "CLI", wrapper},
-		{"docker cli path to doas", containercli.Config{Engine: dk, CLI: `C:\tools\doas.EXE`}, "CLI", wrapper},
+		{"docker cli path to doas", containercli.Config{Engine: dk, CLI: "/opt/tools/doas.EXE"}, "CLI", wrapper},
 		{"compose plugin", containercli.Config{Engine: dk, Compose: "plugin"}, "", ""},
 		{"compose standalone", containercli.Config{Engine: dk, Compose: "standalone"}, "", ""},
 		{"compose other", containercli.Config{Engine: dk, Compose: marker}, "Compose",

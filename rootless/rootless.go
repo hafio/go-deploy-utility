@@ -36,7 +36,7 @@ const (
 // rootful is the tool's setting that asks for it, false when unset, and key is how
 // the tool names that setting in its config, such as "podman.rootful", for the
 // refusals; for a tool that embeds the shared blocks it is envblock.KeyRootful. euid is
-// the effective uid, or -1 where there is none (Windows).
+// the effective uid, or -1 where the host has no effective uid.
 //
 // An ordinary user deploys rootless as itself, and asking for rootful as one is
 // refused, since rootful needs root. Root deploys rootful only when asked; root

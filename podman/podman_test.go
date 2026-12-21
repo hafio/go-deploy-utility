@@ -4,7 +4,6 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -148,15 +147,8 @@ func homeAt(dir string) func() (string, error) {
 	return func() (string, error) { return dir, nil }
 }
 
-// abs is the slash path p made absolute on the OS running the test. Windows calls
-// a path absolute only with a drive, so it gains "C:" there, as an
-// XDG_CONFIG_HOME set on that host would carry.
-func abs(p string) string {
-	if runtime.GOOS == "windows" {
-		return "C:" + filepath.FromSlash(p)
-	}
-	return p
-}
+// abs is the slash path p, which is absolute on the OS running the test.
+func abs(p string) string { return p }
 
 // TestQuadletDir: rootful is fixed; rootless follows XDG_CONFIG_HOME and falls back
 // to <home>/.config (cases from solmq-conn-util's TestResolveQuadletScope and

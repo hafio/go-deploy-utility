@@ -70,7 +70,7 @@ func TestCheckRejectsAnythingElseBetweenTitleAndNotice(t *testing.T) {
 	}
 }
 
-// TestCheckCRLF: a Windows checkout with CRLF endings passes, mixed endings too.
+// TestCheckCRLF: a checkout that converts line ends to CRLF passes, mixed endings too.
 func TestCheckCRLF(t *testing.T) {
 	n := testNotice(t)
 	crlf := strings.ReplaceAll(handWritten(n), "\n", "\r\n")

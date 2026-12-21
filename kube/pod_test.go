@@ -597,7 +597,7 @@ func TestCopyColonRule(t *testing.T) {
 		res, err := r.client.CopyTo(ctx, p, local, "/x")
 		assertRefused(t, r, res, err)
 		assertNoMarker(t, err)
-		for _, w := range []string{"first colon", "end of a pod name", "without a colon", "relative path"} {
+		for _, w := range []string{"first colon", "end of a pod name", "without a colon"} {
 			if !strings.Contains(err.Error(), w) {
 				t.Errorf("err = %q, want it to say %q", err, w)
 			}

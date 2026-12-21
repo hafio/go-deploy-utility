@@ -12,12 +12,10 @@ import (
 //
 // Ctrl-C typed at an attached shell belongs to the shell, not to the tool. Without this,
 // Go's default handling kills the parent: on unix os/exec leaves the child in the
-// parent's process group, so the terminal signals both; on Windows a console Ctrl-C
-// raises CTRL_C_EVENT in every process attached to the console, which os/signal surfaces
-// as the same os.Interrupt. Either way the child already has its own copy straight from
-// the terminal and needs nothing forwarded to it. The only thing to fix is the parent
-// dying first, which would take the session down with it before the engine could
-// restore the console mode it changed.
+// parent's process group, so the terminal signals both. The child already has its own
+// copy straight from the terminal and needs nothing forwarded to it. The only thing to
+// fix is the parent dying first, which would take the session down with it before the
+// engine could restore the terminal.
 //
 // signal.Notify rather than signal.Ignore, and the difference is load-bearing:
 // signal.Ignore sets the disposition to SIG_IGN, and SIG_IGN is inherited across exec,
@@ -26,15 +24,14 @@ import (
 //
 // No draining goroutine: this notifies in order not to act. Delivery to a notified
 // channel is a non-blocking send, so a buffered channel nobody reads simply drops every
-// signal, which is the whole intent. No build tag either: os/signal already maps
-// CTRL_C_EVENT onto os.Interrupt, so one spelling serves both platforms.
+// signal, which is the whole intent.
 //
 // What it covers is narrower than it looks. Once the engine has the terminal it puts the
 // local terminal into raw mode, so Ctrl-C becomes a plain 0x03 byte on the child's stdin
 // and the remote pty turns it into a signal for whatever runs inside the container,
 // which is the behaviour wanted. This covers the gap before raw mode is set, a run where
 // the engine could not get a terminal at all, and keeping the parent alive long enough
-// for the engine to put the console back as it found it.
+// for the engine to put the terminal back as it found it.
 func CatchInterrupt() func() { return catchInterrupt(signal.Notify, signal.Stop) }
 
 // catchInterrupt is CatchInterrupt over its two os/signal calls, so a test can see what

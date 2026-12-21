@@ -3,7 +3,6 @@ package confirm
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -64,9 +63,6 @@ func TestStdinIsTerminalFalseForPipeFileAndClosed(t *testing.T) {
 // TestIsCharDeviceDevNull documents why the default detector must always be
 // replaced in tests: /dev/null counts as a character device.
 func TestIsCharDeviceDevNull(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the Unix case documents the point; NUL's mode is reported differently on Windows")
-	}
 	f, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Skipf("cannot open %s: %v", os.DevNull, err)

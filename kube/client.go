@@ -25,7 +25,7 @@ const programKubectl = "kubectl"
 // Config is what a Client is built from.
 type Config struct {
 	// CLI is the program: empty means `kubectl`; otherwise one program, a bare name
-	// resolved on PATH (`kubectl`, `oc`) or an absolute path (Windows ones too), run
+	// resolved on PATH (`kubectl`, `oc`) or an absolute path, run
 	// directly. It does not start with '-' and is no privilege-escalation wrapper.
 	CLI string
 

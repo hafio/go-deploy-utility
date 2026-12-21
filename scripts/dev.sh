@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Dev tasks for go-deploy-utility. The only place that knows how to build/vet/
-# test/scan this repo. CI calls task names only. Keep dev.ps1 behaviourally
-# identical.
+# test/scan this repo. CI calls task names only.
 #
 # go-deploy-utility is a Go library (init-devops library shape): it ships no
 # image and no binaries, so build is a compile check that writes nothing, and
@@ -228,8 +227,7 @@ TASKS=""
 for a in "$@"; do TASKS="$TASKS $(expand "$a")"; done
 
 # Every name is checked before anything runs, so a typo late in the list fails
-# at once rather than after the tasks ahead of it. Exact and case-sensitive, as
-# dev.ps1's $KnownTasks check.
+# at once rather than after the tasks ahead of it. Exact and case-sensitive.
 COV_QUEUED=""
 for task in $TASKS; do
   type "task_$task" >/dev/null 2>&1 || die "unknown task: $task"

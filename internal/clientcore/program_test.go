@@ -8,13 +8,13 @@ import (
 	"github.com/hafio/go-deploy-utility/internal/clientcore"
 )
 
-// TestCheckProgram: empty, bare names and absolute paths (POSIX, Windows drive, UNC) pass;
-// each other shape is a *ConfigError for CLI that names its rule and never the value.
+// TestCheckProgram: empty, bare names and absolute POSIX paths pass; each other shape, a
+// drive-letter or UNC path included, is a *ConfigError for CLI that names its rule and the
+// remedy and never the value.
 func TestCheckProgram(t *testing.T) {
 	const marker = "hunter2"
 	for _, cli := range []string{"", "docker", "oc", "podman.real", "kubectl.exe", "/usr/bin/docker",
-		`C:\Program Files\Docker\docker.exe`, `C:\Program Files (x86)\Docker\docker.exe`, `c:/tools/kubectl`,
-		`\\host\share\kubectl.exe`, "/opt/with space/docker"} {
+		"/opt/Program Files (x86)/docker", "/opt/with space/docker"} {
 		if err := clientcore.CheckProgram(cli); err != nil {
 			t.Errorf("CheckProgram(%q) = %v, want nil", cli, err)
 		}
@@ -24,6 +24,10 @@ func TestCheckProgram(t *testing.T) {
 		{"relative path", "./" + marker, "relative path"},
 		{"backslash relative", `bin\` + marker, "relative path"},
 		{"drive relative", "C:" + marker, "':'"},
+		{"drive letter with backslash", `C:\` + marker + `\docker.exe`, "drive-letter or UNC path"},
+		{"drive letter with slash", "c:/" + marker + "/kubectl", "give an absolute path that starts with '/'"},
+		{"UNC", `\\host\` + marker + `\kubectl.exe`, "drive-letter or UNC path"},
+		{"path with a backslash", "/opt/" + marker + `\x`, "write the path with forward slashes"},
 		{"whitespace", marker + " x", "not one word"},
 		{"shell character", marker + "$x", "not one word"},
 		{"leading tilde", "~" + marker, "not one word"},
@@ -36,7 +40,7 @@ func TestCheckProgram(t *testing.T) {
 		{"sudo", "sudo", "privilege-escalation"},
 		{"sudo upper with exe", "SUDO.EXE", "privilege-escalation"},
 		{"doas by path", "/usr/bin/doas", "privilege-escalation"},
-		{"gsudo by windows path", `C:\Program Files\gsudo\gsudo.exe`, "privilege-escalation"},
+		{"gsudo", "/usr/bin/gsudo", "privilege-escalation"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			err := clientcore.CheckProgram(tt.cli)
@@ -54,7 +58,7 @@ func TestCheckProgram(t *testing.T) {
 // TestProgramNameEscalatorNotice: the base name drops the directory and one .exe; Escalator
 // folds case; Notice is empty for the standard name.
 func TestProgramNameEscalatorNotice(t *testing.T) {
-	for _, tt := range [][2]string{{"docker", "docker"}, {"/a/b/oc", "oc"}, {`C:\x y\kubectl.EXE`, "kubectl"},
+	for _, tt := range [][2]string{{"docker", "docker"}, {"/a/b/oc", "oc"}, {"/x y/kubectl.EXE", "kubectl"},
 		{"a.exe.exe", "a.exe"}} {
 		if got := clientcore.ProgramName(tt[0]); got != tt[1] {
 			t.Errorf("ProgramName(%q) = %q, want %q", tt[0], got, tt[1])

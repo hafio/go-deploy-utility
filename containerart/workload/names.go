@@ -136,10 +136,10 @@ const quadletUnsafe = "$\"'`\\"
 // CheckMountSource checks the host path of a bind mount (C8, Q7). The path must be
 // absolute and hold no control or invisible character (CheckText). Absolute is
 // decided here, never by filepath.IsAbs, whose answer depends on the machine
-// running the check: a leading '/', or on compose one drive-letter root, C:\ or
-// C:/. Compose allows no other ':'. Quadlet allows no ':' at all, and no
-// whitespace, '$', quote, backtick or backslash. Kubernetes has no host bind
-// mount and is refused. The error does not echo the path.
+// running the check: a leading '/'. A drive-letter or UNC path is refused. Neither
+// sink allows a ':'. Quadlet allows no whitespace, '$', quote, backtick or
+// backslash. Kubernetes has no host bind mount and is refused. The error does not
+// echo the path.
 func CheckMountSource(sink Sink, s string) *FieldError {
 	const field = "mount source"
 	if f := checkSink(field, sink); f != nil {
@@ -151,27 +151,17 @@ func CheckMountSource(sink Sink, s string) *FieldError {
 	if f := CheckText(s); f != nil {
 		return f.At(field)
 	}
-	rest := s
-	switch {
-	case strings.HasPrefix(s, "/"):
-	case sink == SinkCompose && hasDriveRoot(s):
-		rest = s[3:]
-	default:
-		return fail(field, "must be an absolute path: start with '/' (compose also takes one drive root such as "+
-			"C:\\ or C:/); the value is not shown")
+	if !strings.HasPrefix(s, "/") {
+		return fail(field, "must be an absolute path: start with '/' (a drive-letter or UNC path is not "+
+			"supported); the value is not shown")
 	}
-	if strings.Contains(rest, ":") {
+	if strings.Contains(s, ":") {
 		return fail(field, "holds a ':' that would add a field to the mount line (the value is not shown): "+
-			"remove it; only a leading drive letter such as C:/ is allowed, and only on compose")
+			"remove it")
 	}
 	if sink == SinkQuadlet && (strings.ContainsFunc(s, unicode.IsSpace) || strings.ContainsAny(s, quadletUnsafe)) {
 		return fail(field, "holds whitespace, '$', a quote, a backtick or a backslash, which the unit line cannot "+
 			"carry (the value is not shown): rename the directory or link to a plain path")
 	}
 	return nil
-}
-
-// hasDriveRoot reports whether s starts with a drive letter and a root, C:\ or C:/.
-func hasDriveRoot(s string) bool {
-	return len(s) >= 3 && isAlnum(s[0]) && !(s[0] >= '0' && s[0] <= '9') && s[1] == ':' && (s[2] == '\\' || s[2] == '/')
 }

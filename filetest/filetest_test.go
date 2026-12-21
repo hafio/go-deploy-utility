@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -77,10 +76,8 @@ func TestWriteFileModeAndFailure(t *testing.T) {
 	if info, err := os.Stat(path); err != nil || info.Size() != 0 {
 		t.Errorf("Stat = %v, %v, want an empty file", info, err)
 	}
-	if runtime.GOOS != "windows" {
-		if info, _ := os.Stat(path); info.Mode().Perm() != 0o640&^umaskBits(t) {
-			t.Errorf("mode = %#o, want 0640 under the umask", info.Mode().Perm())
-		}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o640&^umaskBits(t) {
+		t.Errorf("mode = %#o, want 0640 under the umask", info.Mode().Perm())
 	}
 	r := &recorder{TB: t}
 	missing := filepath.Join(dir, "no", "such", "file")
@@ -96,19 +93,11 @@ func TestWriteFileModeAndFailure(t *testing.T) {
 func umaskBits(t *testing.T) os.FileMode { return 0o666 &^ filetest.UmaskMode(t) }
 
 // TestAssertMode: a matching mode passes; a different one fails once and shows both; a path
-// that is not there fails the test at once. On Windows nothing is checked.
+// that is not there fails the test at once.
 func TestAssertMode(t *testing.T) {
 	path := filetest.Write(t, t.TempDir(), "f", "x")
 	r := &recorder{TB: t}
 	filetest.AssertMode(r, path, 0o600)
-	if runtime.GOOS == "windows" {
-		filetest.AssertMode(r, path, 0o644)
-		filetest.AssertMode(r, filepath.Join(t.TempDir(), "none"), 0o600)
-		if len(r.errs) != 0 {
-			t.Errorf("a Windows check failed: %q", r.errs)
-		}
-		return
-	}
 	if len(r.errs) != 0 {
 		t.Fatalf("a matching mode failed: %q", r.errs)
 	}
