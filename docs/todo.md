@@ -1565,3 +1565,28 @@ of the v1 promise.
 | `workload.CheckTargets` | checks that secret, config and mount paths do not clash; `Spec.Check` runs the same rules |
 
 `exitcode.ChildStatus` is used only in B's tests; it stays public whatever is decided.
+
+## 27. A Java stop status that counts as success (solmq-conn-util)
+
+Added by the owner on 2026-12-22 ("need to handle java exit code with SuccessExitStatus=143
+... this will be after adoption"). Planned after the adoption round; the details are settled
+with the owner then.
+
+### Goal
+
+Stopping solmq-conn-util's connector under a quadlet unit ends as a clean stop. The connector
+runs on Java, which exits with status 143 (128 + SIGTERM) when it is stopped, and systemd
+counts an exit status other than 0 as a failure unless the unit names it in
+`SuccessExitStatus=`.
+
+### Today
+
+The unit M renders (`containerart/quadlet/unit.go`) writes `[Service]` with `Restart=` and one
+`Limit*=` per ulimit. `[Service]` takes no extra keys, so a tool cannot add
+`SuccessExitStatus=143`.
+
+### Undecided
+
+- Whether the key is modelled in M's unit (a field for `[Service]`) or written another way.
+- Whether docker, compose or Kubernetes need a counterpart, and whether solace-util is
+  affected.
